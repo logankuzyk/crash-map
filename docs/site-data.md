@@ -1,6 +1,6 @@
 # Site data
 
-Run `uv run build-site-data` to build `crashes.bin.gz` and `edition.json` in the shared data folder's `site/` directory. The command uses the kept Edition with the latest date in its name. Use `--edition <folder-name>` to choose an Edition and `--out <folder>` to choose the output folder. If the Edition only has its workbook, the build exports a temporary crash table from it.
+Run `uv run build-site-data` to build `crashes.bin.gz`, `edition.json` and `names.json.gz` in the shared data folder's `site/` directory. The command uses the kept Edition with the latest date in its name. Use `--edition <folder-name>` to choose an Edition and `--out <folder>` to choose the output folder. If the Edition only has its workbook, the build exports a temporary crash table from it.
 
 ## `crashes.bin.gz`
 
@@ -58,6 +58,21 @@ A UTF-8 JSON object describing the same build. Counts are integers. Readers can 
 | `coverage`                    | Array of objects with `region`, `located` and `crashes`. Divide `located` by `crashes` for a region's Coverage |
 
 Coverage lists Lower Mainland, Vancouver Island, Southern Interior and North Central in that order. Both counts exclude Parking crashes. Crashes in ICBC's `UNKNOWN` region are omitted from Coverage.
+
+## `names.json.gz`
+
+Decompress the gzip member and read the UTF-8 JSON object. Search and Location details can load it on demand. The four Location columns align with the positions in `crashes.bin.gz`. Both name lists use zero-based IDs local to this file.
+
+| Field            | Value                                                                                      |
+| ---------------- | ------------------------------------------------------------------------------------------ |
+| `streets`        | Distinct street and named Location strings in readable case                                |
+| `municipalities` | Distinct Municipality strings in readable case                                             |
+| `kind`           | Per Location, `intersection`, `block` or `named`                                           |
+| `streetIds`      | Per Location, IDs into `streets` in ICBC's order                                           |
+| `block`          | Per Location, `[firstHouseNumber, lastHouseNumber, side]` for a Block and `null` otherwise |
+| `municipalityId` | Per Location, an ID into `municipalities` from ICBC's `MUNICIPALITY_NAME`                  |
+
+Block house numbers are integers and the side is `all`, `odd` or `even`. A Block or named Location has one street ID. An Intersection has at least two, including any ramps, bridges or lanes in its description. If ICBC gives a Location multiple descriptions, the build picks the one with the most Crashes, breaking ties alphabetically. Uppercasing any stored street or Municipality name recovers its source spelling.
 
 ## Fixture
 

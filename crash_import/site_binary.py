@@ -5,7 +5,7 @@ import struct
 from pathlib import Path
 
 from crash_import.errors import ImportStopped
-from crash_import.site_rows import CASUALTY_BIT, PARKING_BIT, Groups
+from crash_import.site_rows import CASUALTY_BIT, PARKING_BIT, Groups, Location
 
 HEADER = struct.Struct("<4sIII")
 COORDINATE = struct.Struct("<i")
@@ -16,8 +16,8 @@ MAX_FILE_BYTES = 1_900_000
 UINT16_MAX = 65_535
 
 
-def write_crashes(path: Path, groups: Groups) -> None:
-    locations = len(groups)
+def write_crashes(path: Path, groups: Groups, ordered: list[Location]) -> None:
+    locations = len(ordered)
     group_count = sum(map(len, groups.values()))
     latitudes_start = HEADER.size + locations * COORDINATE.size
     lengths_start = latitudes_start + locations * COORDINATE.size
@@ -27,7 +27,7 @@ def write_crashes(path: Path, groups: Groups) -> None:
     HEADER.pack_into(raw, 0, MAGIC, VERSION, locations, group_count)
     # Latitude order and separate arrays keep similar values near each other for gzip.
     group_offset = 0
-    for i, location in enumerate(sorted(groups, key=lambda p: (p[1], p[0]))):
+    for i, location in enumerate(ordered):
         longitude, latitude = location
         COORDINATE.pack_into(raw, HEADER.size + i * COORDINATE.size, longitude)
         COORDINATE.pack_into(raw, latitudes_start + i * COORDINATE.size, latitude)

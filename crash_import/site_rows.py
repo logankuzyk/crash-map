@@ -33,12 +33,14 @@ COORDINATE_SCALE = 1_000_000
 
 type Location = tuple[int, int]
 type Groups = dict[Location, Counter[int]]
+type Names = dict[Location, tuple[str, Counter[str]]]
 
 
 @dataclass
 class SiteRows:
     counts: Counts
     groups: Groups
+    names: Names
     located: int
     default_by_year: Counter[int]
     casualty: int
@@ -47,6 +49,7 @@ class SiteRows:
 
 def read_site_rows(path: Path, years: list[int]) -> SiteRows:
     groups: Groups = defaultdict(Counter)
+    names: Names = {}
     coordinates: dict[Location, tuple[float, float]] = {}
     rows = crashes = located_rows = located = casualty = 0
     default_by_year: Counter[int] = Counter()
@@ -69,7 +72,8 @@ def read_site_rows(path: Path, years: list[int]) -> SiteRows:
             region = row["REGION"]
             if region not in _REGION_VALUES:
                 raise ImportStopped(f"Unexpected REGION: {region!r}")
-            if not row["MUNICIPALITY_NAME"].strip():
+            municipality = row["MUNICIPALITY_NAME"]
+            if not municipality.strip():
                 raise ImportStopped(f"Unexpected MUNICIPALITY_NAME: {row['MUNICIPALITY_NAME']!r}")
 
             time = _value(row, "TIME_CATEGORY", TIME)
@@ -88,6 +92,14 @@ def read_site_rows(path: Path, years: list[int]) -> SiteRows:
             if not row["LONGITUDE"] and not row["LATITUDE"]:
                 continue
             location = _location(row, coordinates)
+            if location not in names:
+                names[location] = (municipality, Counter())
+            earlier, descriptions = names[location]
+            if earlier != municipality:
+                raise ImportStopped(
+                    f"Location {location} has two Municipalities: {earlier!r} and {municipality!r}."
+                )
+            descriptions[row["ROAD_LOCATION_DESCRIPTION"]] += count
             located_rows += 1
             located += count
             if not parking:
@@ -113,7 +125,13 @@ def read_site_rows(path: Path, years: list[int]) -> SiteRows:
         for region in REGIONS
     ]
     return SiteRows(
-        Counts(rows, crashes, located_rows), groups, located, default_by_year, casualty, coverage
+        Counts(rows, crashes, located_rows),
+        groups,
+        names,
+        located,
+        default_by_year,
+        casualty,
+        coverage,
     )
 
 
