@@ -11,6 +11,9 @@ dist/
 *.hyper
 *.csv
 *.csv.gz
+*.bin.gz
+*.pmtiles
+!site/fixtures/data/crashes.bin.gz
 
 # Python
 __pycache__/

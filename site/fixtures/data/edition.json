@@ -1,0 +1,43 @@
+{
+  "edition": "2024-2025_2026-01-02-invented-streets",
+  "firstYear": 2024,
+  "lastYear": 2025,
+  "years": [
+    2024,
+    2025
+  ],
+  "recordedDate": "2026-01-02",
+  "crashes": 21,
+  "unlocatedCrashes": 3,
+  "locations": 2,
+  "defaultView": {
+    "crashes": 15,
+    "casualtyCrashes": 6,
+    "crashesByYear": [
+      11,
+      4
+    ]
+  },
+  "coverage": [
+    {
+      "region": "Lower Mainland",
+      "located": 7,
+      "crashes": 8
+    },
+    {
+      "region": "Vancouver Island",
+      "located": 2,
+      "crashes": 2
+    },
+    {
+      "region": "Southern Interior",
+      "located": 2,
+      "crashes": 3
+    },
+    {
+      "region": "North Central",
+      "located": 2,
+      "crashes": 2
+    }
+  ]
+}
