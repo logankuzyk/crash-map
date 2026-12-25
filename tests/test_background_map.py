@@ -3,6 +3,7 @@ import io
 import json
 import shutil
 import sys
+import urllib.request
 from pathlib import Path
 from typing import NoReturn
 
@@ -61,7 +62,13 @@ def output(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Path:
 def test_builds_and_verifies_the_archive(output: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(sys, "argv", ["build-background-map"])
     catalog = b'[{"key":"20261224.pmtiles"},{"key":"20261201.pmtiles"},{"key":"latest.pmtiles"}]'
-    monkeypatch.setattr("urllib.request.urlopen", lambda *args, **kwargs: io.BytesIO(catalog))
+
+    def build_list(request: urllib.request.Request, timeout: float) -> io.BytesIO:
+        assert request.full_url == "https://build-metadata.protomaps.dev/builds.json"
+        assert request.get_header("User-agent", "").startswith("crash-map")
+        return io.BytesIO(catalog)
+
+    monkeypatch.setattr("urllib.request.urlopen", build_list)
     main()
 
     commands = [json.loads(line) for line in (output.parent / "commands").read_text().splitlines()]
