@@ -74,3 +74,43 @@ main {
     outline-offset: 2px;
   }
 }
+
+.colour-key {
+  position: absolute;
+  box-sizing: content-box;
+  width: 170px;
+  margin: 0;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--obsidian) 85%, transparent);
+  color: var(--snow);
+  font-size: var(--text-sm);
+  pointer-events: none;
+
+  @media (max-width: 760px) {
+    width: 136px;
+  }
+
+  figcaption {
+    margin-bottom: 4px;
+  }
+}
+
+.colour-ramp {
+  height: 6px;
+}
+
+.colour-ticks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  margin-top: 4px;
+
+  :nth-child(2) {
+    justify-self: center;
+  }
+
+  :last-child {
+    justify-self: end;
+  }
+}

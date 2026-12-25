@@ -124,6 +124,7 @@ const SHAPE = {
     attribution: ['[link]'],
     columns: PLAIN,
     flat: PLAIN,
+    key: { highest: ['count'], number: ['count'], title: PLAIN },
     north: PLAIN,
     title: PLAIN,
     view: PLAIN,

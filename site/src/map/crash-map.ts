@@ -5,6 +5,9 @@ import { addProtocol, Map as MapLibre, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
 import type { Crashes } from '../crashes'
+import { fadeTop, scaleTop } from './frost'
+import { type CoveredEdges, groundInView, type InView, locateInView } from './in-view'
+import { locations } from './lights'
 import type { addLights } from './overlay'
 import { backgroundStyle, SOURCE } from './style'
 import { PROTOCOL, tileProtocol } from './tiles'
@@ -22,10 +25,13 @@ export type MapProblem = 'background-map' | 'no-webgl'
 export interface MapOptions {
   /** The background map file's address. */
   backgroundMap: string
+  onInView?: (view: InView) => void
   /** Index in the crash file, or undefined when the selection clears. */
   onPick?: (location: number | undefined) => void
   /** Without it, a problem is only logged. */
   onProblem?: (problem: MapProblem) => void
+  /** The current white point, including the frames of a fade. */
+  onScale?: (top: number) => void
   /** What screen readers call the map. */
   title: string
 }
@@ -33,6 +39,9 @@ export interface MapOptions {
 /** While the map moves, how long a tile must still be wanted before it is read. This about halves
  * the requests in a visit, for a little more blank map in the middle of a flight. */
 const WAIT_WHILE_MOVING = 200
+
+const COUNT_INTERVAL = 100
+const SCALE_FADE = 450
 
 let protocolAdded = false
 /** The map on the page. There is only ever one. */
@@ -52,9 +61,19 @@ export class CrashMap {
   readonly map: MapLibre
   readonly view: ReturnType<typeof followZoom>
 
+  private covered: CoveredEdges = {}
+  private crashes?: {
+    counts: Uint32Array
+    found: Uint32Array
+    points: ReturnType<typeof locations>
+  }
   private frame = 0
   private lights?: ReturnType<typeof addLights>
+  private lookedAt = -Infinity
   private readonly opening = new AbortController()
+  private scaleFrame = 0
+  private settleTimer = 0
+  private top?: number
 
   constructor(
     container: HTMLElement,
@@ -93,6 +112,8 @@ export class CrashMap {
         signal: this.opening.signal,
       })
     }
+    this.map.on('move', this.moving)
+    this.map.on('moveend', this.settle)
     this.map.on('error', (event) => {
       if ('sourceId' in event && event.sourceId === SOURCE) {
         report(options, 'background-map', event.error)
@@ -105,21 +126,40 @@ export class CrashMap {
   remove(): void {
     this.opening.abort()
     cancelAnimationFrame(this.frame)
+    cancelAnimationFrame(this.scaleFrame)
+    clearTimeout(this.settleTimer)
     if (shown === this.map) shown = undefined
     this.map.remove()
   }
 
-  /** A recount may reuse the same array. Pass a top to override the province-wide scale. */
-  setCounts(counts: Uint32Array, top?: number) {
-    this.lights?.update(counts, top)
+  /** A recount may reuse the same array. */
+  setCounts(counts: Uint32Array) {
+    if (!this.crashes) return
+    this.crashes.counts = counts
+    cancelAnimationFrame(this.scaleFrame)
+    const view = this.updateInView()
+    this.top = scaleTop(Uint32Array.from(view.locations, (i) => counts[i]!))
+    this.lights?.setCounts(counts, this.top)
+    this.options.onScale?.(this.top)
+  }
+
+  /** Pass the folded sheet's edges on a phone, even while the sheet is open. */
+  setCovered(covered: CoveredEdges = {}) {
+    this.covered = covered
+    if (this.crashes) {
+      this.updateInView()
+      this.settle()
+    }
   }
 
   /** Attach the overlay once the crash file and deck.gl have both arrived. */
   showCrashes(add: typeof addLights, crashes: Crashes, counts: Uint32Array) {
-    this.lights = add(this.map, crashes, this.view.rise, this.options.onPick)
+    const points = locations(crashes)
+    this.crashes = { counts, found: new Uint32Array(counts.length), points }
+    this.lights = add(this.map, points, this.view.rise, this.options.onPick)
     const play =
       !this.opening.signal.aborted && !matchMedia('(prefers-reduced-motion: reduce)').matches
-    this.lights.update(counts)
+    this.setCounts(counts)
     if (!play) return this.opening.abort()
     const start = performance.now()
     const tick = () => {
@@ -131,10 +171,55 @@ export class CrashMap {
     tick()
   }
 
+  private moving = () => {
+    clearTimeout(this.settleTimer)
+    cancelAnimationFrame(this.scaleFrame)
+    if (this.crashes && performance.now() - this.lookedAt >= COUNT_INTERVAL) this.updateInView()
+  }
+
+  private rescale(to: number) {
+    cancelAnimationFrame(this.scaleFrame)
+    const from = this.top
+    if (from === undefined || from === to) return
+    const start = performance.now()
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const tick = (now: number) => {
+      const t = still ? 1 : Math.min(1, (now - start) / SCALE_FADE)
+      const top = fadeTop(from, to, t)
+      if (top !== this.top) {
+        this.top = top
+        this.lights?.setTop(top)
+        this.options.onScale?.(top)
+      }
+      if (t < 1) this.scaleFrame = requestAnimationFrame(tick)
+    }
+    tick(start)
+  }
+
+  private settle = () => {
+    if (!this.crashes) return
+    clearTimeout(this.settleTimer)
+    // The tilt control makes a series of camera jumps, each with its own moveend.
+    this.settleTimer = window.setTimeout(() => {
+      if (this.map.isMoving()) return
+      const view = this.updateInView()
+      const counts = this.crashes!.counts
+      this.rescale(scaleTop(Uint32Array.from(view.locations, (i) => counts[i]!)))
+    }, COUNT_INTERVAL)
+  }
+
   private skip = () => {
     this.opening.abort()
     cancelAnimationFrame(this.frame)
     this.lights?.showWithin()
+  }
+
+  private updateInView(): InView {
+    const { counts, found, points } = this.crashes!
+    this.lookedAt = performance.now()
+    const view = locateInView(points, counts, groundInView(this.map, this.covered), found)
+    this.options.onInView?.(view)
+    return view
   }
 }
 

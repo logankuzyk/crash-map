@@ -4,10 +4,8 @@ import { ScatterplotLayer } from '@deck.gl/layers'
 import { MapboxOverlay } from '@deck.gl/mapbox'
 import { type IControl, type Map as MapLibre, MercatorCoordinate } from 'maplibre-gl'
 
-import type { Crashes } from '../crashes'
 import { columns } from './columns'
-import { scaleTop } from './frost'
-import { coreRadius, lightData, locations, nearest, radiusScale } from './lights'
+import { coreRadius, lightData, type locations, nearest, radiusScale } from './lights'
 import { LABELS_START } from './style'
 
 type UnderLabels = { beforeId: string }
@@ -43,7 +41,7 @@ function opacity(z: number) {
 
 export function addLights(
   map: MapLibre,
-  crashes: Crashes,
+  points: ReturnType<typeof locations>,
   rise: () => number,
   onPick?: (location: number | undefined) => void,
 ) {
@@ -79,7 +77,6 @@ export function addLights(
   else map.once('style.load', clearDepth)
   const overlay = new MapboxOverlay({ interleaved: true, layers: [] })
   map.addControl(overlay as unknown as IControl)
-  const points = locations(crashes)
   let drawColumns: ReturnType<typeof columns>
   let selected: number | undefined
   let counts: Uint32Array
@@ -113,7 +110,8 @@ export function addLights(
         radiusUnits: 'pixels',
       }),
     ]
-    if (rise() || zoom > 14.8) layers.push(drawColumns(map, rise()))
+    if (rise() || zoom > 14.8)
+      layers.push(drawColumns(map, rise(), top, data.attributes.getFillColor.value))
     if (selected !== undefined) {
       const i = selected
       layers.push(
@@ -153,17 +151,22 @@ export function addLights(
   map.on('move', draw)
 
   return {
-    showWithin(km?: number) {
-      distance = km
-      draw()
-    },
-    update(values: Uint32Array, white = scaleTop(values)) {
+    setCounts(values: Uint32Array, white: number) {
       counts = values
       top = white
       data = lightData(points, counts, top)
-      drawColumns = columns(points, counts, top, data.attributes.getFillColor.value)
+      drawColumns = columns(points, counts)
       if (selected !== undefined && !counts[selected]) pick(undefined)
       else draw()
+    },
+    setTop(white: number) {
+      top = white
+      data = lightData(points, counts, top)
+      draw()
+    },
+    showWithin(km?: number) {
+      distance = km
+      draw()
     },
   }
 }
