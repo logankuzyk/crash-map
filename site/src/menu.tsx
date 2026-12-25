@@ -2,10 +2,11 @@ import { firstYear, lastYear } from '@data/edition.json'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from '@ui-sdk/react/drawer'
 import words from '@words'
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import { FilterControls } from './filter-controls'
 import { activeFilterCount, type FilterState } from './filters'
+import { Leaving } from './leaving'
 import { linked } from './linked'
 import { fill } from './words-shape'
 
@@ -98,6 +99,8 @@ export function Menu({
   const active = activeFilterCount(filters)
   const filtered = active > 0
   const filterArea = useId()
+  const countRef = useRef<HTMLParagraphElement>(null)
+  const filterButton = useRef<HTMLButtonElement>(null)
   const controls = <FilterControls filters={filters} onChange={onFilterChange} />
   const line = total === undefined ? '' : countLine(total, filtered)
   const [announcement, announce] = useState('')
@@ -109,7 +112,7 @@ export function Menu({
   const digits = total === undefined ? '' : number.format(total)
   const start = line.indexOf(digits)
   const count = (
-    <p className="count">
+    <p className="count" ref={countRef} tabIndex={-1}>
       {line && (
         <>
           {line.slice(0, start)}
@@ -122,10 +125,10 @@ export function Menu({
   const details = (
     <div className="details">
       {filtered && (
-        <div>
+        <Leaving to={() => countRef.current}>
           {across === undefined ? '' : fill(map.across, { count: number.format(across) })}{' '}
           <Button onClick={reset}>{words.filters.reset}</Button>
-        </div>
+        </Leaving>
       )}
       {!filters.includeParking && <p>{map.parking}</p>}
       {outside && <p>{map.outside}</p>}
@@ -144,7 +147,6 @@ export function Menu({
         <Drawer
           dismissible={false}
           driver="pointer"
-          expandOnScroll={height === 0}
           modal={false}
           onSnapPointChange={(point) => resize(point === 0.5 || point === 0.9 ? point : 0)}
           open
@@ -167,6 +169,7 @@ export function Menu({
                   aria-expanded={height !== 0}
                   className="filter-button"
                   onClick={() => resize(height === 0 ? 0.5 : 0)}
+                  ref={filterButton}
                 >
                   {words.filters.button}
                   {filtered && <strong aria-hidden="true">{number.format(active)}</strong>}
@@ -174,10 +177,10 @@ export function Menu({
               </div>
               <div className="sheet-scroll" hidden={height === 0} id={filterArea}>
                 {height !== 0 && (
-                  <>
+                  <Leaving to={() => filterButton.current}>
                     {details}
                     {controls}
-                  </>
+                  </Leaving>
                 )}
               </div>
               <Credit phone />

@@ -1,7 +1,8 @@
 import { Button } from '@ui-sdk/react/button'
 import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
-import { type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 
+import { Leaving } from '../leaving'
 import type { Words } from '../words-shape'
 import type { CrashMap } from './crash-map'
 import { START } from './tilt'
@@ -14,7 +15,7 @@ export function MapControls({ crashMap, words }: { crashMap: CrashMap; words: Wo
   return (
     <div className="map-controls">
       {close && (
-        <Leaving to={map.getCanvas()}>
+        <Leaving to={() => map.getCanvas()}>
           <SegmentedControl
             aria-label={words.view}
             onValueChange={(value) => {
@@ -30,7 +31,7 @@ export function MapControls({ crashMap, words }: { crashMap: CrashMap; words: Wo
         </Leaving>
       )}
       {Math.abs(bearing) > 0.01 && (
-        <Leaving to={map.getCanvas()}>
+        <Leaving to={() => map.getCanvas()}>
           <Button aria-label={words.north} onClick={view.north}>
             <svg
               aria-hidden="true"
@@ -47,16 +48,4 @@ export function MapControls({ crashMap, words }: { crashMap: CrashMap; words: Wo
       )}
     </div>
   )
-}
-
-/** Hands keyboard focus to `to` when a control goes away with it, instead of losing it. */
-function Leaving({ children, to }: { children: ReactNode; to: HTMLElement }) {
-  const box = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const element = box.current!
-    return () => {
-      if (element.contains(document.activeElement)) to.focus()
-    }
-  }, [to])
-  return <div ref={box}>{children}</div>
 }
