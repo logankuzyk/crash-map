@@ -112,6 +112,15 @@ outside = "Many crashes in this area have no location, so they aren’t on the m
 attribution = "© [OpenStreetMap](https://www.openstreetmap.org/copyright)"
 
 
+[map.graph]
+title = "Crashes over time"
+period = "Graph by"
+months = "Months"
+years = "Years"
+value = "{period}: {count}"
+excluded = "{value} (year outside filter)"
+pandemic = "Numbers for 2021 may be affected by the pandemic."
+
 [map.key]
 title = "Crashes"
 number = "{count}"

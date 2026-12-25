@@ -1,9 +1,11 @@
-import { firstYear, lastYear } from '@data/edition.json'
+import { firstYear, lastYear, years } from '@data/edition.json'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from '@ui-sdk/react/drawer'
 import words from '@words'
 import { useCallback, useEffect, useId, useState } from 'react'
 
+import type { countByMonth } from './count'
+import { CrashGraph, type Period } from './crash-graph'
 import { FilterControls } from './filter-controls'
 import { activeFilterCount, type FilterState } from './filters'
 import { linked } from './linked'
@@ -67,11 +69,14 @@ interface MenuProps {
   filters: FilterState
   folded: boolean
   foldedHeight: number
+  graphCounts?: ReturnType<typeof countByMonth>
   height: Height
   measure?: ReturnType<typeof useFoldedHeight>['measure']
   moving: boolean
   onFilterChange: (patch: Partial<FilterState>) => void
+  onPeriodChange?: (period: Period) => void
   outside: boolean
+  period?: Period
   phone: boolean
   reset: () => void
   resize: (height: Height) => void
@@ -84,11 +89,14 @@ export function Menu({
   filters,
   folded,
   foldedHeight,
+  graphCounts,
   height,
   measure,
   moving,
   onFilterChange,
+  onPeriodChange,
   outside,
+  period,
   phone,
   reset,
   resize,
@@ -118,6 +126,15 @@ export function Menu({
         </>
       )}
     </p>
+  )
+  const graph = filtered && graphCounts && onPeriodChange && (
+    <CrashGraph
+      counts={graphCounts}
+      onPeriodChange={onPeriodChange}
+      period={period}
+      selectedYears={filters.years}
+      years={years}
+    />
   )
   const details = (
     <div className="details">
@@ -175,6 +192,7 @@ export function Menu({
               <div className="sheet-scroll" hidden={height === 0} id={filterArea}>
                 {height !== 0 && (
                   <>
+                    {graph}
                     {details}
                     {controls}
                   </>
@@ -210,6 +228,7 @@ export function Menu({
         {live}
         {!folded && (
           <>
+            {graph}
             {details}
             {controls}
           </>

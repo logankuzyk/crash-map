@@ -2,12 +2,14 @@ import crashUrl from '@data/crashes.bin.gz?url'
 import { years } from '@data/edition.json'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
-import { createCounter } from './count'
-import { loadCrashes } from './crashes'
-import { DEFAULT_FILTERS, type FilterState } from './filters'
+import { countByMonth, createCounter } from './count'
+import type { Period } from './crash-graph'
+import { type Crashes, loadCrashes } from './crashes'
+import { activeFilterCount, DEFAULT_FILTERS, type FilterState } from './filters'
 import { ColourKey } from './map/colour-key'
 import { MapControls } from './map/controls'
 import { type CrashMap, openMap, type SavedView } from './map/crash-map.ts'
+import type { InView } from './map/in-view'
 import { cardEdge, type Height, Menu, panelWidth, phoneQuery, useFoldedHeight } from './menu'
 import type { Words } from './words-shape.ts'
 
@@ -36,12 +38,26 @@ export function MapPage({ words }: { words: Words['map'] }) {
   )
   const [filters, setFilters] = useState(DEFAULT_FILTERS)
   const [across, setAcross] = useState<number>()
-  const [total, setTotal] = useState<number>()
+  const [inView, setInView] = useState<{
+    graph?: ReturnType<typeof countByMonth>
+    total: number
+  }>()
+  const [period, setPeriod] = useState<Period>()
+  const applied = useRef<{ crashes: Crashes; filters: FilterState }>(undefined)
   const [outside, setOutside] = useState(false)
   const [moving, setMoving] = useState(false)
   const recount = useRef<(filters: FilterState) => void>(undefined)
-  const report = useEffectEvent((map: CrashMap['map'], total: number) => {
-    setTotal(total)
+  const report = useEffectEvent((map: CrashMap['map'], view: InView) => {
+    const data = applied.current
+    const graph =
+      data && activeFilterCount(data.filters)
+        ? countByMonth(data.crashes, years, view.locations, data.filters)
+        : undefined
+    setInView((previous) =>
+      !graph && !previous?.graph && previous?.total === view.total
+        ? previous
+        : { graph, total: view.total },
+    )
     const { clientHeight, clientWidth } = map.getContainer()
     const { lat, lng } = map.unproject([
       (clientWidth + covered.left) / 2,
@@ -65,7 +81,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
       backgroundMap,
       covered: initial().covered,
       onInView: (view) => {
-        if (crashMap) report(crashMap.map, view.total)
+        if (crashMap) report(crashMap.map, view)
       },
       onLost: (view) => {
         // The controls sit beside the map, and both are about to go.
@@ -96,9 +112,11 @@ export function MapPage({ words }: { words: Words['map'] }) {
         crashMap.setCovered(start.covered)
         const result = count(start.filters)
         setAcross(result.total)
+        applied.current = { crashes, filters: start.filters }
         crashMap.showCrashes(addLights, crashes, result.perLocation)
         recount.current = (filters) => {
           const next = count(filters)
+          applied.current = { crashes, filters }
           crashMap.setCounts(next.perLocation)
           setAcross(next.total)
         }
@@ -112,6 +130,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
       .catch((error) => console.error(error))
     return () => {
       removed = true
+      applied.current = undefined
       recount.current = undefined
       setActive(undefined)
       crashMap.remove()
@@ -126,16 +145,19 @@ export function MapPage({ words }: { words: Words['map'] }) {
         filters={filters}
         folded={folded}
         foldedHeight={foldedHeight}
+        graphCounts={inView?.graph}
         height={height}
         measure={measure}
         moving={moving}
         onFilterChange={(patch) => setFilters((current) => ({ ...current, ...patch }))}
+        onPeriodChange={setPeriod}
         outside={outside}
+        period={period}
         phone={phone}
         reset={() => setFilters(DEFAULT_FILTERS)}
         resize={resize}
         toggle={() => fold(!folded)}
-        total={total}
+        total={inView?.total}
       />
       <div className="map" ref={container} />
       {scale !== undefined && (
