@@ -89,6 +89,7 @@ const SHAPE = {
   },
   loading: { crashes: PLAIN },
   location: { failed: PLAIN, outside_bc: PLAIN },
+  map: { attribution: ['[link]'], title: PLAIN },
   not_found: { link: PLAIN, text: PLAIN, title: PLAIN },
   search: { exclusion: PLAIN, no_match: PLAIN, outside_city: ['city'], postal_code: PLAIN },
   site: { name: PLAIN, tagline: PLAIN },

@@ -1,6 +1,5 @@
-import type { ReactNode } from 'react'
-
-import { fill, LINK, type Words } from './words-shape.ts'
+import { linked } from './linked.tsx'
+import { fill, type Words } from './words-shape.ts'
 
 export interface Edition {
   coverage: { crashes: number; located: number; region: string }[]
@@ -109,19 +108,4 @@ function Paragraph({ lead, text }: { lead: string; text: string }) {
       <strong>{lead}</strong> {linked(text)}
     </p>
   )
-}
-
-/** The text with each `[words](address)` as a link. */
-function linked(text: string): ReactNode[] {
-  // Splitting on the link's two groups gives text, words, address, text, and so on.
-  const parts = text.split(LINK)
-  return parts.map((part, i) => {
-    if (i % 3 === 0) return part
-    if (i % 3 === 2) return null
-    return (
-      <a href={parts[i + 1]} key={i}>
-        {part}
-      </a>
-    )
-  })
 }
