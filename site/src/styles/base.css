@@ -1,0 +1,24 @@
+@import '@fontsource/instrument-serif/400.css';
+@import '@fontsource-variable/geist/wght.css';
+@import '@fontsource-variable/geist-mono/wght.css';
+@import './tokens.css';
+
+body {
+  background: var(--obsidian);
+  color: var(--snow);
+  font-family: var(--font-sans);
+  font-weight: var(--font-weight-body);
+}
+
+/* Instrument Serif has only the regular weight; anything heavier is faked by the browser. */
+h1,
+h2,
+h3 {
+  font-family: var(--font-serif);
+  font-weight: 400;
+}
+
+code,
+data {
+  font-family: var(--font-mono);
+}

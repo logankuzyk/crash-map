@@ -1,5 +1,5 @@
 {
-  // Ready for React. The site's build framework isn't chosen yet, and may extend or replace this.
+  // Vite builds the site and only strips the types; this is what checks them.
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
@@ -11,9 +11,16 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
-    // Gives tsc a file to read until there is TypeScript here; with none it fails.
-    "allowJs": true
+    "resolveJsonModule": true,
+    // vite.config.ts names its imports in full, as Vite's coming config loader will need.
+    "allowImportingTsExtensions": true,
+    "types": ["node", "vite/client"],
+    // The types come from the made-up fixture; a build reads the real data.
+    "paths": {
+      "@/*": ["./site/src/*"],
+      "@data/*": ["./site/fixtures/data/*"]
+    }
   },
   "include": ["**/*"],
-  "exclude": ["**/node_modules", ".venv"]
+  "exclude": ["**/node_modules", ".venv", "dist"]
 }
