@@ -5,10 +5,12 @@ import type { CoveredEdges } from './in-view'
 const number = new Intl.NumberFormat('en-CA')
 
 export function ColourKey({
+  bottom,
   covered,
   top,
   words,
 }: {
+  bottom?: string
   covered?: CoveredEdges
   top: number
   words: Words['map']['key']
@@ -16,7 +18,7 @@ export function ColourKey({
   return (
     <figure
       className="colour-key"
-      style={{ bottom: (covered?.bottom ?? 0) + 10, left: (covered?.left ?? 0) + 10 }}
+      style={{ bottom: bottom ?? (covered?.bottom ?? 0) + 10, left: (covered?.left ?? 0) + 10 }}
     >
       <figcaption>{words.title}</figcaption>
       <div

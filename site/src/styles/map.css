@@ -270,3 +270,161 @@
   visibility: hidden;
   height: min(45dvh, max(104px, 8rem - 24px) + env(safe-area-inset-bottom));
 }
+
+.filter-controls {
+  display: grid;
+  gap: 18px;
+  margin-block: 20px;
+
+  h2 {
+    margin: 0 0 6px;
+    color: var(--glacier-medium);
+    font: 500 var(--text-xs) var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  button {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-content: center;
+    align-items: baseline;
+    column-gap: 6px;
+    min-height: 36px;
+    max-width: 100%;
+    padding: 6px 11px;
+    border: 1px solid color-mix(in srgb, var(--glacier), var(--glacier-medium));
+    text-align: start;
+    font-size: 0.875rem;
+  }
+
+  small {
+    color: var(--glacier-medium);
+    font-size: var(--text-xs);
+  }
+
+  button:hover {
+    border-color: var(--frost);
+  }
+
+  button[data-pressed] {
+    background: var(--frost);
+    border-color: var(--frost);
+    color: var(--obsidian);
+  }
+
+  button[data-pressed] small {
+    color: inherit;
+  }
+
+  button[data-pressed]:focus-visible {
+    outline-color: var(--obsidian);
+  }
+}
+
+.filter-note {
+  color: var(--glacier-medium);
+  font-size: var(--text-xs);
+}
+
+.filter-chips + .filter-note {
+  margin-top: 6px;
+}
+
+.filter-switches {
+  display: grid;
+  gap: 10px;
+}
+
+.filter-switch {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  font-size: var(--text-sm);
+
+  label {
+    cursor: pointer;
+  }
+
+  button {
+    display: flex;
+    flex: none;
+    align-items: center;
+    width: 44px;
+    min-height: 36px;
+    padding: 0;
+    position: relative;
+  }
+
+  button::before {
+    content: '';
+    position: absolute;
+    box-sizing: border-box;
+    inset-inline: 0;
+    height: 24px;
+    border: 1px solid var(--glacier-medium);
+  }
+
+  [data-slot='switch-thumb'] {
+    position: relative;
+    margin-inline: 4px;
+    width: 16px;
+    height: 16px;
+    background: var(--glacier-medium);
+  }
+
+  [data-checked] {
+    justify-content: flex-end;
+  }
+
+  [data-checked]::before {
+    background: var(--frost);
+    border-color: var(--frost);
+  }
+
+  [data-checked] [data-slot='switch-thumb'] {
+    background: var(--obsidian);
+  }
+}
+
+.sheet {
+  .sheet-first-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .filter-button {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 4px 10px;
+    border: 1px solid var(--glacier-medium);
+  }
+
+  .filter-button strong {
+    background: var(--frost);
+    color: var(--obsidian);
+    padding-inline: 4px;
+  }
+
+  .filter-chips button,
+  .filter-switch button,
+  .details button {
+    min-height: 44px;
+  }
+
+  .details {
+    padding-bottom: 0;
+  }
+}

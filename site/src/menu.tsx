@@ -2,9 +2,10 @@ import { firstYear, lastYear } from '@data/edition.json'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from '@ui-sdk/react/drawer'
 import words from '@words'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 
-import { DEFAULT_FILTERS, type FilterState, sameFilters } from './filters'
+import { FilterControls } from './filter-controls'
+import { activeFilterCount, type FilterState } from './filters'
 import { linked } from './linked'
 import { fill } from './words-shape'
 
@@ -59,6 +60,7 @@ interface MenuProps {
   foldedHeight: number
   height: Height
   moving: boolean
+  onFilterChange: (patch: Partial<FilterState>) => void
   outside: boolean
   phone: boolean
   reset: () => void
@@ -74,6 +76,7 @@ export function Menu({
   foldedHeight,
   height,
   moving,
+  onFilterChange,
   outside,
   phone,
   reset,
@@ -81,7 +84,10 @@ export function Menu({
   toggle,
   total,
 }: MenuProps) {
-  const filtered = !sameFilters(filters, DEFAULT_FILTERS)
+  const active = activeFilterCount(filters)
+  const filtered = active > 0
+  const filterArea = useId()
+  const controls = <FilterControls filters={filters} onChange={onFilterChange} />
   const line = total === undefined ? '' : countLine(total, filtered)
   const [announcement, announce] = useState('')
   useEffect(() => {
@@ -104,9 +110,9 @@ export function Menu({
   )
   const details = (
     <div className="details">
-      {filtered && across !== undefined && (
+      {filtered && (
         <div>
-          {fill(map.across, { count: number.format(across) })}{' '}
+          {across === undefined ? '' : fill(map.across, { count: number.format(across) })}{' '}
           <Button onClick={reset}>{words.filters.reset}</Button>
         </div>
       )}
@@ -138,9 +144,30 @@ export function Menu({
             <div className="sheet-body">
               <DrawerHandle aria-label={map.resize} className="grip" />
               <DrawerTitle className="visually-hidden">{map.sheet}</DrawerTitle>
-              <div className="sheet-scroll">
+              <div className="sheet-first-row">
                 {count}
-                {height !== 0 && details}
+                <Button
+                  aria-controls={filterArea}
+                  aria-description={
+                    filtered
+                      ? fill(words.filters.active, { count: number.format(active) })
+                      : undefined
+                  }
+                  aria-expanded={height !== 0}
+                  className="filter-button"
+                  onClick={() => resize(height === 0 ? 0.5 : 0)}
+                >
+                  {words.filters.button}
+                  {filtered && <strong aria-hidden="true">{number.format(active)}</strong>}
+                </Button>
+              </div>
+              <div className="sheet-scroll" hidden={height === 0} id={filterArea}>
+                {height !== 0 && (
+                  <>
+                    {details}
+                    {controls}
+                  </>
+                )}
               </div>
               <Credit phone />
             </div>
@@ -170,7 +197,12 @@ export function Menu({
         </header>
         {count}
         {live}
-        {!folded && details}
+        {!folded && (
+          <>
+            {details}
+            {controls}
+          </>
+        )}
       </aside>
       <Credit phone={false} />
     </>

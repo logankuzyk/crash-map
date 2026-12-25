@@ -121,6 +121,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
         foldedHeight={foldedHeight}
         height={height}
         moving={moving}
+        onFilterChange={(patch) => setFilters((current) => ({ ...current, ...patch }))}
         outside={outside}
         phone={phone}
         reset={() => setFilters(DEFAULT_FILTERS)}
@@ -129,7 +130,14 @@ export function MapPage({ words }: { words: Words['map'] }) {
         total={total}
       />
       <div className="map" ref={container} />
-      {scale !== undefined && <ColourKey covered={covered} top={scale} words={words.key} />}
+      {scale !== undefined && (
+        <ColourKey
+          bottom={phone && height !== 0 ? `calc(${height * 100}dvh + 10px)` : undefined}
+          covered={covered}
+          top={scale}
+          words={words.key}
+        />
+      )}
       {active && <MapControls crashMap={active} words={words} />}
     </>
   )
