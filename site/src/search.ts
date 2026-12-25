@@ -1,5 +1,7 @@
 import words from '@words'
 
+import { createCounter } from './count'
+import type { FilterState } from './filters'
 import { type BlockRange, locationName } from './names'
 import type { Bounds, Point, SearchIndex, Street } from './search-index'
 import {
@@ -10,6 +12,7 @@ import {
   typeTypos,
   typoCost,
 } from './search-words'
+import { createQueryReader } from './typed-query'
 
 export type Place =
   | {
@@ -42,6 +45,120 @@ export type PlaceSearch =
   | { kind: 'empty' | 'postal-code' }
   | { kind: 'matches'; outsideMunicipality?: true; places: Place[] }
   | { kind: 'no-match'; message: string }
+
+export type SearchTarget = { bounds: Bounds; kind: 'area' } | { kind: 'location'; location: number }
+
+export interface TypedResult {
+  filters: FilterState
+  ignored: string[]
+  most: boolean
+  place?: Place
+  province: boolean
+  target?: SearchTarget
+}
+
+type PlaceMatches = Extract<PlaceSearch, { kind: 'matches' }>
+
+export type SearchResult =
+  | { first: TypedResult; kind: 'typed'; outsideMunicipality?: true; places: Place[] }
+  | { ignored: string[]; kind: 'no-match' }
+  | { kind: 'negative'; words: string[] }
+  | Exclude<PlaceSearch, { kind: 'no-match' }>
+
+export function createSearch(index: SearchIndex, years: readonly number[]) {
+  const read = createQueryReader(index, years)
+  const count = createCounter(index.crashes, years)
+  const provinceBounds = index.municipalities.reduce<Bounds | undefined>((all, municipality) => {
+    if (!municipality) return all
+    const bounds = municipality.bounds
+    return all
+      ? [
+          Math.min(all[0], bounds[0]),
+          Math.min(all[1], bounds[1]),
+          Math.max(all[2], bounds[2]),
+          Math.max(all[3], bounds[3]),
+        ]
+      : bounds
+  }, undefined)
+
+  return (input: string, view?: Bounds | Point): SearchResult => {
+    const query = read(input)
+    if (query.excluded.length) {
+      return { kind: 'negative', words: query.excluded }
+    }
+    if (!query.hasFilters && !query.most) {
+      const places = searchPlaces(index, input, view)
+      if (places.kind === 'matches' || places.kind === 'postal-code') return places
+      if (!query.province && !(query.hasCrashWords && query.place)) {
+        const ignored = query.ignored()
+        return ignored.length ? { ignored, kind: 'no-match' } : { kind: 'empty' }
+      }
+    }
+
+    let matches: PlaceMatches | undefined
+    let used: Set<number> | undefined
+    for (const [text, tokens] of [
+      [query.remaining, query.remainingTokens],
+      [query.place, query.placeTokens],
+    ] as const) {
+      if (!text) break
+      const found = searchPlaces(index, text, view)
+      if (found.kind === 'matches') {
+        matches = found
+        used = tokens
+        break
+      }
+      if (query.place === query.remaining) break
+    }
+
+    const place = matches?.places[0]
+    let target: SearchTarget | undefined
+    if (query.most) {
+      if (place || query.province) {
+        const location = mostCrashes(index, count(query.filters).perLocation, place)
+        if (location !== undefined) target = { kind: 'location', location }
+      }
+    } else if (place) {
+      target =
+        'location' in place
+          ? { kind: 'location', location: place.location }
+          : { bounds: place.bounds, kind: 'area' }
+    } else if (query.province && provinceBounds) {
+      target = { bounds: provinceBounds, kind: 'area' }
+    }
+    return {
+      first: {
+        filters: query.filters,
+        ignored: query.ignored(used),
+        most: query.most,
+        ...(place && { place }),
+        province: query.province,
+        ...(target && { target }),
+      },
+      kind: 'typed',
+      ...(matches?.outsideMunicipality && { outsideMunicipality: true }),
+      places: matches?.places ?? [],
+    }
+  }
+}
+
+function mostCrashes(index: SearchIndex, counts: Uint32Array, place?: Place): number | undefined {
+  if (place && 'location' in place) return counts[place.location] ? place.location : undefined
+  const { names } = index
+  const municipality = place && names.municipalities.indexOf(place.municipality)
+  const street = place?.kind === 'street' ? names.streets.indexOf(place.streets[0]) : undefined
+  let best: number | undefined
+  let most = 0
+  for (let i = 0; i < counts.length; i++) {
+    const crashes = counts[i]!
+    if (crashes <= most) continue
+    if (municipality !== undefined && names.municipalityId[i] !== municipality) continue
+    if (street !== undefined && !names.streetIds[i]!.includes(street)) continue
+    best = i
+    most = crashes
+  }
+  return best
+}
 
 const SUGGESTIONS = 8
 const NO_MATCH = Infinity

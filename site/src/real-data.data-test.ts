@@ -8,10 +8,10 @@ import { beforeAll, expect, test } from 'vitest'
 import { siteDataDir } from '../data-dir'
 import { type Count, countByMonth, createCounter } from './count'
 import { type Crashes, readCrashes } from './crashes'
-import { DEFAULT_FILTERS, type FilterState } from './filters'
+import { DEFAULT_FILTERS, type FilterState, sameFilters } from './filters'
 import { readView, writeView } from './links'
 import { readNames } from './names'
-import { searchPlaces } from './search'
+import { createSearch, searchPlaces } from './search'
 import { type Bounds, buildSearchIndex, type Point } from './search-index'
 import { fill } from './words-shape'
 
@@ -22,7 +22,9 @@ let highlights: {
   filters: Partial<FilterState>
   id: string
   line: string
-  target: { kind: 'area' } | { kind: 'location'; latitude: number; longitude: number }
+  target:
+    { bounds: Bounds; kind: 'area' } | { kind: 'location'; latitude: number; longitude: number }
+  title: string
 }[]
 
 async function read(file: string) {
@@ -138,6 +140,7 @@ test('finds Places in the real data', async () => {
   const start = performance.now()
   const index = buildSearchIndex(crashes, names)
   const indexing = performance.now() - start
+  const search = createSearch(index, years)
   const vancouver: Point = [-123.12, 49.28]
   const nanaimo: Point = [-123.94, 49.17]
   const vancouverView: Bounds = [-123.25, 49.2, -123.02, 49.3]
@@ -537,6 +540,9 @@ test('finds Places in the real data', async () => {
     const start = performance.now()
     const result = searchPlaces(index, query, view)
     const ms = performance.now() - start
+    const combinedStart = performance.now()
+    const combined = search(query, view)
+    const combinedMs = performance.now() - combinedStart
     const top = result.kind === 'matches' ? result.places[0] : undefined
     const name = top && 'name' in top ? top.name : top?.kind === 'street' ? top.streets[0] : ''
     const municipality =
@@ -548,6 +554,8 @@ test('finds Places in the real data', async () => {
     const wholeStreet =
       top?.kind === 'street' && top.address === 'whole-street' ? ', whole street' : ''
     return {
+      combined,
+      combinedMs,
       label: !top
         ? result.kind
         : name
@@ -565,12 +573,16 @@ test('finds Places in the real data', async () => {
   ).toBe(true)
 
   const times = results.map(({ ms }) => ms).sort((a, b) => a - b)
+  const combinedTimes = results.map(({ combinedMs }) => combinedMs).sort((a, b) => a - b)
   console.log(
     `Indexed ${crashes.latitudes.length} Locations in ${indexing.toFixed(2)} ms. ` +
-      `Search median ${times[times.length >> 1]!.toFixed(2)} ms, max ${times.at(-1)!.toFixed(2)} ms.`,
+      `Place search median ${times[times.length >> 1]!.toFixed(2)} ms, max ${times.at(-1)!.toFixed(2)} ms. ` +
+      `Combined search median ${combinedTimes[combinedTimes.length >> 1]!.toFixed(2)} ms, ` +
+      `max ${combinedTimes.at(-1)!.toFixed(2)} ms over ${cases.length} Place searches.`,
   )
   console.table(
     cases.map(({ query, view }, i) => ({
+      combinedMs: results[i]!.combinedMs.toFixed(2),
       ms: results[i]!.ms.toFixed(2),
       place: results[i]!.label,
       query: query.length > 65 ? query.slice(0, 62) + '…' : query,
@@ -584,7 +596,9 @@ test('finds Places in the real data', async () => {
   )
 
   cases.forEach(({ outcome, outsideMunicipality, place, query }, i) => {
-    const { result, top } = results[i]!
+    const { combined, result, top } = results[i]!
+    if (result.kind === 'no-match') expect(combined.kind, query).toBe('no-match')
+    else expect(combined, query).toEqual(result)
     if (place) {
       expect(result.kind === 'matches' && result.outsideMunicipality, query).toBe(
         outsideMunicipality,
@@ -598,6 +612,84 @@ test('finds Places in the real data', async () => {
       expect(result.kind, query).toBe(outcome)
     }
   })
+})
+
+test('reads the Highlights and other typed searches on the real data', async () => {
+  const names = await readNames(new Uint8Array(await read('names.json.gz')).buffer, crashes)
+  const index = buildSearchIndex(crashes, names)
+  const search = createSearch(index, years)
+  for (const { filters, target, title } of highlights) {
+    const result = search(title)
+    expect(result.kind, title).toBe('typed')
+    if (result.kind !== 'typed') continue
+    const { first } = result
+    expect(first.ignored, title).toEqual([])
+    expect(sameFilters(first.filters, { ...DEFAULT_FILTERS, ...filters }), title).toBe(true)
+    if (target.kind === 'area') {
+      expect(first.target, title).toEqual({
+        bounds: target.bounds.map((value) => value / 1e6),
+        kind: 'area',
+      })
+    } else {
+      expect(first.target?.kind, title).toBe('location')
+      if (first.target?.kind !== 'location') continue
+      expect(crashes.latitudes[first.target.location], title).toBe(target.latitude)
+      expect(crashes.longitudes[first.target.location], title).toBe(target.longitude)
+    }
+  }
+
+  for (const [query, expected] of [
+    ['bikes', { involved: ['cyclist'] }],
+    ['trucks', { involved: ['heavy-vehicle'] }],
+    ['deer', { involved: ['animal'] }],
+    ['walking', { involved: ['pedestrian'] }],
+    ['after 10pm', { times: ['evening'] }],
+    ['6 pm to 6 am', { times: ['overnight', 'evening'] }],
+  ] as const) {
+    expect(search(query), query).toMatchObject({
+      first: { filters: expected, ignored: [] },
+      kind: 'typed',
+    })
+  }
+  expect(search('rush hour crashes')).toMatchObject({
+    ignored: ['rush', 'hour'],
+    kind: 'no-match',
+  })
+  expect(search('cyclist crashes in Kelowna 2020')).toMatchObject({
+    first: { filters: { years: [] }, ignored: ['2020'], place: { municipality: 'Kelowna' } },
+  })
+  expect(search('cyclist crashes in North Vancouver 2023')).toMatchObject({
+    first: { filters: { years: [2023] }, place: { municipality: 'North Vancouver' } },
+  })
+  for (const query of ['2021 Main St', '152 St']) {
+    const places = searchPlaces(index, query)
+    expect(places.kind, query).toBe('matches')
+    expect(search(query), query).toEqual(places)
+  }
+  expect(search('cyclist crashes at main and hastings 2024')).toMatchObject({
+    first: {
+      filters: { involved: ['cyclist'], years: [2024] },
+      ignored: [],
+      place: { kind: 'intersection', name: 'Main St and E Hastings St' },
+    },
+  })
+  expect(search('xyzzy sempiternal')).toEqual({
+    ignored: ['xyzzy', 'sempiternal'],
+    kind: 'no-match',
+  })
+  const query = 'cyclist crashes in kelowna 2023'
+  for (let i = 0; i <= query.length; i++) {
+    const prefix = query.slice(0, i)
+    const result = search(prefix)
+    if (i >= 'cyclist'.length) expect(result.kind, prefix).toBe('typed')
+    if (result.kind === 'typed') {
+      expect(result.first.filters.involved, prefix).toEqual(['cyclist'])
+      expect(result.first.filters.years, prefix).toEqual(i === query.length ? [2023] : [])
+      if (i >= 'cyclist crashes in kelowna'.length) {
+        expect(result.first.place, prefix).toMatchObject({ municipality: 'Kelowna' })
+      }
+    }
+  }
 })
 
 test('Locations reopen from their own coordinates', () => {
