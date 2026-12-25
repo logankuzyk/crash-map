@@ -342,3 +342,26 @@ def test_build_output_is_independent_of_the_crash_table_order(
 
     for name in ("crashes.bin.gz", "edition.json", "names.json.gz"):
         assert (first / name).read_bytes() == (second / name).read_bytes()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "E 28th Ave",
+        "SE Marine Dr Offramp",
+        "Trans-Canada Hwy",
+        "No 5 Rd",
+        "McCallum Rd",
+        "D'Arcy",
+        "Lax Kw'alaams",
+        "Hudson's Hope",
+        "100 Mile House",
+        "Saint John Paul II Way",
+        "WAC Bennett Dam Access Rd",
+        "François Lake",
+    ],
+)
+def test_puts_names_in_readable_case(name: str) -> None:
+    from crash_import.site_names import readable
+
+    assert readable(name.upper()) == name

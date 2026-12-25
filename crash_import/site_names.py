@@ -12,41 +12,13 @@ MAX_FILE_BYTES = 1_100_000
 BLOCK = re.compile(r"(.+) # ([0-9]+) TO ([0-9]+)(?: (odd|even))?")
 WORD = re.compile(r"['’]?[^\W_]+(?:['’][^\W_]+)*")
 ORDINAL = re.compile(r"[0-9]+(?:ST|ND|RD|TH)")
-UPPERCASE = {
-    "N",
-    "NE",
-    "E",
-    "SE",
-    "S",
-    "SW",
-    "W",
-    "NW",
-    "BC",
-    "CFS",
-    "CN",
-    "CPR",
-    "FSR",
-    "HOV",
-    "II",
-    "IR",
-    "KLO",
-    "KVR",
-    "UBC",
-}
-MIXED_CASE = {
-    word.upper(): word
-    for word in (
-        "McBride",
-        "McDonald",
-        "McGill",
-        "McKenzie",
-        "McLean",
-        "McLeese",
-        "McLeod",
-        "McLure",
-        "McNeill",
-    )
-}
+# McCallum and D'Arcy. Longer openings, as in Kw'alaams, keep a small letter.
+PREFIXED = re.compile(r"(MC|D['’])([^\W\d_]{3,})")
+# Directions, initials and abbreviations found in ICBC's names.
+UPPERCASE = re.compile(
+    r"N|NE|E|SE|S|SW|W|NW|AC|"
+    r"|C|CFS|CN|CPR|DC|FSR|HOV|II|IR|JL|JN|KLO|KVR|PG|PNG|RR|RW|UBC|WAC|WR"
+)
 
 
 def write_names(path: Path, names: Names, ordered: list[Location]) -> None:
@@ -78,8 +50,8 @@ def write_names(path: Path, names: Names, ordered: list[Location]) -> None:
         municipality_ids.append(municipalities.setdefault(municipality, len(municipalities)))
 
     payload = {
-        "streets": [_readable(name) for name in streets],
-        "municipalities": [_readable(name) for name in municipalities],
+        "streets": [readable(name) for name in streets],
+        "municipalities": [readable(name) for name in municipalities],
         "kind": kinds,
         "streetIds": street_ids,
         "block": blocks,
@@ -94,14 +66,18 @@ def write_names(path: Path, names: Names, ordered: list[Location]) -> None:
     path.write_bytes(compressed)
 
 
-def _readable(name: str) -> str:
+def readable(name: str) -> str:
+    """ICBC's capitals in the case people write, changing nothing else."""
+
     def case(match: re.Match[str]) -> str:
         word = match[0]
         if word[0].isdecimal():
             return word.lower() if ORDINAL.fullmatch(word) else word
-        if word in UPPERCASE:
+        if UPPERCASE.fullmatch(word):
             return word
-        return MIXED_CASE.get(word, word.capitalize())
+        if prefixed := PREFIXED.fullmatch(word):
+            return prefixed[1].capitalize() + prefixed[2].capitalize()
+        return word.capitalize()
 
     readable = WORD.sub(case, name)
     if readable.upper() != name:
