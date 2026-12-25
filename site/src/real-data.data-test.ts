@@ -422,11 +422,30 @@ test('finds Places in the real data', async () => {
       place: { kind: 'named', municipality: 'Vancouver', streets: ['Lions Gate Bridge'] },
       query: 'lions gate',
     },
-    ...['main a', 'main an', 'main and'].map((query) => ({
+    {
       place: { kind: 'intersection', municipality: 'Vancouver' },
-      query,
+      query: 'main and',
       view: vancouverView,
-    })),
+    },
+    {
+      place: {
+        address: 'exact',
+        kind: 'block',
+        municipality: 'Vancouver',
+        streets: ['E 28th Ave'],
+      },
+      query: '1750 e 28th a',
+      view: vancouverView,
+    },
+    { place: { kind: 'municipality', municipality: 'Salmon Arm' }, query: 'salmon a' },
+    {
+      place: { address: 'exact', kind: 'block', municipality: 'Vancouver', streets: ['Main St'] },
+      query: 'Suite 300, 1234 Main St, Vancouver, BC V6A 1A1',
+    },
+    {
+      place: { kind: 'block', municipality: 'Surrey', streets: ['120 St'] },
+      query: 'Unit 5 - 7350 120 St, Surrey, BC',
+    },
     { outcome: 'postal-code', query: 'v6a 1a', view: vancouverView },
     { outcome: 'postal-code', query: 'V6A 1A1, B.C., Canada', view: vancouverView },
     { outcome: 'no-match', query: Array(200).fill('main').join(' '), view: vancouverView },

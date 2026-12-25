@@ -152,24 +152,21 @@ test.each([
   expect(firstPlace(index, query)).toMatchObject({ address: 'exact', kind: 'block', location: 2 })
 })
 
-test.each(['201-151 Kite Lane', '#201 151 Kite Lane', '151a Kite Lane'])(
-  'opens the civic number in %s',
-  (query) => {
-    expect(firstPlace(index, query)).toMatchObject({ address: 'exact', kind: 'block', location: 2 })
-  },
-)
+test.each([
+  '201-151 Kite Lane',
+  '#201 151 Kite Lane',
+  'Suite 201, 151 Kite Lane',
+  'Unit B - 151 Kite Lane',
+  'apt. 5 151 Kite Lane',
+  '151a Kite Lane',
+])('opens the civic number in %s', (query) => {
+  expect(firstPlace(index, query)).toMatchObject({ address: 'exact', kind: 'block', location: 2 })
+})
 
 test('recognizes a postal-code prefix only when there is no Place text', () => {
   expect(searchPlaces(index, 'v6a 1a BC Canada')).toEqual({ kind: 'postal-code' })
   expect(searchPlaces(index, 'BC')).toEqual({ kind: 'empty' })
   expect(searchPlaces(index, '151 1/2 Kite Lane')).toMatchObject({ kind: 'no-match' })
-})
-
-test('treats unfinished joining words like a completed and', () => {
-  const crossing = searchPlaces(index, 'Kite Lane and')
-  expect(crossing.kind === 'matches' && crossing.places[0]).toMatchObject({ kind: 'intersection' })
-  expect(searchPlaces(index, 'Kite Lane an')).toEqual(crossing)
-  expect(searchPlaces(index, 'Kite Lane a')).toEqual(crossing)
 })
 
 test('opens the Block whose range covers the address', () => {

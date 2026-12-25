@@ -67,7 +67,11 @@ export function prepareQuery(text: string): { postalCode: boolean; text: string 
   }
   if (hadPostalCode && !text.trim()) return { postalCode: true, text: '' }
 
-  text = text.replace(/^\s*(?:#\s*\d+\s+|\d+\s*[-–]\s*)(?=\d+[a-z]?\s)/i, '')
+  // The unit in "201-1234 Main St", "#201 1234 Main St" and "Suite 201, 1234 Main St".
+  text = text.replace(
+    /^\s*(?:(?:#|(?:suite|unit|apt)\b\.?)\s*\w+[\s,–-]+|\d+\s*[-–]\s*)(?=\d+[a-z]?\s)/i,
+    '',
+  )
   let words = 0
   for (const word of text.matchAll(/[\p{L}\d][\p{L}\p{M}\d'’ʼʻ]*/gu)) {
     if (words++ === 12) {
@@ -75,8 +79,7 @@ export function prepareQuery(text: string): { postalCode: boolean; text: string 
       break
     }
   }
-  // Keep showing Intersections on the first street while the visitor starts typing "and".
-  return { postalCode: false, text: text.replace(/(\S\s+)an?$/i, '$1and') }
+  return { postalCode: false, text }
 }
 
 export function nameWords(text: string): string[] {
