@@ -122,7 +122,15 @@ test('finds Places in the real data', async () => {
     { place: langley, query: '264 st and highway 1' },
     { place: langley, query: '264 st and hwy 1' },
     { place: langley, query: 'Highway 1 and 264 Street, Langley' },
-    { outcome: 'no-match', query: 'douglas and mckenzie victoria' },
+    {
+      outsideMunicipality: true,
+      place: {
+        kind: 'intersection',
+        municipality: 'Saanich',
+        streets: ['Douglas St', 'McKenzie Ave'],
+      },
+      query: 'douglas and mckenzie victoria',
+    },
     {
       place: {
         kind: 'intersection',
@@ -186,6 +194,35 @@ test('finds Places in the real data', async () => {
       query: 'lions gate bridge',
     },
     { place: { kind: 'named', municipality: 'Sparwood', streets: ['Hwy 43'] }, query: 'Hwy 43' },
+    {
+      place: {
+        address: 'nearest',
+        block: [3598, 3671, 'all'],
+        kind: 'block',
+        municipality: 'Vancouver',
+        streets: ['E 28th Ave'],
+      },
+      query: '3700 E 28th Ave, Vancouver',
+    },
+    {
+      place: {
+        address: 'whole-street',
+        kind: 'street',
+        municipality: 'Vancouver',
+        streets: ['E 28th Ave'],
+      },
+      query: '3900 E 28th Ave, Vancouver',
+    },
+    {
+      place: {
+        address: 'nearest',
+        block: [9450, 9467, 'all'],
+        kind: 'block',
+        municipality: 'Chilliwack',
+        streets: ['Robson St'],
+      },
+      query: '9400 Robson St, Chilliwack',
+    },
     { place: { kind: 'municipality', municipality: 'Kelowna' }, query: 'kelowna' },
     { place: { kind: 'municipality', municipality: '100 Mile House' }, query: '100 mile house' },
     { place: { kind: 'municipality', municipality: "Lax Kw'alaams" }, query: 'lax kwalaams' },
@@ -204,11 +241,14 @@ test('finds Places in the real data', async () => {
     const top = result.kind === 'matches' ? result.places[0] : undefined
     const streets = top && 'streets' in top ? (place?.streets ?? top.streets).join(' & ') : ''
     const block = top?.kind === 'block' ? `, ${top.block[0]} to ${top.block[1]}` : ''
+    const address = top?.kind === 'block' && top.address === 'nearest' ? 'Nearest Block: ' : ''
+    const wholeStreet =
+      top?.kind === 'street' && top.address === 'whole-street' ? ', whole street' : ''
     return {
       label: !top
         ? result.kind
         : streets
-          ? `${streets}${block} (${top.municipality})`
+          ? `${address}${streets}${block}${wholeStreet} (${top.municipality})`
           : top.municipality,
       ms,
       result,
@@ -230,9 +270,12 @@ test('finds Places in the real data', async () => {
     })),
   )
 
-  cases.forEach(({ outcome, place, query }, i) => {
+  cases.forEach(({ outcome, outsideMunicipality, place, query }, i) => {
     const { result, top } = results[i]!
     if (place) {
+      expect(result.kind === 'matches' && result.outsideMunicipality, query).toBe(
+        outsideMunicipality,
+      )
       const { streets, ...details } = place
       expect(top, query).toMatchObject({
         ...details,

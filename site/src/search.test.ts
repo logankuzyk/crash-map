@@ -74,12 +74,57 @@ test.each([
   })
 })
 
-test.each(['no 5 road and kite juniper bay', 'no 5 road and kite, unknowable', 'unfindable place'])(
+test.each(['no 5 road and kite, unknowable', 'unfindable place'])(
   'has no match for %s',
   (query) => {
     expect(searchPlaces(index, query)).toMatchObject({ kind: 'no-match' })
   },
 )
+
+test.each(['no 5 road and kite juniper bay', 'no 5 road and kite, Juniper Bay'])(
+  'looks outside the Municipality when it has no match for %s',
+  (query) => {
+    expect(searchPlaces(index, query)).toMatchObject({
+      kind: 'matches',
+      outsideMunicipality: true,
+      places: [{ kind: 'intersection', location: 8, municipality: 'Fern Harbour' }],
+    })
+  },
+)
+
+test('ranks fallback Places by distance from the typed Municipality before the view', () => {
+  const nearby = blocks([
+    ['High St', 'Home Town', 49, 1],
+    ['Maple St', 'Near Town', 49.1, 1],
+    ['Maple St', 'Far Town', 51, 12],
+  ])
+  expect(searchPlaces(nearby, 'maple st, home town', [-123, 51])).toMatchObject({
+    kind: 'matches',
+    outsideMunicipality: true,
+    places: [
+      { kind: 'street', municipality: 'Near Town' },
+      { kind: 'street', municipality: 'Far Town' },
+    ],
+  })
+})
+
+test('keeps a typo match in the typed Municipality ahead of matches elsewhere', () => {
+  const nearby = blocks([
+    ['Maple St', 'Home Town', 49, 1],
+    ['Mapple St', 'Near Town', 49.1, 99],
+  ])
+  expect(searchPlaces(nearby, 'mapple st, home town', [-123, 49.1])).toEqual({
+    kind: 'matches',
+    places: [
+      {
+        bounds: [-123, 49, -123, 49],
+        kind: 'street',
+        municipality: 'Home Town',
+        streets: ['Maple St'],
+      },
+    ],
+  })
+})
 
 test.each(['Turning Lane', 'Kite Lane Offramp'])('does not offer %s as a street', (query) => {
   const result = searchPlaces(index, query)
@@ -132,12 +177,28 @@ test.each([
   },
 )
 
-test('fits the whole street when all known Blocks are on one side of the house number', () => {
-  expect(searchPlaces(index, '700 kite, Juniper Bay')).toMatchObject({
+test.each([
+  ['60 kite, Juniper Bay', 2],
+  ['550 kite, Juniper Bay', 4],
+])('offers the nearest Block and whole street at either end for %s', (query, location) => {
+  expect(searchPlaces(index, query)).toMatchObject({
     kind: 'matches',
-    places: [{ address: 'whole-street', kind: 'street', streets: ['Kite Lane'] }],
+    places: [
+      { address: 'nearest', kind: 'block', location },
+      { address: 'whole-street', kind: 'street' },
+    ],
   })
 })
+
+test.each(['700 kite, Juniper Bay', '200 kite, Fern Harbour'])(
+  'fits the whole street when %s is too far from the estimate or has only one known Block',
+  (query) => {
+    expect(searchPlaces(index, query)).toMatchObject({
+      kind: 'matches',
+      places: [{ address: 'whole-street', kind: 'street', streets: ['Kite Lane'] }],
+    })
+  },
+)
 
 test.each(['brxmble', 'bramle', 'brammble', 'barmble', 'mckxnzxe'])(
   'matches small typos in %s',

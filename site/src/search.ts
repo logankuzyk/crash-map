@@ -23,7 +23,7 @@ export type Place =
 
 export type PlaceSearch =
   | { kind: 'empty' | 'postal-code' }
-  | { kind: 'matches'; places: Place[] }
+  | { kind: 'matches'; outsideMunicipality?: true; places: Place[] }
   | { kind: 'no-match'; message: string }
 
 const SUGGESTIONS = 8
@@ -47,22 +47,43 @@ export function searchPlaces(index: SearchIndex, text: string, view?: Bounds | P
       ? matchMunicipalities(index, suffix, isUnfinished(text), costs)
       : undefined
     if (!municipalities || municipalities.size) {
-      return findPlaces(index, text.slice(0, comma) + ' ', municipalities, costs, view)
+      return findQualifiedPlaces(index, text.slice(0, comma) + ' ', municipalities, costs, view)
     }
   }
 
   const qualifier = municipalityAtEdge(index, text, words, 'end')
-  if (qualifier) return findPlaces(index, qualifier.text, qualifier.municipalities, costs, view)
+  if (qualifier)
+    return findQualifiedPlaces(index, qualifier.text, qualifier.municipalities, costs, view)
 
   const found = findPlaces(index, text, undefined, costs, view)
   if (found.kind === 'matches') return found
   const inferred =
     municipalityAtEdge(index, text, words, 'start') ??
     municipalityAtEdge(index, text, words, 'end', true)
-  return inferred ? findPlaces(index, inferred.text, inferred.municipalities, costs, view) : found
+  return inferred
+    ? findQualifiedPlaces(index, inferred.text, inferred.municipalities, costs, view)
+    : found
 }
 
 type WordCosts = Map<string, Map<string, number>>
+
+function findQualifiedPlaces(
+  index: SearchIndex,
+  text: string,
+  municipalities: Set<number> | undefined,
+  costs: WordCosts,
+  view: Bounds | Point | undefined,
+): PlaceSearch {
+  const found = findPlaces(index, text, municipalities, costs, view)
+  if (!municipalities || found.kind === 'matches') return found
+
+  const nearby: Bounds[] = []
+  for (const id of municipalities) {
+    const bounds = index.municipalities[id]?.bounds
+    if (bounds) nearby.push(bounds)
+  }
+  return findPlaces(index, text, undefined, costs, view, nearby)
+}
 
 function findPlaces(
   index: SearchIndex,
@@ -70,6 +91,7 @@ function findPlaces(
   municipalities: Set<number> | undefined,
   costs: WordCosts,
   view: Bounds | Point | undefined,
+  nearby?: Bounds[],
 ): PlaceSearch {
   const words = nameWords(text)
   if (!words.length || municipalities?.size === 0) return NO_PLACE
@@ -105,8 +127,8 @@ function findPlaces(
       const cost = score(index.municipalityWords[id]!)
       if (cost < NO_MATCH) {
         ranked.push({
+          bounds: municipality.bounds,
           crashes: municipality.crashes,
-          distance: distanceTo(municipality.bounds, view),
           place: () => ({
             bounds: municipality.bounds,
             kind: 'municipality',
@@ -125,9 +147,7 @@ function findPlaces(
     const score = direct[id]!
     if (score < NO_MATCH) {
       namedStreets.add(id)
-      ranked.push(
-        atLocation(index, location, score, view, () => locationPlace(index, location, 'named')),
-      )
+      ranked.push(atLocation(index, location, score, () => locationPlace(index, location, 'named')))
     }
   }
 
@@ -137,10 +157,10 @@ function findPlaces(
     const address = addresses?.[street.streetId] ?? NO_MATCH
     if (score < NO_MATCH && index.searchableStreets[street.streetId]) {
       // When the same name opens a named Location, show that before fitting the street.
-      ranked.push(fitStreet(index, street, score + Number(namedStreets.has(street.streetId)), view))
+      ranked.push(fitStreet(index, street, score + Number(namedStreets.has(street.streetId))))
     }
     if (address < NO_MATCH && score !== 0) {
-      const block = findBlock(index, street, houseNumber!, address, view)
+      const block = findBlock(index, street, houseNumber!, address)
       if (block) ranked.push(block)
     }
   }
@@ -160,13 +180,11 @@ function findPlaces(
     }
     if (score < NO_MATCH) {
       ranked.push(
-        atLocation(index, location, score, view, () =>
-          locationPlace(index, location, 'intersection'),
-        ),
+        atLocation(index, location, score, () => locationPlace(index, location, 'intersection')),
       )
     }
   }
-  return suggestions(ranked)
+  return suggestions(ranked, view, nearby)
 }
 
 function isUnfinished(text: string): boolean {
@@ -243,17 +261,30 @@ function municipalityAtEdge(
 
 interface Ranked {
   alsoFit?: () => Place
+  bounds: Bounds
   crashes: number
-  distance: number
   place: () => Place
   score: number
 }
 
-function suggestions(ranked: Ranked[]): PlaceSearch {
+function suggestions(ranked: Ranked[], view?: Bounds | Point, nearby?: Bounds[]): PlaceSearch {
   if (!ranked.length) return NO_PLACE
-  ranked.sort((a, b) => a.score - b.score || a.distance - b.distance || b.crashes - a.crashes)
+  const ordered = ranked.map((candidate) => ({
+    ...candidate,
+    distance: distanceTo(candidate.bounds, view),
+    municipalityDistance: nearby?.length
+      ? Math.min(...nearby.map((bounds) => distanceTo(candidate.bounds, bounds)))
+      : 0,
+  }))
+  ordered.sort(
+    (a, b) =>
+      a.municipalityDistance - b.municipalityDistance ||
+      a.score - b.score ||
+      a.distance - b.distance ||
+      b.crashes - a.crashes,
+  )
   const places: Place[] = []
-  for (const { alsoFit, place } of ranked) {
+  for (const { alsoFit, place } of ordered) {
     if (places.length === SUGGESTIONS) break
     if (alsoFit && places.length === SUGGESTIONS - 1) {
       places.push(alsoFit())
@@ -262,19 +293,18 @@ function suggestions(ranked: Ranked[]): PlaceSearch {
       if (alsoFit) places.push(alsoFit())
     }
   }
-  return { kind: 'matches', places }
+  return { kind: 'matches', places, ...(nearby && { outsideMunicipality: true }) }
 }
 
 function fitStreet(
   index: SearchIndex,
   street: Street,
   score: number,
-  view: Bounds | Point | undefined,
   address?: 'whole-street',
 ): Ranked {
   return {
+    bounds: street.bounds,
     crashes: street.crashes,
-    distance: distanceTo(street.bounds, view),
     place: () => ({
       bounds: street.bounds,
       kind: 'street',
@@ -291,7 +321,6 @@ function findBlock(
   street: Street,
   number: number,
   score: number,
-  view: Bounds | Point | undefined,
 ): Ranked | undefined {
   let exact: number | undefined
   let width = Infinity
@@ -322,14 +351,38 @@ function findBlock(
   }
 
   if (exact !== undefined) {
-    return atLocation(index, exact, score, view, () => blockPlace(index, exact, 'exact'))
+    return atLocation(index, exact, score, () => blockPlace(index, exact, 'exact'))
   }
 
   if (!index.searchableStreets[street.streetId]) return
-  const wholeStreet = fitStreet(index, street, score + 2, view, 'whole-street')
-  // Use the whole street when the Blocks don't bracket the number. Extrapolating
-  // beyond the known Blocks would guess where the street goes.
-  if (before === undefined || after === undefined) return wholeStreet
+  const wholeStreet = fitStreet(index, street, score + 2, 'whole-street')
+  if (street.blocks.length < 2) return wholeStreet
+  if (before === undefined || after === undefined) {
+    // Extend the line through the two closest Block midpoints on the known side.
+    const closest = before === undefined ? upper : lower
+    let second: number | undefined
+    let secondMiddle = 0
+    let gap = Infinity
+    for (const location of street.blocks) {
+      const [first, last] = index.names.block[location]!
+      const middle = (first + last) / 2
+      const distance = Math.abs(middle - closest)
+      if (distance > 0 && distance < gap) {
+        second = location
+        secondMiddle = middle
+        gap = distance
+      }
+    }
+    if (second === undefined) return wholeStreet
+    if (before === undefined) {
+      before = second
+      lower = secondMiddle
+    } else {
+      after = second
+      upper = secondMiddle
+    }
+  }
+  if (after === undefined) return wholeStreet
 
   const [x1, y1] = point(index, before)
   const [x2, y2] = point(index, after)
@@ -348,7 +401,7 @@ function findBlock(
   if (nearest === undefined) return wholeStreet
   const location = nearest
   return {
-    ...atLocation(index, location, score + 1, view, () => blockPlace(index, location, 'nearest')),
+    ...atLocation(index, location, score + 1, () => blockPlace(index, location, 'nearest')),
     alsoFit: wholeStreet.place,
   }
 }
@@ -369,13 +422,12 @@ function atLocation(
   index: SearchIndex,
   location: number,
   score: number,
-  view: Bounds | Point | undefined,
   place: () => Place,
 ): Ranked {
   const [x, y] = point(index, location)
   return {
+    bounds: [x, y, x, y],
     crashes: index.locationCounts[location]!,
-    distance: distanceTo([x, y, x, y], view),
     place,
     score,
   }
