@@ -35,6 +35,8 @@ export interface SavedView {
 export interface MapOptions {
   /** The background map file's address. */
   backgroundMap: string
+  /** What the menu covers as the map opens. */
+  covered?: CoveredEdges
   onInView?: (view: InView) => void
   /** The browser took back the graphics memory and gave it out again. MapLibre redraws its own
    * layers but deck.gl can't, so open a new map with this view. */
@@ -108,7 +110,7 @@ export class CrashMap {
       attributionControl: false,
       ...(view
         ? { bearing: view.bearing, center: view.center, pitch: view.pitch, zoom: view.zoom }
-        : { bounds: VANCOUVER, fitBoundsOptions: { padding: 10 } }),
+        : { bounds: VANCOUVER, fitBoundsOptions: { padding: around(options.covered) } }),
       container,
       locale: { 'Map.Title': options.title },
       maxBounds: [-175, 25, -75, 74],
@@ -153,11 +155,11 @@ export class CrashMap {
     const { map } = this
     const { lat, lng } = map.getCenter()
     return {
-      bearing: map.getBearing(),
+      bearing: this.view.isFlat() ? 0 : map.getBearing(),
       center: [lng, lat],
       flat: this.view.isFlat(),
       picked: this.lights?.selected(),
-      pitch: map.getPitch(),
+      pitch: this.view.pitch(),
       zoom: map.getZoom(),
     }
   }
@@ -257,6 +259,11 @@ export class CrashMap {
     this.options.onInView?.(view)
     return view
   }
+}
+
+/** A little room inside the part of the map the menu leaves. */
+function around({ bottom = 0, left = 0, right = 0, top = 0 }: CoveredEdges = {}) {
+  return { bottom: bottom + 10, left: left + 10, right: right + 10, top: top + 10 }
 }
 
 function report({ onProblem }: MapOptions, problem: MapProblem, error: unknown) {
