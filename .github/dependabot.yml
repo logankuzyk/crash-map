@@ -10,3 +10,25 @@ updates:
     groups:
       dependencies:
         patterns: ['*']
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      dependencies:
+        patterns: ['*']
+    ignore:
+      # In beta, so it is pinned and updated on purpose.
+      - dependency-name: '@ui-sdk/*'
+      # eslint-plugin-jsx-a11y doesn't support ESLint 10 yet, so npm fails with ERESOLVE.
+      - dependency-name: eslint
+        update-types: [version-update:semver-major]
+      - dependency-name: '@eslint/js'
+        update-types: [version-update:semver-major]
+      # typescript-eslint 8 peers on typescript <6.1.0, so TypeScript 7 fails npm ci with
+      # ERESOLVE. Drop this once typescript-eslint supports it.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]

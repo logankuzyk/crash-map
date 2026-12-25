@@ -1,0 +1,7 @@
+# Installed by `npx skills`, kept as published
+.agents/
+.claude/
+skills-lock.json
+
+.venv/
+package-lock.json

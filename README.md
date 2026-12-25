@@ -1,6 +1,20 @@
 # Crash map
 
-An explorable map of crashes reported in British Columbia. In planning; nothing to run yet.
+An explorable map of crashes reported in British Columbia. In planning: the site isn't built yet, but the data import is.
+
+## Data
+
+The crashes come from [ICBC Reported Crashes](https://public.tableau.com/app/profile/icbc/viz/ICBCReportedCrashes/ICBCReportedCrashes), which ICBC updates about once a year. With [uv](https://docs.astral.sh/uv/) installed:
+
+```bash
+uv run import-crashes
+```
+
+This downloads ICBC's workbook, keeps an untouched copy, and exports the crash table as a gzipped CSV. Both go in `../crash-map-data/editions/<years>_<date>/`, outside the repo; set `CRASH_MAP_DATA` to use another folder. It stops if ICBC's columns have changed, or if the counts differ from the ones recorded for that edition. To export a kept copy again, run `uv run import-crashes --workbook <path>`.
+
+[docs/crash-table.md](docs/crash-table.md) describes the columns.
+
+## Credit
 
 Contains information licensed under ICBC's [Open Data Licence](https://www.icbc.com/policies/open-data-licence).
 This project is not affiliated with or endorsed by ICBC.

@@ -1,0 +1,19 @@
+{
+  // Ready for React. The site's build framework isn't chosen yet, and may extend or replace this.
+  "compilerOptions": {
+    "target": "ES2023",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    // Gives tsc a file to read until there is TypeScript here; with none it fails.
+    "allowJs": true
+  },
+  "include": ["**/*"],
+  "exclude": ["**/node_modules", ".venv"]
+}
