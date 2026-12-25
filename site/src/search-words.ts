@@ -82,6 +82,11 @@ export function prepareQuery(text: string): { postalCode: boolean; text: string 
   return { postalCode: false, text }
 }
 
+/** Whether the last word may still be getting typed. */
+export function isUnfinished(text: string): boolean {
+  return /[\p{L}\p{M}\d'’]$/u.test(text)
+}
+
 export function nameWords(text: string): string[] {
   return (
     text
@@ -132,6 +137,11 @@ export function isStreet(name: string): boolean {
   return !/^(?:un(?:named|signed|known)(?:\s|$)|(?:turning|bus|fire|emergency) lane$|parking lot$|(?:access|private) (?:rd|road)$)|\b(?:access|driveway|(?:on|off)[ -]?ramp|onrp|off?rp|ramp)$/i.test(
     name,
   )
+}
+
+/** A word as street names hold it, so "drive" is ":dr". Markers for types start with a colon. */
+export function streetWord(word: string): string {
+  return streetWords(['x', word])[1]!
 }
 
 export function isWordPrefix(typed: string, word: string): boolean {

@@ -1,15 +1,20 @@
 import words from '@words'
 
+import { createCounter } from './count'
+import type { FilterState } from './filters'
 import { type BlockRange, locationName } from './names'
 import type { Bounds, Point, SearchIndex, Street } from './search-index'
 import {
+  isUnfinished,
   isWordPrefix,
   nameWords,
   prepareQuery,
+  streetWord,
   streetWords,
   typeTypos,
   typoCost,
 } from './search-words'
+import { createQueryReader, type Doubt } from './typed-query'
 
 export type Place =
   | {
@@ -42,6 +47,176 @@ export type PlaceSearch =
   | { kind: 'empty' | 'postal-code' }
   | { kind: 'matches'; outsideMunicipality?: true; places: Place[] }
   | { kind: 'no-match'; message: string }
+
+export type SearchTarget = { bounds: Bounds; kind: 'area' } | { kind: 'location'; location: number }
+
+export interface TypedResult {
+  filters: FilterState
+  ignored: string[]
+  most: boolean
+  place?: Place
+  province: boolean
+  target?: SearchTarget
+}
+
+type PlaceMatches = Extract<PlaceSearch, { kind: 'matches' }>
+
+export type SearchResult =
+  | { first: TypedResult; kind: 'typed'; outsideMunicipality?: true; places: Place[] }
+  | { ignored: string[]; kind: 'no-match' }
+  | { kind: 'negative'; words: string[] }
+  | Exclude<PlaceSearch, { kind: 'no-match' }>
+
+export function createSearch(index: SearchIndex, years: readonly number[]) {
+  const read = createQueryReader(index, years)
+  const count = createCounter(index.crashes, years)
+  const provinceBounds = index.municipalities.reduce<Bounds | undefined>((all, municipality) => {
+    if (!municipality) return all
+    const bounds = municipality.bounds
+    return all
+      ? [
+          Math.min(all[0], bounds[0]),
+          Math.min(all[1], bounds[1]),
+          Math.max(all[2], bounds[2]),
+          Math.max(all[3], bounds[3]),
+        ]
+      : bounds
+  }, undefined)
+
+  return (input: string, view?: Bounds | Point): SearchResult => {
+    const query = read(input)
+    if (query.excluded.length) {
+      return { kind: 'negative', words: query.excluded }
+    }
+    if (query.waiting) return { kind: 'empty' }
+    const { candidates } = query
+    if (query.postalCode && !candidates.length) return { kind: 'postal-code' }
+    const noMatch = (): SearchResult => {
+      const ignored = query.ignored()
+      return ignored.length ? { ignored, kind: 'no-match' } : { kind: 'empty' }
+    }
+
+    // Without filters, a search that Place search reads whole is a Place search.
+    const onlyPlace = !query.hasFilters && !query.most
+    if (onlyPlace && !(query.province && !candidates.length)) {
+      const places = searchPlaces(index, query.text, view)
+      if (places.kind === 'postal-code') return places
+      // A last word that may become a filter word doesn't take over from the words before it.
+      const { before, crashWords } = query
+      if (before && (places.kind === 'matches' ? before.named : !crashWords.length)) {
+        const found = searchPlaces(index, before.text, view)
+        if (found.kind === 'matches') return found
+      }
+      // Crash words that only look a little like a name's words are crash words.
+      if (
+        places.kind === 'matches' &&
+        spells(index, places.places[0]!, crashWords, query.partial)
+      ) {
+        return places
+      }
+      if (!query.province && !crashWords.length) return noMatch()
+    }
+
+    let matches: PlaceMatches | undefined
+    let used: Set<number> | undefined
+    for (const { doubt, text, tokens } of candidates) {
+      const found = searchPlaces(index, text, view)
+      if (found.kind === 'matches' && (!doubt || trusts(index, found, doubt, query.partial))) {
+        matches = found
+        used = tokens
+        break
+      }
+    }
+    if (onlyPlace && !query.province && !matches) return noMatch()
+
+    const place = matches?.places[0]
+    let target: SearchTarget | undefined
+    if (query.most) {
+      if (place || query.province) {
+        const location = mostCrashes(index, count(query.filters).perLocation, place)
+        if (location !== undefined) target = { kind: 'location', location }
+      }
+    } else if (place) {
+      target =
+        'location' in place
+          ? { kind: 'location', location: place.location }
+          : { bounds: place.bounds, kind: 'area' }
+    } else if (query.province && provinceBounds) {
+      target = { bounds: provinceBounds, kind: 'area' }
+    }
+    return {
+      first: {
+        filters: query.filters,
+        ignored: query.ignored(used),
+        most: query.most,
+        ...(place && { place }),
+        province: query.province,
+        ...(target && { target }),
+      },
+      kind: 'typed',
+      ...(matches?.outsideMunicipality && { outsideMunicipality: true }),
+      places: matches?.places ?? [],
+    }
+  }
+}
+
+// Beside filter or crash words, a word Place search can only guess at, or find in another town, is
+// more likely no part of a Place: "dangerous crashes in surrey" is Surrey. A street written as one
+// still allows for typos in the town named, and for the closest matches outside it.
+function trusts(
+  index: SearchIndex,
+  found: PlaceMatches,
+  { street, towns, words }: Doubt,
+  partial?: string,
+): boolean {
+  if (!towns.length && !found.outsideMunicipality) return true
+  const place = found.places[0]!
+  const elsewhere =
+    found.outsideMunicipality || !towns.includes(nameWords(place.municipality).join(' '))
+  const spelled = spells(index, place, words, partial)
+  return street ? !elsewhere || spelled : !elsewhere && spelled
+}
+
+// Whether each word is one of the Place's names' words. Only an unfinished word may be its start.
+function spells(
+  index: SearchIndex,
+  place: Place,
+  words: string[],
+  partial: string | undefined,
+): boolean {
+  const names =
+    place.kind === 'municipality'
+      ? [nameWords(place.municipality)]
+      : place.streets.flatMap((street) => index.streetNames[index.names.streets.indexOf(street)]!)
+  return words.every(
+    (word, i) =>
+      // A Block's house number is not in its street's name.
+      (i === 0 && place.kind === 'block' && /^\d/.test(word)) ||
+      names.some((name) =>
+        name?.some(
+          (part) => part === streetWord(word) || (word === partial && isWordPrefix(word, part)),
+        ),
+      ),
+  )
+}
+
+function mostCrashes(index: SearchIndex, counts: Uint32Array, place?: Place): number | undefined {
+  if (place && 'location' in place) return counts[place.location] ? place.location : undefined
+  const { names } = index
+  const municipality = place && names.municipalities.indexOf(place.municipality)
+  const street = place?.kind === 'street' ? names.streets.indexOf(place.streets[0]) : undefined
+  let best: number | undefined
+  let most = 0
+  for (let i = 0; i < counts.length; i++) {
+    const crashes = counts[i]!
+    if (crashes <= most) continue
+    if (municipality !== undefined && names.municipalityId[i] !== municipality) continue
+    if (street !== undefined && !names.streetIds[i]!.includes(street)) continue
+    best = i
+    most = crashes
+  }
+  return best
+}
 
 const SUGGESTIONS = 8
 const NO_MATCH = Infinity
@@ -249,10 +424,6 @@ function findPlaces(
     }
   }
   return suggestions(ranked, view, nearby)
-}
-
-function isUnfinished(text: string): boolean {
-  return /[\p{L}\p{M}\d'’]$/u.test(text)
 }
 
 function matchMunicipalities(
