@@ -4,6 +4,7 @@ node_modules/
 
 # Build output
 dist/
+.wrangler/
 
 # ICBC's workbook and anything made from it. It normally sits outside the repo; see AGENTS.md.
 *.twb
