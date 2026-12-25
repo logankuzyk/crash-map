@@ -9,7 +9,7 @@ import {
   TIMES,
 } from './filters'
 import type { SearchIndex } from './search-index'
-import { isUnfinished, nameWords, streetWords } from './search-words'
+import { isUnfinished, nameWords, streetWord, streetWords } from './search-words'
 
 type Choice = 'casualtyOnly' | 'includeParking' | 'province' | CrashTypeId | InvolvedId | TimeId
 
@@ -47,7 +47,11 @@ for (const [choice, spellings] of Object.entries(SPELLINGS)) {
 }
 for (const phrase of NIGHT.split('|')) phrases.set(phrase, ['overnight', 'evening'])
 
-const crashWords = new Set('crash crashes accident accidents collision collisions'.split(' '))
+const crashWords = new Set(
+  'crash crashes accident accidents collision collisions car cars vehicle vehicles traffic driver drivers'.split(
+    ' ',
+  ),
+)
 const negative = new Set(
   'no not without except excluding exclude excludes excluded never dont doesnt isnt arent wasnt werent'.split(
     ' ',
@@ -74,6 +78,8 @@ const vocabulary = [
   'noon',
   'midnight',
 ]
+// A filter phrase of two words or more can be told apart from a name once it has two words.
+const longFilterPhrases = [...phrases.keys(), ...unread].filter((phrase) => phrase.includes(' '))
 const longestPhrase = Math.max(...vocabulary.map((phrase) => phrase.split(' ').length))
 
 const POSTAL_CODE = /(?<![\p{L}\d])[a-z]\d[a-z](?:[ -]?\d(?:[a-z]\d?)?)?(?![\p{L}\d])/giu
@@ -92,8 +98,18 @@ interface Token {
 
 /** Words that may name a Place, and where they are in the search. */
 export interface PlaceWords {
+  doubt?: Doubt
   text: string
   tokens: Set<number>
+}
+
+/** Words beside filter or crash words that may not be part of any Place. */
+export interface Doubt {
+  /** Whether they are written as a street: with a type, a number or a crossing. */
+  street: boolean
+  /** The Municipalities named in full. */
+  towns: string[]
+  words: string[]
 }
 
 export function createQueryReader(index: SearchIndex, years: readonly number[]) {
@@ -124,7 +140,7 @@ export function createQueryReader(index: SearchIndex, years: readonly number[]) 
     const text = names.join(input)
     const tokens = tokensIn(text)
     const words = tokens.map(({ word }) => word)
-    const named = names.find(tokens, words)
+    const { named, towns } = names.find(tokens, words)
     const postal = tokensWithin(tokens, text.matchAll(POSTAL_CODE))
     const typing = stillTyping(text, tokens, words)
 
@@ -134,7 +150,7 @@ export function createQueryReader(index: SearchIndex, years: readonly number[]) 
     const pending: number[] = []
     const ignored = new Set<number>()
     const excluded: string[] = []
-    let hasCrashWords = false
+    const crashes: number[] = []
     let most = false
     for (let i = 0; i < tokens.length; i++) {
       if (named.has(i) || postal.has(i)) continue
@@ -174,7 +190,7 @@ export function createQueryReader(index: SearchIndex, years: readonly number[]) 
       const halfTyped = word === 'no' && i === tokens.length - 1 && isUnfinished(text)
       if (negative.has(word) && !halfTyped) excluded.push(raw)
       else if (word === 'most') most = true
-      else if (crashWords.has(word)) hasCrashWords = true
+      else if (crashWords.has(word)) crashes.push(i)
       else if (YEAR.test(raw)) {
         if (years.includes(Number(raw))) chosenYears.add(Number(raw))
         else ignored.add(i)
@@ -185,7 +201,8 @@ export function createQueryReader(index: SearchIndex, years: readonly number[]) 
     }
 
     // When the rest of the search says something, a half-typed last word waits to be finished.
-    const understood = choices.size > 0 || chosenYears.size > 0 || hasCrashWords || most
+    const chosen = choices.size > 0 || chosenYears.size > 0 || most
+    const understood = chosen || crashes.length > 0
     if (!understood) for (const i of pending) unknown.add(i)
 
     const province = choices.delete('province')
@@ -204,16 +221,35 @@ export function createQueryReader(index: SearchIndex, years: readonly number[]) 
       const place = placeWords(text, tokens, selection)
       if (place.text && place.text !== candidates[0]?.text) candidates.push(place)
     }
+    if (understood && unknown.size && candidates[0]) {
+      const extra = [...unknown].map((i) => words[i]!)
+      const street =
+        extra.some((word) => /^\d/.test(word) || streetWord(word).startsWith(':')) ||
+        /[&/]|\b(?:and|at)\b/i.test(candidates[0].text)
+      candidates[0].doubt = { street, towns, words: extra }
+    }
 
-    // With nothing else understood, Place search can fall back to the words before the ending.
-    const before = understood ? undefined : wordsBefore(text, tokens, named, typing)
+    // With nothing else understood, Place search can fall back to the words before the ending. A
+    // crash word still being typed may be the start of a name, as in "kelowna car".
+    const settled = chosen || crashes.some((i) => i < tokens.length - 1 || !isUnfinished(text))
+    const before = settled ? undefined : wordsBefore(text, tokens, named, typing)
+
+    // "rear e" is waiting to be "rear end", unless a name starts that way.
+    const started = words.join(' ') + (isUnfinished(text) ? '' : ' ')
+    const waiting =
+      !understood &&
+      !named.size &&
+      words.length > 1 &&
+      longFilterPhrases.some((phrase) => phrase !== started && phrase.startsWith(started)) &&
+      !names.startsName(started)
 
     return {
       before,
       candidates,
+      /** The words read as "crash". */
+      crashWords: crashes.map((i) => words[i]!),
       excluded,
       filters,
-      hasCrashWords,
       hasFilters: choices.size > 0 || chosenYears.size > 0,
       /** The words nothing was made of, given the ones Place search used. */
       ignored: (used?: Set<number>) =>
@@ -221,10 +257,13 @@ export function createQueryReader(index: SearchIndex, years: readonly number[]) 
           .filter((_, i) => ignored.has(i) || (unknown.has(i) && !used?.has(i)))
           .map(({ raw }) => raw),
       most,
+      /** The last word, if it may still be getting typed. */
+      partial: isUnfinished(text) ? words.at(-1) : undefined,
       postalCode: postal.size > 0,
       province,
       /** The search as Place search should read it. */
       text,
+      waiting,
     }
   }
 }
@@ -270,15 +309,20 @@ function createNames(index: SearchIndex, years: readonly number[]) {
     return span.length === 2 && phrases.has(span[0]!) && STREET_TYPE.test(span[1]!)
   }
 
+  // Every name as it is written, made only if a search needs it.
+  let written: string[] | undefined
+
   return {
-    find(tokens: Token[], words: string[]): Set<number> {
-      const found = new Set<number>()
+    find(tokens: Token[], words: string[]) {
+      const named = new Set<number>()
+      const towns: string[] = []
       for (let i = 0; i < words.length; i++) {
         for (let end = Math.min(i + longest, words.length); end > i; end--) {
           const span = words.slice(i, end)
           const typed = isStreet(span)
           const short = !typed && isUntypedStreet(span)
           if (!typed && !short && !isMunicipality(span)) continue
+          if (!typed && !short) towns.push(span.join(' '))
           // A civic number belongs to its street. Before a short name, a year stays a year.
           const number = tokens[i - 1]?.raw
           if (
@@ -286,17 +330,28 @@ function createNames(index: SearchIndex, years: readonly number[]) {
             HOUSE_NUMBER.test(number) &&
             (typed || (short && !years.includes(Number(number))))
           ) {
-            found.add(i - 1)
+            named.add(i - 1)
           }
-          for (; i < end; i++) found.add(i)
+          for (; i < end; i++) named.add(i)
           i--
           break
         }
       }
-      return found
+      return { named, towns }
     },
 
     isMunicipality,
+
+    /** Whether a street or Municipality name is, or starts with, what was typed. */
+    startsName(typed: string): boolean {
+      written ??= [
+        ...index.names.streets.filter(
+          (_, id) => index.searchableStreets[id] || index.names.streetAliases[id],
+        ),
+        ...index.names.municipalities,
+      ].map((name) => nameWords(name).join(' '))
+      return written.some((name) => name === typed || name.startsWith(typed))
+    },
 
     /** Makes one word of a street name typed as two, such as "morning star". */
     join(text: string): string {

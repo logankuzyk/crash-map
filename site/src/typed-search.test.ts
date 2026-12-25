@@ -128,6 +128,11 @@ const PLACES: [municipality: number, streets: number[]][] = [
   [0, [9]],
   [0, [10]],
   [3, [11]],
+  [3, [12]],
+  [3, [13]],
+  [0, [14]],
+  [0, [15]],
+  [0, [16]],
 ]
 const named = buildSearchIndex(
   {
@@ -160,6 +165,11 @@ const named = buildSearchIndex(
       'C Ave',
       'Cypress Dr',
       'Trunk Rd',
+      'Dangerous Goods Rte',
+      'Bald Eagle Cres',
+      'Cary Rd',
+      'Car-Lin Lane',
+      'Side Inlet Rd',
     ],
   },
 )
@@ -327,4 +337,73 @@ test.each(['province', 'the province', 'bc'])('reads %s as all of BC', (query) =
     first: { province: true, target: { kind: 'area' } },
     kind: 'typed',
   })
+})
+
+test.each([
+  ['dangerous crashes in surrey', 'Surrey', 'dangerous'],
+  ['most dangerous intersection in surrey', 'Surrey', 'dangerous'],
+  ['bad crashes in vancouver', 'Vancouver', 'bad'],
+  ['scary crashes in surrey', 'Surrey', 'scary'],
+  // A guess at a street inside the Municipality doesn't win either.
+  ['scary crashes in kelowna', 'Kelowna', 'scary'],
+])('shows the Municipality for %s, and ignores the rest', (query, municipality, word) => {
+  expect(find(query)).toMatchObject({
+    first: { ignored: [word], place: { kind: 'municipality', municipality } },
+  })
+})
+
+test('does not jump to another town for a Municipality that is only half typed', () => {
+  expect(placed('dangerous crashes in surre')).toBeUndefined()
+})
+
+test('still finds a street typed with its type, or a crossing, beside a Municipality', () => {
+  expect(find('crashes on cypres dr kelowna')).toMatchObject({
+    first: { ignored: [], place: { streets: ['Cypress Dr'] } },
+  })
+  // Nothing in Kelowna, so Place search offers the closest.
+  expect(find('cyclist crashes at main and hastings kelowna')).toMatchObject({
+    first: { ignored: [], place: { location: 1 } },
+    outsideMunicipality: true,
+  })
+  expect(find('dangerous surrey')).toEqual(searchPlaces(named, 'dangerous surrey'))
+})
+
+test.each(['car', 'cars', 'vehicle', 'vehicles', 'traffic', 'driver', 'drivers'])(
+  'reads %s as a crash word',
+  (word) => {
+    for (const query of [`${word} crashes in surrey`, `fatal ${word} in surrey`]) {
+      expect(find(query), query).toMatchObject({
+        first: { ignored: [], place: { municipality: 'Surrey' } },
+      })
+    }
+    expect(placed(`kelowna ${word}`)).toBe('Kelowna')
+    expect(placed(`kelowna ${word} `)).toBe('Kelowna')
+  },
+)
+
+test('keeps car words that belong to a filter or a street', () => {
+  expect(find('single car')).toMatchObject({ first: { filters: { types: ['single-vehicle'] } } })
+  expect(find('heavy vehicle')).toMatchObject({
+    first: { filters: { involved: ['heavy-vehicle'] } },
+  })
+  for (const query of ['car', 'car li', 'car lin', 'car lin lane']) {
+    expect(find(query), query).toEqual(searchPlaces(named, query))
+  }
+  expect(find('cyclist crashes on car lin lane')).toMatchObject({
+    first: { ignored: [], place: { streets: ['Car-Lin Lane'] } },
+  })
+})
+
+test.each(['rear e', 'single v', 'heavy v', 'heavy veh', 'parking l', 'head o', 'one v'])(
+  'waits for the rest of %s',
+  (query) => {
+    expect(find(query)).toEqual({ kind: 'empty' })
+  },
+)
+
+test('gives Place search a half-typed filter phrase that also starts a name', () => {
+  for (const query of ['side i', 'side in']) {
+    expect(find(query), query).toEqual(searchPlaces(named, query))
+    expect(find(query).kind, query).toBe('matches')
+  }
 })

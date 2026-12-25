@@ -9,11 +9,12 @@ import {
   isWordPrefix,
   nameWords,
   prepareQuery,
+  streetWord,
   streetWords,
   typeTypos,
   typoCost,
 } from './search-words'
-import { createQueryReader } from './typed-query'
+import { createQueryReader, type Doubt } from './typed-query'
 
 export type Place =
   | {
@@ -87,6 +88,7 @@ export function createSearch(index: SearchIndex, years: readonly number[]) {
     if (query.excluded.length) {
       return { kind: 'negative', words: query.excluded }
     }
+    if (query.waiting) return { kind: 'empty' }
     const { candidates } = query
     if (query.postalCode && !candidates.length) return { kind: 'postal-code' }
     const noMatch = (): SearchResult => {
@@ -100,20 +102,26 @@ export function createSearch(index: SearchIndex, years: readonly number[]) {
       const places = searchPlaces(index, query.text, view)
       if (places.kind === 'postal-code') return places
       // A last word that may become a filter word doesn't take over from the words before it.
-      const { before } = query
-      if (before && (before.named || places.kind !== 'matches')) {
+      const { before, crashWords } = query
+      if (before && (places.kind === 'matches' ? before.named : !crashWords.length)) {
         const found = searchPlaces(index, before.text, view)
         if (found.kind === 'matches') return found
       }
-      if (places.kind === 'matches') return places
-      if (!query.province && !query.hasCrashWords) return noMatch()
+      // Crash words that only look a little like a name's words are crash words.
+      if (
+        places.kind === 'matches' &&
+        spells(index, places.places[0]!, crashWords, query.partial)
+      ) {
+        return places
+      }
+      if (!query.province && !crashWords.length) return noMatch()
     }
 
     let matches: PlaceMatches | undefined
     let used: Set<number> | undefined
-    for (const { text, tokens } of candidates) {
+    for (const { doubt, text, tokens } of candidates) {
       const found = searchPlaces(index, text, view)
-      if (found.kind === 'matches') {
+      if (found.kind === 'matches' && (!doubt || trusts(index, found, doubt, query.partial))) {
         matches = found
         used = tokens
         break
@@ -150,6 +158,46 @@ export function createSearch(index: SearchIndex, years: readonly number[]) {
       places: matches?.places ?? [],
     }
   }
+}
+
+// Beside filter or crash words, a word Place search can only guess at, or find in another town, is
+// more likely no part of a Place: "dangerous crashes in surrey" is Surrey. A street written as one
+// still allows for typos in the town named, and for the closest matches outside it.
+function trusts(
+  index: SearchIndex,
+  found: PlaceMatches,
+  { street, towns, words }: Doubt,
+  partial?: string,
+): boolean {
+  if (!towns.length && !found.outsideMunicipality) return true
+  const place = found.places[0]!
+  const elsewhere =
+    found.outsideMunicipality || !towns.includes(nameWords(place.municipality).join(' '))
+  const spelled = spells(index, place, words, partial)
+  return street ? !elsewhere || spelled : !elsewhere && spelled
+}
+
+// Whether each word is one of the Place's names' words. Only an unfinished word may be its start.
+function spells(
+  index: SearchIndex,
+  place: Place,
+  words: string[],
+  partial: string | undefined,
+): boolean {
+  const names =
+    place.kind === 'municipality'
+      ? [nameWords(place.municipality)]
+      : place.streets.flatMap((street) => index.streetNames[index.names.streets.indexOf(street)]!)
+  return words.every(
+    (word, i) =>
+      // A Block's house number is not in its street's name.
+      (i === 0 && place.kind === 'block' && /^\d/.test(word)) ||
+      names.some((name) =>
+        name?.some(
+          (part) => part === streetWord(word) || (word === partial && isWordPrefix(word, part)),
+        ),
+      ),
+  )
 }
 
 function mostCrashes(index: SearchIndex, counts: Uint32Array, place?: Place): number | undefined {

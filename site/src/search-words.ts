@@ -139,6 +139,11 @@ export function isStreet(name: string): boolean {
   )
 }
 
+/** A word as street names hold it, so "drive" is ":dr". Markers for types start with a colon. */
+export function streetWord(word: string): string {
+  return streetWords(['x', word])[1]!
+}
+
 export function isWordPrefix(typed: string, word: string): boolean {
   const spellings = optionalWords.get(word)
   return spellings

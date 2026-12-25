@@ -815,6 +815,62 @@ describe('typed searches', () => {
     })
   })
 
+  test.each([
+    ['dangerous crashes in surrey', 'Surrey', ['dangerous']],
+    ['most dangerous intersection in surrey', 'Surrey', ['dangerous']],
+    ['bad crashes in vancouver', 'Vancouver', ['bad']],
+    ['scary crashes in victoria', 'Victoria', ['scary']],
+  ])('show the Municipality for %s', (query, municipality, ignored) => {
+    expect(search(query)).toMatchObject({ first: { ignored, place: { municipality } } })
+    expect(top(search(query))).toMatchObject(
+      query.startsWith('most') ? { kind: expect.any(String) } : { kind: 'municipality' },
+    )
+  })
+
+  test('do not guess another town for a Municipality that is only half typed or shortened', () => {
+    for (const query of ['dangerous crashes in surre', 'dangerous crashes in north van']) {
+      expect(at(query), query).toBeUndefined()
+    }
+  })
+
+  test('still offer the closest matches outside the Municipality named', () => {
+    expect(search('cyclist crashes at douglas and mckenzie victoria')).toMatchObject({
+      first: { ignored: [], place: { municipality: 'Saanich' } },
+      outsideMunicipality: true,
+    })
+  })
+
+  test('read car, vehicle, traffic and driver as crash words', () => {
+    for (const word of ['car', 'cars', 'vehicle', 'vehicles', 'traffic', 'driver', 'drivers']) {
+      for (const query of [`${word} crashes in surrey`, `surrey ${word}`, `surrey ${word} `]) {
+        expect(at(query), query).toBe('Surrey')
+      }
+    }
+    expect(search('Car-Lin Lane')).toEqual(searchPlaces(index, 'Car-Lin Lane'))
+  })
+
+  test.each([
+    'rear e',
+    'single v',
+    'heavy v',
+    'heavy veh',
+    'parking l',
+    'side i',
+    'on f',
+    't bo',
+    'british c',
+    'late n',
+    'include p',
+    'parked c',
+    'one c',
+  ])('wait for the rest of %s', (query) => {
+    expect(search(query)).toEqual({ kind: 'empty' })
+  })
+
+  test('give Place search a half-typed filter phrase that also starts a name', () => {
+    expect(search('head o')).toEqual(searchPlaces(index, 'head o'))
+  })
+
   test('read "parking lot" as a filter, not the street of that name', () => {
     expect(search('parking lot')).toMatchObject({ first: { filters: { includeParking: true } } })
     expect(search('parking lot crashes in surrey')).toMatchObject({
@@ -880,7 +936,7 @@ describe('typed searches', () => {
 
   test('leave every Municipality and street with a filter word in its name to Place search', () => {
     const word =
-      /\b(animals?|wildlife|deer|moose|elk|bear|cycling|bikes?|bicycle|semi|trucks?|walking|foot|afternoon|evening|morning|overnight|nights?|tonight|head|rear|side|single|one|unclear|other|fatal|deadly|killed|hurt|death|injury|parking|parked|province|bc|no|not|without|most|crash|since|after|before|last|this)\b/i
+      /\b(animals?|wildlife|deer|moose|elk|bear|cycling|bikes?|bicycle|semi|trucks?|cars?|vehicles?|traffic|drivers?|walking|foot|afternoon|evening|morning|overnight|nights?|tonight|head|rear|side|single|one|unclear|other|fatal|deadly|killed|hurt|death|injury|parking|parked|province|bc|no|not|without|most|crash|since|after|before|last|this)\b/i
     const spellings = new Set<string>()
     for (const name of index.names.municipalities) if (word.test(name)) spellings.add(name)
     for (const [id, name] of index.names.streets.entries()) {
