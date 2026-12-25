@@ -1,10 +1,12 @@
+import { fstatSync, statSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer as createHttpServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createServer, preview } from 'vite'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 
-import { BACKGROUND_MAP_PATH, backgroundMapUrl } from './background-map'
+import { BACKGROUND_MAP_PATH, backgroundMapUrl, sendFile } from './background-map'
 
 const configFile = resolve(import.meta.dirname, '../vite.config.ts')
 /** 1,000 bytes, each its own position modulo 256, so any range can be checked. */
@@ -103,4 +105,56 @@ test('the site loads the map from BACKGROUND_MAP_URL, or the dev server’s copy
     'https://tiles.example/bc.pmtiles',
   )
   expect(backgroundMapUrl({})).toBe('/background-map/bc.pmtiles')
+})
+
+describe('sending the file', () => {
+  let server: Server
+  let file: string
+
+  beforeAll(async () => {
+    server = createHttpServer((req, res) => sendFile(req, res, file))
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  })
+
+  afterAll(() => new Promise((resolve) => server.close(resolve)))
+
+  const address = () => {
+    const { port } = server.address() as { port: number }
+    return `http://127.0.0.1:${port}/`
+  }
+  /** How many of this process's open files are `path`. */
+  const opened = (path: string) => {
+    const { ino } = statSync(path)
+    let count = 0
+    for (let fd = 0; fd < 1024; fd++) {
+      try {
+        if (fstatSync(fd).ino === ino) count++
+      } catch {
+        // Not open.
+      }
+    }
+    return count
+  }
+
+  test('closes the file when the browser hangs up', async () => {
+    file = join(dataDir, 'big.pmtiles')
+    await writeFile(file, new Uint8Array(64 * 1024 * 1024))
+    const abort = new AbortController()
+
+    const response = await fetch(address(), { signal: abort.signal })
+    await response.body!.getReader().read()
+    expect(opened(file)).toBe(1)
+    abort.abort()
+
+    await vi.waitFor(() => expect(opened(file)).toBe(0), { timeout: 2000 })
+  })
+
+  test('keeps serving after a read fails', async () => {
+    // A folder passes for a file until it is read.
+    file = dataDir
+    await expect(fetch(address()).then((response) => response.arrayBuffer())).rejects.toThrow()
+
+    file = join(dataDir, 'background-map', 'bc.pmtiles')
+    expect((await fetch(address())).status).toBe(200)
+  })
 })

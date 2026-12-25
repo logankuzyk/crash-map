@@ -7,6 +7,10 @@
 // Instead this answers 404, which a `sparse` source fills by enlarging the nearest tile above.
 // Looking a tile up only reads the file's directories, which pmtiles keeps, so a missing tile
 // costs no request, and the few tiles enlarged into many are kept here so each is read once.
+//
+// pmtiles keeps a failed header or directory read, so after a failure every tile it covers would
+// fail too. So a failure closes the file, and the read is tried again on a fresh one: MapLibre
+// never asks for the header twice, and leaves a failed tile blank until it is out of view.
 import { type AddProtocolAction, AJAXError } from 'maplibre-gl'
 import { PMTiles } from 'pmtiles'
 
@@ -14,6 +18,10 @@ export const PROTOCOL = 'pmtiles'
 
 /** How many tiles to keep. One screen at street level enlarges a handful. */
 const KEPT = 64
+
+/** How many times to read before giving up, waiting a little longer before each try. */
+const TRIES = 3
+const RETRY_AFTER = 250
 
 interface Tile {
   cacheControl?: string
@@ -36,16 +44,31 @@ export function tileProtocol({
 }: Options = {}): AddProtocolAction {
   const files = new Map<string, PMTiles>()
   const kept = new Map<string, Read>()
-  const file = (url: string) => {
-    let found = files.get(url)
-    if (!found) files.set(url, (found = open(url)))
-    return found
+  /** Reads from the file at `url`, opening it again after each failure. */
+  const fromFile = async <T>(
+    url: string,
+    signal: AbortSignal,
+    read: (file: PMTiles) => Promise<T>,
+  ) => {
+    for (let tried = 1; ; tried++) {
+      let file = files.get(url)
+      if (!file) files.set(url, (file = open(url)))
+      try {
+        return await read(file)
+      } catch (error) {
+        if (signal.aborted) throw error
+        if (files.get(url) === file) files.delete(url)
+        if (tried === TRIES) throw error
+        await delay(RETRY_AFTER * tried, signal)
+      }
+    }
   }
 
   return async ({ type, url }, abortController) => {
     const signal = abortController.signal
     if (type === 'json') {
-      const header = await file(url.slice(`${PROTOCOL}://`.length)).getHeader()
+      const address = url.slice(`${PROTOCOL}://`.length)
+      const header = await fromFile(address, signal, (file) => file.getHeader())
       signal.throwIfAborted()
       return {
         data: {
@@ -69,7 +92,7 @@ export function tileProtocol({
       const milliseconds = wait()
       read = new Read(async (stop) => {
         if (milliseconds) await delay(milliseconds, stop)
-        return file(address).getZxy(Number(z), Number(x), Number(y), stop)
+        return fromFile(address, stop, (file) => file.getZxy(Number(z), Number(x), Number(y), stop))
       })
       read.onStop = () => kept.get(url) === read && kept.delete(url)
     }

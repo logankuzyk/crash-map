@@ -3,6 +3,7 @@
 import { createReadStream, statSync } from 'node:fs'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { join } from 'node:path'
+import { pipeline } from 'node:stream'
 import type { Plugin } from 'vite'
 
 import { dataDir } from './data-dir.ts'
@@ -57,7 +58,8 @@ export function sendFile(req: IncomingMessage, res: ServerResponse, file: string
     res.end()
     return
   }
-  createReadStream(file, { end, start }).pipe(res)
+  // Closes the file if the browser hangs up, and ends the response if the read fails.
+  pipeline(createReadStream(file, { end, start }), res, () => {})
 }
 
 /** The first and last byte asked for. A header this can't read is ignored, as HTTP allows. */
