@@ -41,7 +41,12 @@ export default defineConfig(({ isPreview, mode }) => {
     server: {
       fs: { allow: [searchForWorkspaceRoot(import.meta.dirname), dataDir] },
     },
-    test: { root: import.meta.dirname },
+    test: {
+      // `npm run test:data` checks the real files, so only it runs those tests.
+      // It prints the recount time, which Vitest would otherwise keep to itself.
+      ...(mode === 'data' && { include: ['site/**/*.data-test.ts'], silent: false }),
+      root: import.meta.dirname,
+    },
   }
 })
 
