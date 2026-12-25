@@ -8,6 +8,7 @@ import type { Crashes } from '../crashes'
 import type { addLights } from './overlay'
 import { backgroundStyle, SOURCE } from './style'
 import { PROTOCOL, tileProtocol } from './tiles'
+import { followZoom } from './tilt'
 
 /** West, south, east and north. */
 export type Bounds = [number, number, number, number]
@@ -49,6 +50,7 @@ export function openMap(container: HTMLElement, options: MapOptions): CrashMap |
 
 export class CrashMap {
   readonly map: MapLibre
+  readonly view: ReturnType<typeof followZoom>
 
   private frame = 0
   private lights?: ReturnType<typeof addLights>
@@ -75,13 +77,14 @@ export class CrashMap {
       fitBoundsOptions: { padding: 10 },
       locale: { 'Map.Title': options.title },
       maxBounds: [-175, 25, -75, 74],
-      maxPitch: 0,
+      maxPitch: 65,
       maxZoom: 18.5,
       minZoom: 3,
       pitch: 0,
       pixelRatio: Math.min(devicePixelRatio, 2),
       style: backgroundStyle(tiles),
     })
+    this.view = followZoom(this.map)
     shown = this.map
     for (const type of ['pointerdown', 'wheel', 'keydown']) {
       container.addEventListener(type, this.skip, {
@@ -113,7 +116,7 @@ export class CrashMap {
 
   /** Attach the overlay once the crash file and deck.gl have both arrived. */
   showCrashes(add: typeof addLights, crashes: Crashes, counts: Uint32Array) {
-    this.lights = add(this.map, crashes, this.options.onPick)
+    this.lights = add(this.map, crashes, this.view.rise, this.options.onPick)
     const play =
       !this.opening.signal.aborted && !matchMedia('(prefers-reduced-motion: reduce)').matches
     this.lights.update(counts)
