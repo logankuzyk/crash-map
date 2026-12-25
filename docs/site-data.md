@@ -1,6 +1,6 @@
 # Site data
 
-Run `uv run build-site-data` to build `crashes.bin.gz` and `edition.json` in the shared data folder's `site/` directory. The command uses the newest kept Edition by file date. Use `--edition <folder-name>` to choose an Edition and `--out <folder>` to choose the output folder. If the Edition only has its workbook, the build exports a temporary crash table from it.
+Run `uv run build-site-data` to build `crashes.bin.gz` and `edition.json` in the shared data folder's `site/` directory. The command uses the kept Edition with the latest date in its name. Use `--edition <folder-name>` to choose an Edition and `--out <folder>` to choose the output folder. If the Edition only has its workbook, the build exports a temporary crash table from it.
 
 ## `crashes.bin.gz`
 

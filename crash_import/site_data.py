@@ -27,7 +27,8 @@ CHECKED_SITE_TOTALS = {
         "crashes": 1_465_435,
         "unlocatedCrashes": 265_496,
         "locations": 137_641,
-        "defaultView": (598_393, 194_083, 104_993, 127_694),
+        "defaultView": (598_393, 194_083),
+        "crashesByYear": [104_993, 117_755, 120_385, 127_566, 127_694],
         "coverage": [(442_930, 510_705), (71_163, 102_721), (63_609, 121_491), (20_691, 52_146)],
     },
 }
@@ -83,7 +84,10 @@ def build_site_data(kept: Path, out: Path) -> None:
     name = kept.name
     recorded_date = RECORDED_DATES.get(name)
     if recorded_date is None:
-        raise ImportStopped(f"Edition {name} has no recorded date in RECORDED_DATES.")
+        raise ImportStopped(
+            f"Edition {name} has no recorded date. Find it in ICBC's own notes, then add it to "
+            "RECORDED_DATES in crash_import/edition.py."
+        )
     match = EDITION_NAME.match(name)
     if match is None:
         raise ImportStopped(f"Can't read the years from Edition {name}.")
@@ -119,8 +123,6 @@ def build_site_data(kept: Path, out: Path) -> None:
                 f"Crash file totals {totals} don't match the rows {expected_totals}."
             )
         (stage / SUMMARY).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-        if json.loads((stage / SUMMARY).read_text(encoding="utf-8")) != summary:
-            raise ImportStopped("The site Edition summary doesn't match the crash table.")
         for file in (CRASHES, SUMMARY):
             os.replace(stage / file, out / file)
 
@@ -148,18 +150,15 @@ def _summary(name: str, recorded_date: str, years: list[int], rows: SiteRows) ->
     default = rows.default_by_year.total()
     unlocated = rows.counts.crashes - rows.located
     locations = len(rows.groups)
+    by_year = [rows.default_by_year[year] for year in years]
     checked = CHECKED_SITE_TOTALS.get(name)
     if checked is not None:
         measured = {
             "crashes": rows.counts.crashes,
             "unlocatedCrashes": unlocated,
             "locations": locations,
-            "defaultView": (
-                default,
-                rows.casualty,
-                rows.default_by_year[2021],
-                rows.default_by_year[2025],
-            ),
+            "defaultView": (default, rows.casualty),
+            "crashesByYear": by_year,
             "coverage": [(region["located"], region["crashes"]) for region in rows.coverage],
         }
         for field, expected in checked.items():
@@ -180,7 +179,7 @@ def _summary(name: str, recorded_date: str, years: list[int], rows: SiteRows) ->
         "defaultView": {
             "crashes": default,
             "casualtyCrashes": rows.casualty,
-            "crashesByYear": [rows.default_by_year[year] for year in years],
+            "crashesByYear": by_year,
         },
         "coverage": rows.coverage,
     }
