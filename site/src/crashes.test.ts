@@ -21,14 +21,17 @@ test.each([
 
   const crashes = await loadCrashes('/crashes.bin.gz')
 
-  expect([...crashes.longitudes]).toEqual([-123234561, -123234561])
-  expect([...crashes.latitudes]).toEqual([49123451, 49123452])
-  expect([...crashes.firstGroup]).toEqual([0, 12, 13])
-  expect([...crashes.codes]).toEqual([
-    0x0009, 0x0030, 0x0078, 0x0079, 0x00b8, 0x0700, 0x08a0, 0x10c1, 0x2051, 0x4070, 0x4091, 0x4321,
-    0x0448,
+  expect([...crashes.longitudes]).toEqual(Array(12).fill(-123234561))
+  expect([...crashes.latitudes]).toEqual([
+    49123451, 49123452, 49124900, 49126900, 49128900, 49130900, 49132900, 49134900, 49136900,
+    49138900, 49140900, 49142900,
   ])
-  expect([...crashes.counts]).toEqual([1, 1, 1, 1, 1, 6, 1, 1, 1, 1, 1, 1, 1])
+  expect([...crashes.firstGroup]).toEqual([0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13])
+  expect([...crashes.codes]).toEqual([
+    0x0700, 0x4321, 0x0448, 0x4070, 0x4091, 0x00b8, 0x08a0, 0x10c1, 0x0009, 0x0030, 0x2051, 0x0078,
+    0x0079,
+  ])
+  expect([...crashes.counts]).toEqual([6, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1])
 })
 
 test('a file the server does not have is an error', async () => {
@@ -44,11 +47,11 @@ test.each([
   ['shorter than its header', unpacked.slice(0, 10), 'not a crash file'],
   ['some other file', bytes(Buffer.from('<!doctype html><title>Oops</title>')), 'not a crash file'],
   ['of another version', changed(unpacked, 4, 2), 'version 2'],
-  // The first Location's group count, 16 + 10 * 2 Locations.
-  ['wrong about its groups', changed(unpacked, 32, 11), 'damaged'],
-  // The top byte of the first code, after the two group counts.
-  ['holding a reserved bit', changed(unpacked, 37, 0x80), 'damaged'],
-  ['holding an unused Crash type', changed(unpacked, 36, 0xe0), 'damaged'],
+  // The first Location's group count, 16 + 8 * 12 Locations.
+  ['wrong about its groups', changed(unpacked, 112, 11), 'damaged'],
+  // The top byte of the first code, after the 12 group counts.
+  ['holding a reserved bit', changed(unpacked, 137, 0x80), 'damaged'],
+  ['holding an unused Crash type', changed(unpacked, 136, 0xe0), 'damaged'],
 ])('refuses a file %s', async (_, body, message) => {
   await expect(readCrashes(body)).rejects.toThrow(message)
 })
