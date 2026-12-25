@@ -143,7 +143,7 @@ function check(value: unknown, shape: Shape, path: string): string[] {
 function checkText(text: unknown, expected: readonly string[], name: string): string[] {
   if (typeof text !== 'string' || !text.trim()) return [`${name} is missing.`]
   const links = [...text.matchAll(LINK)].length
-  const rest = text.replace(LINK, '$1')
+  const rest = text.replace(LINK, '$1 $2')
   const used = [...rest.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!)
   const wanted = expected.filter((item) => item !== '[link]')
   const mistakes = [

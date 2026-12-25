@@ -152,7 +152,9 @@ def build_highlights(highlights: tuple[Highlight, ...], rows: SiteRows) -> list[
                 "which isn't over half."
             )
 
-        numbers = {"crashes": f"{crashes:,}", "whole": f"{whole:,}", "percent": percent}
+        numbers = {"crashes": f"{crashes:,}"}
+        if highlight.whole:
+            numbers |= {"whole": f"{whole:,}", "percent": str(percent)}
         try:
             title = highlight.title.format(**numbers)
             line = highlight.line.format(**numbers)

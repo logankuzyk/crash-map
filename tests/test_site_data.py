@@ -600,13 +600,17 @@ def test_stops_when_an_area_has_no_locations(
 
 @pytest.mark.parametrize("highlight", REAL_HIGHLIGHTS, ids=lambda h: h.id)
 def test_highlight_words_only_ask_for_numbers_the_build_counts(highlight: Highlight) -> None:
+    numbers = {"crashes": 1} | ({"whole": 1, "percent": 1} if highlight.whole else {})
     for words in (highlight.title, highlight.line):
-        words.format(crashes=1, whole=1, percent=1)
+        words.format(**numbers)
 
 
-def test_stops_at_a_mistyped_placeholder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("name", ["crashs", "whole"])
+def test_stops_at_a_placeholder_the_highlight_does_not_have(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
     kept = kept_edition(tmp_path, monkeypatch)
-    mistyped = replace(HIGHLIGHTS[1], line="{crashs} crashes")
+    mistyped = replace(HIGHLIGHTS[1], line=f"{{{name}}} crashes", whole=None)
 
-    with pytest.raises(ImportStopped, match="mistyped .*crashs"):
+    with pytest.raises(ImportStopped, match=f"mistyped .*{name}"):
         build(kept, tmp_path / "site", (mistyped,))

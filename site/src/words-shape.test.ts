@@ -27,6 +27,7 @@ test.each([
   ['search.outside_city', 'Nothing in {city.', 'has a stray { or }'],
   ['site.name', 'BC {crashes}', 'can’t fill in {crashes}'],
   ['about.credits.licence', 'ICBC’s [licence] (https://icbc.com)', 'needs 1 [words]'],
+  ['about.credits.licence', 'ICBC’s [licence](https://icbc.com/{page})', 'can’t fill in {page}'],
 ])('rejects %s as %j', (path, text, mistake) => {
   expect(() => checkWords(changed(path, text))).toThrow(mistake)
 })

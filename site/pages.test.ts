@@ -14,6 +14,11 @@ const escaped = (text: string) => renderToStaticMarkup(text)
 
 let outDir: string
 
+/** A built page, with Vite's apostrophes written as React writes them. */
+async function page(file: string) {
+  return (await readFile(join(outDir, file), 'utf8')).replaceAll('&#39;', '&#x27;')
+}
+
 beforeAll(async () => {
   outDir = await mkdtemp(join(tmpdir(), 'crash-map-site-'))
   await build({
@@ -30,7 +35,7 @@ test.each([
   ['index.html', site.name, site.name],
   ['about.html', about.heading, about.title],
 ])('%s has its words in the HTML, without JavaScript', async (file, heading, title) => {
-  const html = await readFile(join(outDir, file), 'utf8')
+  const html = await page(file)
 
   expect(html).toContain(`<h1>${escaped(heading)}</h1>`)
   expect(html).toContain(`<title>${escaped(title)}</title>`)
@@ -38,13 +43,11 @@ test.each([
 })
 
 test('the front page says what the map shows', async () => {
-  expect(await readFile(join(outDir, 'index.html'), 'utf8')).toContain(
-    `<p>${escaped(site.tagline)}</p>`,
-  )
+  expect(await page('index.html')).toContain(`<p>${escaped(site.tagline)}</p>`)
 })
 
 test('the About page uses the fixture Edition in the built HTML', async () => {
-  const html = await readFile(join(outDir, 'about.html'), 'utf8')
+  const html = await page('about.html')
 
   const { coverage, no_location } = about.missing
   const counts = { crashes: 21, share: '14%', unlocated: 3 }
