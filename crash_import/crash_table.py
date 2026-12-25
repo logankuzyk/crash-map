@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from tableauhyperapi import Connection, HyperProcess, TableName, Telemetry
+from tableauhyperapi import Connection, HyperException, HyperProcess, TableName, Telemetry
 
 from crash_import.errors import ImportStopped
 
@@ -102,9 +102,16 @@ def _connect(hyper: Path) -> Iterator[Connection]:
         HyperProcess(
             Telemetry.DO_NOT_SEND_USAGE_DATA_TO_TABLEAU, parameters={"log_config": ""}
         ) as process,
-        Connection(process.endpoint, hyper) as connection,
     ):
-        yield connection
+        try:
+            with Connection(process.endpoint, hyper) as connection:
+                yield connection
+        except HyperException as error:
+            raise ImportStopped(
+                f"ICBC's data file couldn't be read: {error.main_message}\n"
+                "It may be damaged, or need a newer tableauhyperapi. If it is damaged, delete the "
+                "kept workbook before importing a good one."
+            ) from error
 
 
 def _check_columns(connection: Connection) -> None:

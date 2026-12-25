@@ -191,6 +191,15 @@ def test_stops_when_the_crash_data_is_not_in_the_workbook(tmp_path: Path) -> Non
         import_edition(workbook, tmp_path / "data")
 
 
+def test_stops_when_the_crash_data_cannot_be_read(tmp_path: Path) -> None:
+    workbook = tmp_path / "a.twbx"
+    with zipfile.ZipFile(workbook, "w") as archive:
+        archive.writestr(CRASH_FILE, b"not a data file")
+
+    with pytest.raises(ImportStopped, match="couldn't be read"):
+        import_edition(workbook, tmp_path / "data")
+
+
 def test_stops_when_the_download_is_not_a_workbook(tmp_path: Path) -> None:
     page = tmp_path / "a.twbx"
     page.write_text("<html>Not found</html>")
