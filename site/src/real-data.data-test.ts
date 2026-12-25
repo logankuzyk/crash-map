@@ -3,7 +3,7 @@
 import words from '@words'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { beforeAll, expect, test } from 'vitest'
+import { beforeAll, describe, expect, test } from 'vitest'
 
 import { siteDataDir } from '../data-dir'
 import { type Count, countByMonth, createCounter } from './count'
@@ -11,8 +11,9 @@ import { type Crashes, readCrashes } from './crashes'
 import { DEFAULT_FILTERS, type FilterState, sameFilters } from './filters'
 import { readView, writeView } from './links'
 import { readNames } from './names'
-import { createSearch, searchPlaces } from './search'
-import { type Bounds, buildSearchIndex, type Point } from './search-index'
+import { createSearch, searchPlaces, type SearchResult } from './search'
+import { type Bounds, buildSearchIndex, type Point, type SearchIndex } from './search-index'
+import { nameWords, streetWords } from './search-words'
 import { fill } from './words-shape'
 
 let crashes: Crashes
@@ -690,6 +691,214 @@ test('reads the Highlights and other typed searches on the real data', async () 
       }
     }
   }
+})
+
+describe('typed searches', () => {
+  let index: SearchIndex
+  let search: ReturnType<typeof createSearch>
+
+  beforeAll(async () => {
+    const names = await readNames(new Uint8Array(await read('names.json.gz')).buffer, crashes)
+    index = buildSearchIndex(crashes, names)
+    search = createSearch(index, years)
+  })
+
+  const top = (result: SearchResult) =>
+    result.kind === 'matches'
+      ? result.places[0]
+      : result.kind === 'typed'
+        ? result.first.place
+        : undefined
+  // What the map would be on, whichever way the search was read.
+  const at = (query: string) => {
+    const place = top(search(query))
+    if (!place) return
+    if ('location' in place) return `${place.municipality}: ${place.name}`
+    return place.kind === 'street'
+      ? `${place.municipality}: ${place.streets[0]}`
+      : place.municipality
+  }
+
+  // Each query is split where its Place has been typed in full.
+  const LONG: [string, string, string][] = [
+    [
+      'animal crashes in 100 mile house',
+      ' overnight 2022 to 2023 in the morning',
+      '100 Mile House',
+    ],
+    ['single vehicle crashes in hope', ' 2022 to 2023 in the afternoon', 'Hope'],
+    ['most crashes in north vancouver', ' between 3 and 6', 'North Vancouver'],
+    ['most pedestrian crashes in bc', ' 2021 to 2025 at night', ''],
+    [
+      'fatal pedestrian crashes at main and hastings',
+      ' 2023 from 6 pm to 6 am including parking',
+      'Vancouver: Main St and E Hastings St',
+    ],
+    [
+      'cyclist crashes in Kelowna',
+      ' 2023 in the evening head on injury or death last year',
+      'Kelowna',
+    ],
+    [
+      'crashes at knight & 41st',
+      ' since 2023 with heavy vehicles and motorcycles',
+      'Vancouver: E 41st Ave and Knight St',
+    ],
+    ['kelowna', ' at night cyclist crashes single vehicle after 10pm before 2025', 'Kelowna'],
+    ['fatal crashes in surrey', ' t bone side swipe rear end on foot this year', 'Surrey'],
+    [
+      'deer crashes in prince george',
+      ' tonight 2023-2021 parked car british columbia',
+      'Prince George',
+    ],
+  ]
+
+  test('keep their Place while the words after it are typed', () => {
+    const times: number[] = []
+    for (const [start, rest, expected] of LONG) {
+      const query = start + rest
+      for (let end = 1; end <= query.length; end++) {
+        const prefix = query.slice(0, end)
+        const began = performance.now()
+        search(prefix)
+        times.push(performance.now() - began)
+        if (end >= start.length) expect(at(prefix) ?? '', prefix).toBe(expected)
+      }
+    }
+    times.sort((a, b) => a - b)
+    console.log(
+      `Typing ${LONG.length} long searches: ${times.length} keystrokes, median ` +
+        `${times[times.length >> 1]!.toFixed(2)} ms, 99th percentile ` +
+        `${times[Math.floor(times.length * 0.99)]!.toFixed(2)} ms, max ${times.at(-1)!.toFixed(2)} ms.`,
+    )
+    expect(times.at(-1)).toBeLessThan(50)
+  }, 60_000)
+
+  test.each([
+    'cyclist c',
+    'cyclist cra',
+    'fatal pe',
+    'most pedestrian crashes in bc 2',
+    'most pedestrian crashes in bc 20',
+    'most pedestrian crashes in bc 202',
+  ])('reads %s without a Place', (query) => {
+    expect(search(query).kind).toBe('typed')
+    expect(at(query)).toBeUndefined()
+  })
+
+  test('find an intersection when only crash words come with it', () => {
+    for (const [query, streets] of [
+      ['crashes at main and hastings', ['E Hastings St', 'Main St']],
+      ['crashes at knight & 41st', ['E 41st Ave', 'Knight St']],
+      ['crashes at 152 and 88', ['152 St', '88 Ave']],
+    ] as const) {
+      expect(search(query), query).toMatchObject({
+        first: { ignored: [], target: { kind: 'location' } },
+      })
+      expect(top(search(query)), query).toMatchObject({
+        streets: expect.arrayContaining([...streets]),
+      })
+    }
+  })
+
+  test('still suggest a crossing street after "and" or "at"', () => {
+    for (const query of ['main st and', 'main st at', 'robson st at', 'kingsway and', 'main and']) {
+      expect(search(query), query).toEqual(searchPlaces(index, query))
+    }
+  })
+
+  test('keep a house number before a street typed without its type', () => {
+    expect(top(search('crashes at 1750 e 28th'))).toMatchObject({
+      address: 'exact',
+      block: [1728, 1799, 'all'],
+    })
+  })
+
+  test('read "parking lot" as a filter, not the street of that name', () => {
+    expect(search('parking lot')).toMatchObject({ first: { filters: { includeParking: true } } })
+    expect(search('parking lot crashes in surrey')).toMatchObject({
+      first: { filters: { includeParking: true }, place: { municipality: 'Surrey' } },
+    })
+  })
+
+  test.each([
+    'Bear Creek',
+    'Deer Lake',
+    'Black Bear',
+    'Evening Ridge',
+    'Elk View',
+    'No 3',
+    'No 5',
+    'Industrial No 2',
+    'Truck Rd',
+    'Walking Stick',
+    'Johnny Bear',
+    'Mule Deer',
+  ])('keep the street typed as %s', (query) => {
+    expect(search(query)).toEqual(searchPlaces(index, query))
+    expect(search(`cyclist crashes on ${query}`)).toMatchObject({
+      first: { filters: { involved: ['cyclist'], times: [] }, ignored: [] },
+    })
+    expect(at(`cyclist crashes on ${query}`)).toBeDefined()
+  })
+
+  test('join "Morning Star" into the street it names', () => {
+    expect(search('Morning Star')).toEqual(searchPlaces(index, 'Morningstar'))
+  })
+
+  test('keep a lone filter word, or one before a town, a filter', () => {
+    for (const query of ['bear', 'truck', 'morning', 'deer kelowna', 'bear mission']) {
+      expect(search(query).kind, query).toBe('typed')
+    }
+    expect(at('deer kelowna')).toBe('Kelowna')
+    expect(at('bear mission')).toBe('Mission')
+  })
+
+  test('read night, open years, reversed years, postal codes and the province', () => {
+    for (const query of ['night', 'at night', 'late night crashes', 'tonight']) {
+      expect(search(query), query).toMatchObject({
+        first: { filters: { times: ['overnight', 'evening'] } },
+      })
+    }
+    for (const [query, chosen] of [
+      ['since 2023', [2023, 2024, 2025]],
+      ['after 2023', [2024, 2025]],
+      ['before 2023', [2021, 2022]],
+      ['from 2023', [2023, 2024, 2025]],
+      ['2023-2021', [2021, 2022, 2023]],
+    ] as const) {
+      expect(search(query), query).toMatchObject({ first: { filters: { years: chosen } } })
+    }
+    expect(at('cyclist crashes in kelowna last year')).toBe('Kelowna')
+    for (const query of ['cyclist crashes V5K 1A1', 'V8W fatal', 'V5K 1A1']) {
+      expect(search(query), query).toEqual({ kind: 'postal-code' })
+    }
+    expect(search('province')).toEqual(search('the province'))
+    expect(search('province')).toMatchObject({ first: { province: true } })
+  })
+
+  test('leave every Municipality and street with a filter word in its name to Place search', () => {
+    const word =
+      /\b(animals?|wildlife|deer|moose|elk|bear|cycling|bikes?|bicycle|semi|trucks?|walking|foot|afternoon|evening|morning|overnight|nights?|tonight|head|rear|side|single|one|unclear|other|fatal|deadly|killed|hurt|death|injury|parking|parked|province|bc|no|not|without|most|crash|since|after|before|last|this)\b/i
+    const spellings = new Set<string>()
+    for (const name of index.names.municipalities) if (word.test(name)) spellings.add(name)
+    for (const [id, name] of index.names.streets.entries()) {
+      if (!index.searchableStreets[id] || !word.test(name)) continue
+      spellings.add(name)
+      // Without its type it must still be more than a bare filter word.
+      const untyped = streetWords(nameWords(name)).filter((part) => !part.startsWith(':'))
+      if (untyped.length > 1) spellings.add(untyped.join(' '))
+    }
+
+    const differing: string[] = []
+    for (const query of spellings) {
+      const places = searchPlaces(index, query)
+      if (places.kind !== 'matches') continue
+      if (JSON.stringify(search(query)) !== JSON.stringify(places)) differing.push(query)
+    }
+    console.log(`Compared ${spellings.size} names holding a filter word.`)
+    expect(differing).toEqual([])
+  }, 60_000)
 })
 
 test('Locations reopen from their own coordinates', () => {

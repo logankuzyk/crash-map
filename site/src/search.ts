@@ -5,6 +5,7 @@ import type { FilterState } from './filters'
 import { type BlockRange, locationName } from './names'
 import type { Bounds, Point, SearchIndex, Street } from './search-index'
 import {
+  isUnfinished,
   isWordPrefix,
   nameWords,
   prepareQuery,
@@ -86,30 +87,39 @@ export function createSearch(index: SearchIndex, years: readonly number[]) {
     if (query.excluded.length) {
       return { kind: 'negative', words: query.excluded }
     }
-    if (!query.hasFilters && !query.most) {
-      const places = searchPlaces(index, input, view)
-      if (places.kind === 'matches' || places.kind === 'postal-code') return places
-      if (!query.province && !(query.hasCrashWords && query.place)) {
-        const ignored = query.ignored()
-        return ignored.length ? { ignored, kind: 'no-match' } : { kind: 'empty' }
+    const { candidates } = query
+    if (query.postalCode && !candidates.length) return { kind: 'postal-code' }
+    const noMatch = (): SearchResult => {
+      const ignored = query.ignored()
+      return ignored.length ? { ignored, kind: 'no-match' } : { kind: 'empty' }
+    }
+
+    // Without filters, a search that Place search reads whole is a Place search.
+    const onlyPlace = !query.hasFilters && !query.most
+    if (onlyPlace && !(query.province && !candidates.length)) {
+      const places = searchPlaces(index, query.text, view)
+      if (places.kind === 'postal-code') return places
+      // A last word that may become a filter word doesn't take over from the words before it.
+      const { before } = query
+      if (before && (before.named || places.kind !== 'matches')) {
+        const found = searchPlaces(index, before.text, view)
+        if (found.kind === 'matches') return found
       }
+      if (places.kind === 'matches') return places
+      if (!query.province && !query.hasCrashWords) return noMatch()
     }
 
     let matches: PlaceMatches | undefined
     let used: Set<number> | undefined
-    for (const [text, tokens] of [
-      [query.remaining, query.remainingTokens],
-      [query.place, query.placeTokens],
-    ] as const) {
-      if (!text) break
+    for (const { text, tokens } of candidates) {
       const found = searchPlaces(index, text, view)
       if (found.kind === 'matches') {
         matches = found
         used = tokens
         break
       }
-      if (query.place === query.remaining) break
     }
+    if (onlyPlace && !query.province && !matches) return noMatch()
 
     const place = matches?.places[0]
     let target: SearchTarget | undefined
@@ -366,10 +376,6 @@ function findPlaces(
     }
   }
   return suggestions(ranked, view, nearby)
-}
-
-function isUnfinished(text: string): boolean {
-  return /[\p{L}\p{M}\d'’]$/u.test(text)
 }
 
 function matchMunicipalities(

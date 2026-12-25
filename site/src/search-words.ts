@@ -82,6 +82,11 @@ export function prepareQuery(text: string): { postalCode: boolean; text: string 
   return { postalCode: false, text }
 }
 
+/** Whether the last word may still be getting typed. */
+export function isUnfinished(text: string): boolean {
+  return /[\p{L}\p{M}\d'’]$/u.test(text)
+}
+
 export function nameWords(text: string): string[] {
   return (
     text

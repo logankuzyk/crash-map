@@ -115,3 +115,216 @@ test('keeps negation, entirely unknown text and years outside the Edition distin
     },
   })
 })
+
+// A block or an intersection for each street, all with one Crash group.
+const PLACES: [municipality: number, streets: number[]][] = [
+  [0, [4]],
+  [1, [0, 1]],
+  [1, [2, 3]],
+  [2, [5]],
+  [2, [6]],
+  [2, [7]],
+  [2, [8]],
+  [0, [9]],
+  [0, [10]],
+  [3, [11]],
+]
+const named = buildSearchIndex(
+  {
+    codes: new Uint16Array(PLACES.length),
+    counts: Uint16Array.from(PLACES, (_, i) => i + 1),
+    firstGroup: Uint32Array.from({ length: PLACES.length + 1 }, (_, i) => i),
+    latitudes: Int32Array.from(PLACES, ([municipality], i) => 49_000_000 + municipality * 1e6 + i),
+    longitudes: Int32Array.from(PLACES, ([municipality]) => -123_000_000 + municipality * 1e6),
+    months: new Uint8Array(PLACES.length),
+  },
+  {
+    block: PLACES.map(([, streets]) => (streets.length === 1 ? [100, 199, 'all'] : null)),
+    kind: PLACES.map(([, streets]) => (streets.length === 1 ? 'block' : 'intersection')),
+    locationName: PLACES.map(([, streets]) => (streets.length === 1 ? null : 'Crossing')),
+    municipalities: ['Kelowna', 'Vancouver', 'Surrey', 'Cranbrook'],
+    municipalityId: PLACES.map(([municipality]) => municipality),
+    omittedStreetIds: PLACES.map(() => null),
+    streetAliases: {},
+    streetIds: PLACES.map(([, streets]) => streets),
+    streets: [
+      'Main St',
+      'E Hastings St',
+      'Knight St',
+      '41st Ave',
+      'Bear Creek Rd',
+      'No 3 Rd',
+      'Morningstar Rd',
+      'Walking Stick Lane',
+      'Parking Lot',
+      'C Ave',
+      'Cypress Dr',
+      'Trunk Rd',
+    ],
+  },
+)
+const find = createSearch(named, [2021, 2022, 2023, 2024, 2025])
+
+function placed(query: string) {
+  const result = find(query)
+  const place = result.kind === 'typed' ? result.first.place : undefined
+  const top = result.kind === 'matches' ? result.places[0] : place
+  if (!top) return
+  return 'location' in top ? top.location : top.municipality
+}
+
+test.each([
+  ['animal crashes in kelowna', ' overnight', 'Kelowna'],
+  ['single vehicle crashes in kelowna', ' 2022 to 2023', 'Kelowna'],
+  ['most crashes in vancouver', ' between 3 and 6', 'Vancouver'],
+  ['fatal pedestrian crashes at main and hastings', ' 2023 at 6 a.m. to 10 pm', 1],
+  ['cyclist crashes in kelowna', ' since 2023 head on injury or death last year', 'Kelowna'],
+  ['crashes at knight & 41st', ' at night 2024', 2],
+  ['kelowna', ' cyclist crashes single vehicle', 'Kelowna'],
+  ['knight st', ' pedestrian crashes', 'Vancouver'],
+  ['crashes in kelowna', ' before noon', 'Kelowna'],
+])('keeps %s while%s is typed', (start, rest, expected) => {
+  const query = start + rest
+  for (let end = start.length; end <= query.length; end++) {
+    expect(placed(query.slice(0, end)), query.slice(0, end)).toBe(expected)
+  }
+})
+
+test.each(['cyclist c', 'cyclist cra', 'fatal pe', 'most pedestrian crashes in bc 202'])(
+  'reads %s without moving to a Place',
+  (query) => {
+    expect(find(query)).toMatchObject({ first: { ignored: [] }, kind: 'typed' })
+    expect(placed(query)).toBeUndefined()
+  },
+)
+
+test('still suggests a crossing street after "and" or "at"', () => {
+  for (const query of ['knight st and', 'knight st at']) {
+    expect(find(query), query).toEqual(searchPlaces(named, query))
+  }
+  for (const query of ['kelowna at', 'kelowna at ', 'kelowna at n']) {
+    expect(placed(query), query).toBe('Kelowna')
+  }
+})
+
+test('waits for the word after "no", which may be "noon" or "north"', () => {
+  expect(find('crashes before no')).not.toHaveProperty('words')
+  expect(find('crashes no ')).toMatchObject({ kind: 'negative' })
+})
+
+test('keeps a number that is a crossing street or a house number', () => {
+  expect(placed('fatal crashes at knight and 41')).toBe(2)
+  expect(find('crashes at 1750 bear cr')).not.toMatchObject({ ignored: ['1750'] })
+  expect(placed('fatal crashes at 150 bear creek')).toBe(0)
+})
+
+test('looks for the Place when only crash words come with it', () => {
+  expect(find('crashes at main and hastings')).toMatchObject({
+    first: { ignored: [], target: { kind: 'location', location: 1 } },
+  })
+  expect(placed('crashes at knight & 41st')).toBe(2)
+  expect(find('crashes')).toEqual({ kind: 'empty' })
+})
+
+test('gives a name Place search cannot find back to the filter reader', () => {
+  expect(find('parking lot')).toMatchObject({
+    first: { filters: { includeParking: true }, ignored: [] },
+  })
+  expect(find('parking lot crashes in surrey')).toMatchObject({
+    first: { filters: { includeParking: true }, place: { municipality: 'Surrey' } },
+  })
+})
+
+test.each([
+  'bear creek',
+  'no 3',
+  'number 3',
+  'walking stick',
+  'morning star',
+  'truck rd',
+  '150 bear creek',
+])('keeps the street typed without its type in %s', (query) => {
+  const result = find(query)
+  expect(result.kind).toBe('matches')
+  const spelled = query === 'morning star' ? 'morningstar' : query
+  expect(result).toEqual(searchPlaces(named, spelled))
+})
+
+test('reads no filters from a street typed without its type among filters', () => {
+  expect(find('fatal crashes on walking stick 2024')).toMatchObject({
+    first: { filters: { involved: [], years: [2024] }, place: { streets: ['Walking Stick Lane'] } },
+  })
+  expect(find('cyclist crashes on morning star')).toMatchObject({
+    first: { filters: { times: [] }, place: { streets: ['Morningstar Rd'] } },
+  })
+})
+
+test('keeps a lone filter word, or one before a town, a filter', () => {
+  for (const query of ['bear', 'truck', 'morning']) {
+    expect(find(query).kind, query).toBe('typed')
+  }
+  expect(find('deer kelowna')).toMatchObject({
+    first: { filters: { involved: ['animal'] }, place: { municipality: 'Kelowna' } },
+  })
+})
+
+test.each([
+  'night',
+  'nights',
+  'at night',
+  'late night',
+  'tonight',
+  'at nighttime',
+  'late at night',
+])('reads %s as Evening and Overnight', (query) => {
+  expect(find(query)).toMatchObject({
+    first: { filters: { times: ['overnight', 'evening'] }, ignored: [] },
+  })
+})
+
+test.each([
+  ['since 2023', [2023, 2024, 2025]],
+  ['from 2023', [2023, 2024, 2025]],
+  ['after 2023', [2024, 2025]],
+  ['before 2023', [2021, 2022]],
+  ['2023-2021', [2021, 2022, 2023]],
+  ['from 2022 to 2023', [2022, 2023]],
+  ['between 2023 and 2021', [2021, 2022, 2023]],
+])('reads %s as years', (query, years) => {
+  expect(find(query)).toMatchObject({ first: { filters: { years }, ignored: [] } })
+})
+
+test('reports years and times it cannot read, and still reads the rest', () => {
+  expect(find('cyclist crashes after 2025')).toMatchObject({
+    first: { filters: { involved: ['cyclist'], years: [] }, ignored: ['2025'] },
+  })
+  for (const year of ['last year', 'this year']) {
+    expect(find(`cyclist crashes at main and hastings ${year}`)).toMatchObject({
+      first: { ignored: year.split(' '), place: { location: 1 } },
+    })
+  }
+  expect(find('crashes in kelowna between 3 and 6')).toMatchObject({
+    first: { filters: { times: [] }, ignored: ['3', '6'], place: { municipality: 'Kelowna' } },
+  })
+  expect(find('crashes from 3 to 6pm')).toMatchObject({
+    first: { filters: { times: ['afternoon'] }, ignored: [] },
+  })
+})
+
+test.each(['cyclist crashes V5K 1A1', 'V8W fatal', 'crashes V5K', 'fatal v5k 1a'])(
+  'answers %s as a postal code',
+  (query) => {
+    expect(find(query)).toEqual({ kind: 'postal-code' })
+  },
+)
+
+test('keeps the Place typed beside a postal code', () => {
+  expect(placed('cyclist crashes in kelowna V1Y 1A1')).toBe('Kelowna')
+})
+
+test.each(['province', 'the province', 'bc'])('reads %s as all of BC', (query) => {
+  expect(find(query)).toMatchObject({
+    first: { province: true, target: { kind: 'area' } },
+    kind: 'typed',
+  })
+})
