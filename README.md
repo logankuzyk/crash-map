@@ -14,6 +14,8 @@ This downloads ICBC's workbook, keeps an untouched copy, and exports the crash t
 
 [docs/crash-table.md](docs/crash-table.md) describes the columns.
 
+Build the tiles behind the Crashes with `uv run build-background-map`. See [docs/background-map.md](docs/background-map.md).
+
 ## Credit
 
 Contains information licensed under ICBC's [Open Data Licence](https://www.icbc.com/policies/open-data-licence).
