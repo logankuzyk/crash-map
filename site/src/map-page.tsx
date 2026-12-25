@@ -26,7 +26,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
   )
   const [folded, fold] = useState(false)
   const [height, resize] = useState<Height>(0)
-  const { measure, pixels: foldedHeight } = useFoldedHeight(phone)
+  const { measure, pixels: foldedHeight } = useFoldedHeight()
   const covered = useMemo(
     () =>
       phone
@@ -113,13 +113,13 @@ export function MapPage({ words }: { words: Words['map'] }) {
   useEffect(() => recount.current?.(filters), [filters])
   return (
     <>
-      {phone && <div className="folded-height" ref={measure} />}
       <Menu
         across={across}
         filters={filters}
         folded={folded}
         foldedHeight={foldedHeight}
         height={height}
+        measure={measure}
         moving={moving}
         onFilterChange={(patch) => setFilters((current) => ({ ...current, ...patch }))}
         outside={outside}

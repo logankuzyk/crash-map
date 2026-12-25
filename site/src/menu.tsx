@@ -2,7 +2,7 @@ import { firstYear, lastYear } from '@data/edition.json'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from '@ui-sdk/react/drawer'
 import words from '@words'
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useState } from 'react'
 
 import { FilterControls } from './filter-controls'
 import { activeFilterCount, type FilterState } from './filters'
@@ -12,16 +12,25 @@ import { fill } from './words-shape'
 const { map, site } = words
 const number = new Intl.NumberFormat('en-CA')
 
-export function useFoldedHeight(phone: boolean) {
-  const measure = useRef<HTMLDivElement>(null)
+export function useFoldedHeight() {
   const [pixels, setPixels] = useState(104)
-  useLayoutEffect(() => {
-    if (!phone) return
-    const size = measure.current!
-    const observer = new ResizeObserver(() => setPixels(size.offsetHeight))
-    observer.observe(size)
-    return () => observer.disconnect()
-  }, [phone])
+  const measure = useCallback((body: HTMLDivElement | null) => {
+    if (!body) return
+    const rows = body.querySelectorAll<HTMLElement>('.grip, .sheet-first-row, .attribution')
+    const update = () => {
+      const padding = parseFloat(getComputedStyle(body).paddingBottom)
+      const height = [...rows].reduce((sum, row) => sum + row.offsetHeight, padding)
+      setPixels(Math.min(Math.ceil(height), Math.floor(innerHeight * 0.45)))
+    }
+    const observer = new ResizeObserver(update)
+    rows.forEach((row) => observer.observe(row))
+    window.addEventListener('resize', update)
+    update()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [])
   return { measure, pixels }
 }
 
@@ -59,6 +68,7 @@ interface MenuProps {
   folded: boolean
   foldedHeight: number
   height: Height
+  measure?: ReturnType<typeof useFoldedHeight>['measure']
   moving: boolean
   onFilterChange: (patch: Partial<FilterState>) => void
   outside: boolean
@@ -75,6 +85,7 @@ export function Menu({
   folded,
   foldedHeight,
   height,
+  measure,
   moving,
   onFilterChange,
   outside,
@@ -103,7 +114,7 @@ export function Menu({
         <>
           {line.slice(0, start)}
           <strong>{digits}</strong>
-          {line.slice(start + digits.length)}
+          <span>{line.slice(start + digits.length)}</span>
         </>
       )}
     </p>
@@ -141,7 +152,7 @@ export function Menu({
           snapPoints={[`${foldedHeight}px`, 0.5, 0.9]}
         >
           <DrawerContent className="sheet" initialFocus="none">
-            <div className="sheet-body">
+            <div className="sheet-body" data-folded={height === 0 || undefined} ref={measure}>
               <DrawerHandle aria-label={map.resize} className="grip" />
               <DrawerTitle className="visually-hidden">{map.sheet}</DrawerTitle>
               <div className="sheet-first-row">

@@ -77,7 +77,7 @@
   pointer-events: none;
 
   @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
-    width: 136px;
+    width: min(8.5rem, calc(100vw - 40px));
   }
 
   figcaption {
@@ -254,21 +254,11 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  .details {
-    padding-bottom: 24px;
-  }
   .attribution {
     position: static;
     max-width: none;
     padding-inline: 0;
   }
-}
-
-/* Let the folded sheet grow with the text but keep the half-height stop above it. */
-.folded-height {
-  position: absolute;
-  visibility: hidden;
-  height: min(45dvh, max(104px, 8rem - 24px) + env(safe-area-inset-bottom));
 }
 
 .filter-controls {
@@ -395,16 +385,34 @@
 }
 
 .sheet {
+  .sheet-body[data-folded] {
+    overflow-y: auto;
+  }
+
   .sheet-first-row {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+
+  .count {
+    grid-area: 1 / 1 / 3 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+  }
+
+  .count strong {
+    align-self: center;
+  }
+
+  .count span {
+    grid-column: 1 / -1;
   }
 
   .filter-button {
+    grid-area: 1 / 2;
     display: inline-flex;
-    flex: none;
     align-items: center;
     gap: 6px;
     min-height: 44px;
@@ -422,9 +430,5 @@
   .filter-switch button,
   .details button {
     min-height: 44px;
-  }
-
-  .details {
-    padding-bottom: 0;
   }
 }
