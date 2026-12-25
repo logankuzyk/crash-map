@@ -1,10 +1,10 @@
 """`uv run import-crashes`"""
 
 import argparse
+import http.client
 import shutil
 import sys
 import tempfile
-import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -25,6 +25,8 @@ def main() -> None:
         "--workbook", type=Path, help="import this file, such as a kept Edition, instead"
     )
     args = parser.parse_args()
+    if args.workbook and not args.workbook.is_file():
+        parser.error(f"no such file: {args.workbook}")
     try:
         with tempfile.TemporaryDirectory(prefix="crash-import-") as temp:
             edition = import_edition(args.workbook or _download(Path(temp)), data_dir())
@@ -53,6 +55,13 @@ def _download(folder: Path) -> Path:
             workbook.open("wb") as file,
         ):
             shutil.copyfileobj(response, file)
-    except (urllib.error.URLError, TimeoutError) as error:
+            expected = response.headers["Content-Length"]
+    # URLError, dropped connections and timeouts are all OSErrors.
+    except (OSError, http.client.HTTPException) as error:
         raise ImportStopped(f"Couldn't download the workbook: {error}") from None
+    size = workbook.stat().st_size
+    if expected and size != int(expected):
+        raise ImportStopped(
+            f"The download was cut short at {size:,} of {int(expected):,} bytes. Try again."
+        )
     return workbook

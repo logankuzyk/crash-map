@@ -17,7 +17,7 @@ A Crash in which someone was injured or killed. The data doesn't separate deaths
 _Avoid_: Serious crash, injury crash, fatal crash
 
 **Parking lot crash**:
-A Crash that ICBC flags as in a parking lot or with a parked vehicle, so it includes crashes with cars parked on a street. Whether a parked vehicle was involved is also flagged on its own.
+A Crash with ICBC's parking lot flag. ICBC describes the flag as "in a parking lot or with a parked vehicle", but many Crashes with a parked vehicle don't have it, so it doesn't cover every one of those. Whether a parked vehicle was involved is a separate flag.
 _Avoid_: Off-street crash
 
 **Located crash**:

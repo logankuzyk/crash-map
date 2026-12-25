@@ -3,7 +3,11 @@ import gzip
 import json
 import sys
 import zipfile
+from collections.abc import Iterator
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from threading import Thread
 
 import pytest
 from tableauhyperapi import (
@@ -128,6 +132,28 @@ def test_never_replaces_an_edition_with_different_data(tmp_path: Path) -> None:
     assert kept.workbook.read_bytes() == first.read_bytes()
 
 
+def test_an_interrupted_import_still_never_replaces_the_kept_edition(tmp_path: Path) -> None:
+    first = make_workbook(tmp_path / "a.twbx", [LOCATED])
+    kept = import_edition(first, tmp_path / "data")
+    (kept.folder / "edition.json").unlink()
+
+    with pytest.raises(ImportStopped, match="different copy"):
+        import_edition(make_workbook(tmp_path / "b.twbx", [UNLOCATED]), tmp_path / "data")
+
+    assert kept.workbook.read_bytes() == first.read_bytes()
+
+
+def test_repairs_a_record_that_was_cut_short(tmp_path: Path) -> None:
+    workbook = make_workbook(tmp_path / "a.twbx", [LOCATED])
+    kept = import_edition(workbook, tmp_path / "data")
+    (kept.folder / "edition.json").write_text("{")
+
+    import_edition(workbook, tmp_path / "data")
+
+    record = json.loads((kept.folder / "edition.json").read_text())
+    assert record["counts"] == {"rows": 1, "crashes": 3, "located_rows": 1}
+
+
 def test_stops_when_the_columns_change_but_keeps_the_workbook(tmp_path: Path) -> None:
     columns = {name: type_ for name, type_ in COLUMNS.items() if name != "CYCLIST_FLAG"}
     columns |= {"BICYCLE_FLAG": "TEXT", "TOTAL_VICTIMS": "TEXT"}
@@ -142,19 +168,20 @@ def test_stops_when_the_columns_change_but_keeps_the_workbook(tmp_path: Path) ->
     assert "new: BICYCLE_FLAG (TEXT)" in message
     assert "changed type: TOTAL_VICTIMS was BIG_INT, now TEXT" in message
     folder = tmp_path / "data" / "editions" / NAME
-    assert sorted(file.name for file in folder.iterdir()) == ["edition.json", "workbook.twbx"]
+    assert sorted(file.name for file in folder.iterdir()) == ["workbook.twbx"]
 
 
 def test_stops_when_the_counts_differ_from_the_recorded_ones(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(edition, "CHECKED_COUNTS", {NAME: Counts(2, 4, 1)})
     workbook = make_workbook(tmp_path / "a.twbx", [LOCATED])
+    earlier = import_edition(workbook, tmp_path / "data")
+    monkeypatch.setattr(edition, "CHECKED_COUNTS", {NAME: Counts(2, 4, 1)})
 
     with pytest.raises(ImportStopped, match="counts recorded"):
         import_edition(workbook, tmp_path / "data")
 
-    assert not (tmp_path / "data" / "editions" / NAME / "crashes.csv.gz").exists()
+    assert not earlier.export.exists()
 
 
 def test_stops_when_the_crash_data_is_not_in_the_workbook(tmp_path: Path) -> None:
@@ -184,3 +211,60 @@ def test_the_command_says_when_an_edition_has_not_been_checked(
     assert "1 rows, 3 crashes, 1 rows located (100.0%)" in capsys.readouterr().out
     record = json.loads((tmp_path / "data" / "editions" / NAME / "edition.json").read_text())
     assert record["counts"] == {"rows": 1, "crashes": 3, "located_rows": 1}
+
+
+@contextmanager
+def serve(monkeypatch: pytest.MonkeyPatch, body: bytes, length: int) -> Iterator[None]:
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("Content-Length", str(length))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        monkeypatch.setattr(cli, "WORKBOOK_URL", f"http://127.0.0.1:{server.server_port}/")
+        Thread(target=server.serve_forever, daemon=True).start()
+        yield
+        server.shutdown()
+
+
+@pytest.mark.parametrize(
+    ("missing", "message"), [(0, "isn't a Tableau workbook"), (5, "cut short at 7 of 12 bytes")]
+)
+def test_the_command_says_what_was_wrong_with_the_download(
+    missing: int, message: str, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("CRASH_MAP_DATA", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["import-crashes"])
+
+    with (
+        serve(monkeypatch, b"not a zip!!!"[: 12 - missing], length=12),
+        pytest.raises(SystemExit, match=message),
+    ):
+        cli.main()
+
+
+def test_the_command_says_when_it_cannot_download(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("CRASH_MAP_DATA", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["import-crashes"])
+    monkeypatch.setattr(cli, "WORKBOOK_URL", "http://127.0.0.1:1/")
+
+    with pytest.raises(SystemExit, match="Couldn't download"):
+        cli.main()
+
+
+def test_the_command_says_when_the_workbook_path_is_wrong(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sys, "argv", ["import-crashes", "--workbook", "nowhere.twbx"])
+
+    with pytest.raises(SystemExit):
+        cli.main()
+
+    assert "no such file: nowhere.twbx" in capsys.readouterr().err

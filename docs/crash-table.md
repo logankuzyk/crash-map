@@ -26,9 +26,22 @@ The rest are `Y` or `N`:
 | --- | --- |
 | `INTERSECTION_CRASH` | At an intersection, including interchanges and ramps |
 | `MID_BLOCK_CRASH` | Between intersections, excluding bridges and tunnels |
-| `PARKING_LOT_FLAG` | In a parking lot or with a parked vehicle |
+| `PARKING_LOT_FLAG` | ICBC says: in a parking lot or with a parked vehicle. The data doesn't follow that; see below. |
 | `PARKED_VEHICLE_FLAG` | A vehicle involved was parked |
 | `PEDESTRIAN_FLAG`, `CYCLIST_FLAG` | A pedestrian or cyclist was involved |
 | `MOTORCYCLE_FLAG` | A motorcycle was involved, including mopeds, scooters and trikes |
 | `HEAVY_VEH_FLAG` | A vehicle over 10,900 kg was involved |
 | `ANIMAL_FLAG` | An animal was involved |
+
+## The parking lot flag
+
+Going by ICBC's description, every row with a parked vehicle would have `PARKING_LOT_FLAG`, but 43% of them don't:
+
+| `PARKING_LOT_FLAG` | `PARKED_VEHICLE_FLAG` | Rows |
+| --- | --- | --- |
+| `Y` | `Y` | 264,970 |
+| `Y` | `N` | 199,858 |
+| `N` | `Y` | 203,395 |
+| `N` | `N` | 784,913 |
+
+So leaving out Parking lot crashes still leaves 203,395 rows with a parked vehicle. To leave those out too, use both flags.

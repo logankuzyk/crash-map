@@ -46,7 +46,7 @@ def import_edition(workbook: Path, data_dir: Path) -> Edition:
         folder = data_dir / "editions" / name
         # Kept before anything can fail on the contents: ICBC replaces the workbook, so this may
         # be the only chance to save the Edition.
-        is_new = _keep(workbook, _sha256(hyper), folder)
+        is_new = _keep(workbook, hyper, folder)
 
         partial = folder / "crashes.csv.gz.partial"
         try:
@@ -60,11 +60,14 @@ def import_edition(workbook: Path, data_dir: Path) -> Edition:
             edition = Edition(folder, counts, is_new, is_checked=checked is not None)
             os.replace(partial, edition.export)
         except ImportStopped as stopped:
+            # One from an earlier import is no more to be trusted than this one.
+            (folder / "crashes.csv.gz").unlink(missing_ok=True)
             raise ImportStopped(f"{stopped}\nThe workbook is kept in {folder}") from None
         finally:
             partial.unlink(missing_ok=True)
 
-    _update_record(folder, counts=asdict(counts))
+        record = {"crash_file_sha256": _sha256(hyper), "counts": asdict(counts)}
+        (folder / "edition.json").write_text(json.dumps(record, indent=2) + "\n")
     return edition
 
 
@@ -94,10 +97,12 @@ def _extract_crash_file(workbook: Path, to: Path) -> str:
     return f"{match[1]}_{year:04}-{month:02}-{day:02}"
 
 
-def _keep(workbook: Path, crash_file_sha256: str, folder: Path) -> bool:
-    record = folder / "edition.json"
-    if record.exists():
-        if json.loads(record.read_text())["crash_file_sha256"] != crash_file_sha256:
+def _keep(workbook: Path, hyper: Path, folder: Path) -> bool:
+    kept = folder / "workbook.twbx"
+    if kept.exists():
+        kept_hyper = hyper.with_name("kept.hyper")
+        _extract_crash_file(kept, kept_hyper)
+        if _sha256(kept_hyper) != _sha256(hyper):
             raise ImportStopped(
                 f"{folder} holds a different copy of this Edition, which was left alone. "
                 "Compare the two before importing this one."
@@ -105,20 +110,12 @@ def _keep(workbook: Path, crash_file_sha256: str, folder: Path) -> bool:
         return False
 
     folder.mkdir(parents=True, exist_ok=True)
-    kept = folder / "workbook.twbx"
     # In two steps, so an interrupted copy is never taken for a whole one.
     partial = folder / "workbook.twbx.partial"
     shutil.copyfile(workbook, partial)
     os.replace(partial, kept)
     kept.chmod(0o444)
-    _update_record(folder, crash_file_sha256=crash_file_sha256, workbook_sha256=_sha256(kept))
     return True
-
-
-def _update_record(folder: Path, **values: object) -> None:
-    record = folder / "edition.json"
-    before = json.loads(record.read_text()) if record.exists() else {}
-    record.write_text(json.dumps(before | values, indent=2) + "\n")
 
 
 def _sha256(path: Path) -> str:
