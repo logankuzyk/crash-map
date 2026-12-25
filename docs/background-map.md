@@ -31,6 +31,30 @@ The archive is replaced last, so if installation is interrupted, use the hash
 to confirm that the JSON describes the archive on disk. The build only writes
 local files. Uploading to Cloudflare R2 is a separate step.
 
+## On the site
+
+The site loads the archive from the address in `BACKGROUND_MAP_URL`, set when
+it is built:
+
+```bash
+BACKGROUND_MAP_URL=https://tiles.example.com/bc.pmtiles npm run build
+```
+
+Without it the address is `/background-map/bc.pmtiles`, which `npm run dev`
+and `npm run preview` serve from `crash-map-data/background-map/bc.pmtiles`,
+or `$CRASH_MAP_DATA/background-map/bc.pmtiles`, answering range requests as
+the real host does. A build never needs or copies the archive, so CI builds
+without it. Wherever it is hosted must answer range requests, and allow the
+site's origin with CORS if it is on another one.
+
+Where the archive leaves out a tile, the site answers MapLibre with a 404 and
+the source is `sparse`, so MapLibre enlarges the nearest tile above it. pmtiles'
+`errorOnMissingTile` isn't used: MapLibre reports each of its errors as a map
+error and only fills the gap with a tile it has already loaded. Finding out that
+a tile is missing reads only the archive's directories, which are kept after the
+first read, and tiles enlarged into many are kept so each is read once. See
+`site/src/map/tiles.ts`.
+
 ## Boundary
 
 The [British Columbia boundary](../crash_import/bc-boundary.geojson) comes from

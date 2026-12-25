@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { type Plugin, searchForWorkspaceRoot } from 'vite'
 import { defineConfig } from 'vitest/config'
 
+import { backgroundMap, backgroundMapUrl } from './site/background-map.ts'
 import { siteDataDir } from './site/data-dir.ts'
 import type { Edition } from './site/src/about.tsx'
 import { createPages } from './site/src/pages.tsx'
@@ -25,13 +26,16 @@ export default defineConfig(({ isPreview, mode }) => {
     build: {
       // Every asset is a file of its own, never a `data:` URL.
       assetsInlineLimit: 0,
+      // MapLibre alone is about 1.2 MB, 340 kB gzipped.
+      chunkSizeWarningLimit: 1300,
       emptyOutDir: true,
       outDir: resolve(import.meta.dirname, 'dist'),
       rolldownOptions: {
         input: [resolve(root, 'index.html'), resolve(root, 'about.html')],
       },
     },
-    plugins: isPreview ? [] : [words(), prerender(dataDir)],
+    define: { 'import.meta.env.BACKGROUND_MAP_URL': JSON.stringify(backgroundMapUrl()) },
+    plugins: [backgroundMap(), ...(isPreview ? [] : [words(), prerender(dataDir)])],
     // For the loader: Vite's dev and preview servers send a `.gz` file with
     // `Content-Encoding: gzip`, so `fetch` hands it over already unpacked. Other hosts may not, so
     // check for gzip's first two bytes (1f 8b) before unpacking.

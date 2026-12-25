@@ -36,9 +36,15 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@deck.gl/core": "9.4.3",
+    "@deck.gl/extensions": "9.4.3",
+    "@deck.gl/layers": "9.4.3",
+    "@deck.gl/mapbox": "9.4.3",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource/instrument-serif": "^5.3.1",
+    "maplibre-gl": "6.23.1",
+    "pmtiles": "4.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   }
