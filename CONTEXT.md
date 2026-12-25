@@ -73,6 +73,10 @@ _Avoid_: Accuracy, completeness
 **Default view**:
 The Located crashes counted when no filter is chosen and both switches are off. It leaves out Parking crashes.
 
+**In view**:
+The Located crashes in the part of the map the menu doesn't cover. On a phone, that is the map above the folded sheet.
+_Avoid_: Visible, on screen
+
 **Highlight**:
 A finding offered as a suggestion in the search box, which opens a set view of the map.
 _Avoid_: Hotspot, insight, story

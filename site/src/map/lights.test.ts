@@ -1,10 +1,10 @@
 import { expect, test } from 'vitest'
 
-import { colour, countAt, scaleTop } from './frost'
+import { colour, countAt, fadeTop, scaleTop } from './frost'
 import { lightData, locations, nearest } from './lights'
 
 test('white follows the busiest Locations, ignoring zeros and rare extremes', () => {
-  expect(scaleTop(new Uint32Array())).toBe(5)
+  expect(scaleTop(new Uint32Array())).toBe(20)
   const values = new Uint32Array(4000)
   values.fill(13, 1999)
   values[3999] = 700
@@ -36,4 +36,11 @@ test('picks nearby visible lights only, allowing a finger-width target', () => {
   expect(nearest(points, counts, at, 18, 500)).toBeUndefined()
   counts.fill(0)
   expect(nearest(points, counts, at, 16, 500)).toBeUndefined()
+})
+
+test('the fading scale uses whole Crash counts and keeps the white floor', () => {
+  expect(fadeTop(300, 20, 0)).toBe(300)
+  expect(fadeTop(300, 20, 0.5)).toBe(77)
+  expect(fadeTop(300, 20, 1)).toBe(20)
+  expect(colour(4999, 5000)).not.toEqual(colour(5000, 5000))
 })

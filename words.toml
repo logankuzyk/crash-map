@@ -98,6 +98,11 @@ title = "Map"
 attribution = "© [OpenStreetMap](https://www.openstreetmap.org/copyright)"
 
 
+[map.key]
+title = "Crashes"
+number = "{count}"
+highest = "{count}+"
+
 # ─── Filters ────────────────────────────────────────────────────────────────
 
 [filters]
