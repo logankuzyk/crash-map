@@ -34,3 +34,17 @@ test.each([
 test('the front page says what the map shows', async () => {
   expect(await readFile(join(outDir, 'index.html'), 'utf8')).toContain(`<p>${TAGLINE}</p>`)
 })
+
+test('the About page uses the fixture Edition in the built HTML', async () => {
+  const html = await readFile(join(outDir, 'about.html'), 'utf8')
+
+  expect(html).toContain('This edition covers 2024 to 2025, as recorded on January 2, 2026.')
+  expect(html).toContain('Of the 21 crashes in the data, 3 (14%) have none')
+  expect(html).toContain('<th scope="col">Region</th><th scope="col">On the map</th>')
+  expect(html).toContain('<th scope="row">Lower Mainland</th><td>88%</td>')
+  expect(html).toContain('<th scope="row">Vancouver Island</th><td>100%</td>')
+  expect(html).toContain('<th scope="row">Southern Interior</th><td>67%</td>')
+  expect(html).toContain('<th scope="row">North Central</th><td>100%</td>')
+  expect(html).not.toContain('2021 may be different')
+  expect(html).not.toContain('Cloudflare Web Analytics')
+})
