@@ -5,6 +5,8 @@ Notes for coding agents working on the crash map. Start with [README.md](README.
 ## Working in this repo
 
 - The data import is Python, run with `uv`, in `crash_import/` with tests in `tests/`. The site's framework and the format it loads are not chosen yet: those decisions are on the map (see `docs/agents/issue-tracker.md`).
+- `uv run import-crashes` downloads ICBC's workbook, keeps a copy of the Edition and exports `crashes.csv.gz`; [docs/crash-table.md](docs/crash-table.md) describes the columns. Load that export in prototypes instead of downloading again. A row can stand for more than one Crash, so add up `TOTAL_CRASHES` and never count rows.
+- A kept Edition is never changed or replaced, because ICBC overwrites the workbook each year. For a new one, compare the counts with ICBC's page, then record them in `CHECKED_COUNTS` (`crash_import/edition.py`).
 - Before you finish, run `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` and `uv run pytest`.
 - Raw data never goes in git. It is kept outside the repo, in `crash-map-data` beside the main checkout, or wherever `CRASH_MAP_DATA` points. Every worktree uses the same folder.
 - PR titles follow Conventional Commits (`feat:`, `fix:`, `chore:` …) and match the ticket's name.
