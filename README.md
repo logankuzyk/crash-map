@@ -18,6 +18,8 @@ Run `uv run build-site-data` to build the files the site loads from the newest k
 
 Build the tiles behind the Crashes with `uv run build-background-map`. See [docs/background-map.md](docs/background-map.md).
 
+When ICBC publishes a new Edition, follow [docs/yearly-update.md](docs/yearly-update.md).
+
 ## Credit
 
 Contains information licensed under ICBC's [Open Data Licence](https://www.icbc.com/policies/open-data-licence).
