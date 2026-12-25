@@ -29,7 +29,8 @@ The archive and its `background-map.json` go in
 bytes and SHA-256 of the archive. The two files are replaced separately.
 The archive is replaced last, so if installation is interrupted, use the hash
 to confirm that the JSON describes the archive on disk. The build only writes
-local files. Uploading to Cloudflare R2 is a separate step.
+local files. Uploading to Cloudflare R2 is a separate step:
+[publishing.md](publishing.md#upload-a-new-background-map).
 
 ## On the site
 

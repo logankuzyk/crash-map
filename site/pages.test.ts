@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest'
 
 import { fill } from './src/words-shape'
 
-const { about, site } = words
+const { about, not_found, site } = words
 /** The words as they are written into HTML. */
 const escaped = (text: string) => renderToStaticMarkup(text)
 
@@ -50,6 +50,7 @@ afterAll(async () => {
 test.each([
   ['index.html', site.name, site.name],
   ['about.html', about.heading, about.title],
+  ['404.html', not_found.title, not_found.title],
 ])('%s has its words in the HTML, without JavaScript', async (file, heading, title) => {
   const html = await page(file)
 
@@ -92,8 +93,28 @@ test('the map page builds without the background map file, and loads it from its
   )
 })
 
-test('the About page has none of the map’s code', async () => {
-  const html = await page('about.html')
+test('the map page keeps UI SDK from adding <style> elements the policy would block', async () => {
+  expect(await page('index.html')).toContain('<meta property="csp-nonce" />')
+})
+
+test('the page for a wrong address links to the map', async () => {
+  const html = await page('404.html')
+
+  expect(html).toContain(escaped(not_found.text))
+  expect(html).toContain(`<a href="/">${escaped(not_found.link)}</a>`)
+})
+
+test('the build tells the host which headers to send', async () => {
+  const rules = await page('_headers')
+  const assets = (await readdir(join(outDir, 'assets'))).map((file) => `/assets/${file}`)
+
+  expect(rules).toContain('https://tiles.example ')
+  // Every built file, the CSS and the worker included.
+  expect(assets.filter((file) => !rules.includes(`\n${file}\n`))).toEqual([])
+})
+
+test.each(['about.html', '404.html'])('%s has none of the map’s code', async (file) => {
+  const html = await page(file)
 
   expect(html).not.toContain('<script')
   expect(html).not.toContain('modulepreload')
