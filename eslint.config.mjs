@@ -8,7 +8,7 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 export default defineConfig([
-  globalIgnores(['.agents/', '.claude/', '.venv/']),
+  globalIgnores(['.agents/', '.claude/', '.venv/', 'dist/']),
   js.configs.recommended,
   tseslint.configs.recommended,
   jsxA11y.flatConfigs.recommended,

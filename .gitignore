@@ -2,6 +2,9 @@
 node_modules/
 .venv/
 
+# Build output
+dist/
+
 # ICBC's workbook and anything made from it. It normally sits outside the repo; see AGENTS.md.
 *.twb
 *.twbx
