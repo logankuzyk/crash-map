@@ -1,0 +1,43 @@
+/* Obsidian & Frost, dark only. Taken from the design system of logankuzyk.com. */
+:root {
+  color-scheme: dark;
+
+  --obsidian: #05070a;
+  --carbon: #12151c;
+  --snow: #eceff4;
+  /* Too dark to read as body text on obsidian. */
+  --glacier: #4c566a;
+  --glacier-medium: #aaaaaa;
+  --frost: #88c0d0;
+  --border-dim: color-mix(in srgb, var(--snow) 10%, transparent);
+
+  /* Nord aurora */
+  --aurora-red: #bf616a;
+  --aurora-orange: #d08770;
+  --aurora-yellow: #ebcb8b;
+  --aurora-green: #a3be8c;
+  --aurora-purple: #b48ead;
+
+  --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, monospace;
+
+  /* Major Third scale. 4xl is smaller than 3xl in the source too. */
+  --text-xs: 0.64rem;
+  --text-sm: 0.8rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: 1.563rem;
+  --text-2xl: 1.953rem;
+  --text-3xl: 2.441rem;
+  --text-4xl: 1.875rem;
+  --text-5xl: 3rem;
+  --text-6xl: 3rem;
+
+  --font-weight-body: 450;
+  --font-weight-heading: 500;
+  --font-weight-muted: 450;
+  --font-weight-mono-label: 500;
+
+  --radius: 0;
+}
