@@ -14,6 +14,8 @@ This downloads ICBC's workbook, keeps an untouched copy, and exports the crash t
 
 [docs/crash-table.md](docs/crash-table.md) describes the columns.
 
+Run `uv run build-site-data` to build the files the site loads from the newest kept Edition. See [docs/site-data.md](docs/site-data.md) for the formats.
+
 ## Credit
 
 Contains information licensed under ICBC's [Open Data Licence](https://www.icbc.com/policies/open-data-licence).

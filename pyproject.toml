@@ -9,6 +9,7 @@ dependencies = [
 
 [project.scripts]
 import-crashes = "crash_import.cli:main"
+build-site-data = "crash_import.site_data:main"
 
 [dependency-groups]
 dev = ["mypy", "pytest", "ruff"]

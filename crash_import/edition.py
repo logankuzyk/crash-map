@@ -15,6 +15,9 @@ from crash_import.errors import ImportStopped
 
 CRASH_FILE = re.compile(r"(?:^|/)(\d{4}-\d{4}) public data set\.hyper$")
 
+# When ICBC recorded the data, from its notes for each Edition.
+RECORDED_DATES = {"2021-2025_2026-05-26": "2026-03-31"}
+
 # What each Edition held when it was first imported and checked by hand.
 CHECKED_COUNTS = {
     "2021-2025_2026-05-26": Counts(rows=1_453_136, crashes=1_465_435, located_rows=1_191_168),
@@ -121,3 +124,18 @@ def _keep(workbook: Path, hyper: Path, folder: Path) -> bool:
 def _sha256(path: Path) -> str:
     with path.open("rb") as file:
         return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def export_kept_workbook(folder: Path, export: Path, expected_sha256: str | None) -> Counts:
+    """Export into a scratch folder so the kept Edition stays untouched."""
+    workbook = folder / "workbook.twbx"
+    if not workbook.is_file():
+        raise ImportStopped(f"{folder} has neither crashes.csv.gz nor workbook.twbx.")
+    with tempfile.TemporaryDirectory(prefix="crash-import-") as temp:
+        hyper = Path(temp) / "crashes.hyper"
+        name = _extract_crash_file(workbook, hyper)
+        if name != folder.name:
+            raise ImportStopped(f"{workbook} holds Edition {name}, expected {folder.name}.")
+        if expected_sha256 is not None and _sha256(hyper) != expected_sha256:
+            raise ImportStopped(f"{workbook} doesn't match the crash data recorded for {name}.")
+        return export_crashes(hyper, export)
