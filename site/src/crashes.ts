@@ -1,4 +1,5 @@
 // Reads `crashes.bin.gz`, laid out as docs/site-data.md describes.
+import { unpackDataFile } from './data-file'
 
 /** The crash file's arrays. A group holds the Crashes at a Location that the filters can't tell apart. */
 export interface Crashes {
@@ -27,9 +28,7 @@ export async function loadCrashes(url: string): Promise<Crashes> {
  * with the platform's byte order, which is little-endian wherever browsers run.
  */
 export async function readCrashes(file: ArrayBuffer): Promise<Crashes> {
-  const [first, second] = new Uint8Array(file, 0, Math.min(2, file.byteLength))
-  // Some servers have the browser unpack the file and some don't, so look for gzip's first bytes.
-  const bytes = first === 0x1f && second === 0x8b ? await unpack(file) : file
+  const bytes = await unpackDataFile(file, 'crash file')
 
   const header = new DataView(bytes)
   if (bytes.byteLength < HEADER_BYTES || header.getUint32(0) !== 0x43525348) {
@@ -64,14 +63,5 @@ export async function readCrashes(file: ArrayBuffer): Promise<Crashes> {
     firstGroup,
     latitudes: new Int32Array(bytes, HEADER_BYTES + 4 * locations, locations),
     longitudes: new Int32Array(bytes, HEADER_BYTES, locations),
-  }
-}
-
-async function unpack(file: ArrayBuffer): Promise<ArrayBuffer> {
-  const stream = new Blob([file]).stream().pipeThrough(new DecompressionStream('gzip'))
-  try {
-    return await new Response(stream).arrayBuffer()
-  } catch (cause) {
-    throw new Error('The crash file is damaged or cut short: it would not unpack.', { cause })
   }
 }
