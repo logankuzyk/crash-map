@@ -6,6 +6,7 @@ import { defineConfig } from 'vitest/config'
 
 import { backgroundMap, backgroundMapUrl } from './site/background-map.ts'
 import { siteDataDir } from './site/data-dir.ts'
+import { headers } from './site/headers.ts'
 import type { Edition } from './site/src/about.tsx'
 import { createPages } from './site/src/pages.tsx'
 import { readWords, words, WORDS_FILE } from './site/words-file.ts'
@@ -21,7 +22,7 @@ export default defineConfig(({ isPreview, mode }) => {
   }
 
   return {
-    // Two real pages: an unknown path is a 404, not the front page.
+    // Real pages: an unknown path is a 404, not the front page.
     appType: 'mpa',
     build: {
       // Every asset is a file of its own, never a `data:` URL.
@@ -31,11 +32,15 @@ export default defineConfig(({ isPreview, mode }) => {
       emptyOutDir: true,
       outDir: resolve(import.meta.dirname, 'dist'),
       rolldownOptions: {
-        input: [resolve(root, 'index.html'), resolve(root, 'about.html')],
+        input: ['index.html', 'about.html', '404.html'].map((page) => resolve(root, page)),
       },
     },
     define: { 'import.meta.env.BACKGROUND_MAP_URL': JSON.stringify(backgroundMapUrl()) },
-    plugins: [backgroundMap(), ...(isPreview ? [] : [words(), prerender(dataDir)])],
+    plugins: [
+      backgroundMap(),
+      headers(backgroundMapUrl()),
+      ...(isPreview ? [] : [words(), prerender(dataDir)]),
+    ],
     // For the loader: Vite's dev and preview servers send a `.gz` file with
     // `Content-Encoding: gzip`, so `fetch` hands it over already unpacked. Other hosts may not, so
     // check for gzip's first two bytes (1f 8b) before unpacking.

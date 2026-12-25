@@ -1,0 +1,17 @@
+// Cloudflare Workers static assets: files only, no Worker code. See docs/publishing.md.
+// The files' headers are made by site/headers.ts.
+{
+  "name": "crash-map",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./dist",
+    // `/about` serves about.html, and `/about.html` redirects to `/about`.
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+  },
+  // The first publish makes the DNS record and certificate.
+  "routes": [{ "pattern": "crashes.logankuzyk.com", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "send_metrics": false,
+}

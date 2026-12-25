@@ -13,8 +13,21 @@ interface Page {
 
 /** Keyed by the HTML file's path under `site/`. */
 export function createPages(edition: Edition, words: Words): Record<string, Page> {
-  const { about, site } = words
+  const { about, not_found, site } = words
   return {
+    '/404.html': {
+      body: (
+        <main>
+          <h1>{not_found.title}</h1>
+          <p>{not_found.text}</p>
+          <p>
+            <a href="/">{not_found.link}</a>
+          </p>
+        </main>
+      ),
+      description: site.tagline,
+      title: not_found.title,
+    },
     '/about.html': {
       body: <About edition={edition} words={words} />,
       description: site.tagline,

@@ -4,12 +4,14 @@
   "description": "An explorable map of crashes reported in British Columbia",
   "type": "module",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "publish-site": "node scripts/publish-site.ts",
+    "upload-map": "node scripts/upload-map.ts",
     "test": "vitest run",
     "test:data": "vitest run --mode data",
     "lint": "eslint .",
