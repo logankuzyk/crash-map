@@ -1,11 +1,12 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { type Plugin, searchForWorkspaceRoot } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 import { siteDataDir } from './site/data-dir.ts'
-import { pages } from './site/src/pages.tsx'
+import type { Edition } from './site/src/about.tsx'
+import { createPages } from './site/src/pages.tsx'
 
 const root = resolve(import.meta.dirname, 'site')
 const fixtureDir = resolve(root, 'fixtures/data')
@@ -29,7 +30,7 @@ export default defineConfig(({ isPreview, mode }) => {
         input: [resolve(root, 'index.html'), resolve(root, 'about.html')],
       },
     },
-    plugins: [prerender()],
+    plugins: isPreview ? [] : [prerender(dataDir)],
     // For the loader: Vite's dev and preview servers send a `.gz` file with
     // `Content-Encoding: gzip`, so `fetch` hands it over already unpacked. Other hosts may not, so
     // check for gzip's first two bytes (1f 8b) before unpacking.
@@ -50,7 +51,9 @@ export default defineConfig(({ isPreview, mode }) => {
 })
 
 /** Puts each page's words and head tags into its HTML file. */
-function prerender(): Plugin {
+function prerender(dataDir: string): Plugin {
+  const edition = JSON.parse(readFileSync(resolve(dataDir, 'edition.json'), 'utf8')) as Edition
+  const pages = createPages(edition)
   return {
     name: 'prerender',
     transformIndexHtml(html, { path }) {
