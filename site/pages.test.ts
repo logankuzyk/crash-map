@@ -1,5 +1,5 @@
 import words from '@words'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -13,6 +13,8 @@ const { about, site } = words
 const escaped = (text: string) => renderToStaticMarkup(text)
 
 let outDir: string
+let emptyDataDir: string
+const MAP_URL = 'https://tiles.example/bc.pmtiles'
 
 /** A built page, with Vite's apostrophes written as React writes them. */
 async function page(file: string) {
@@ -21,15 +23,29 @@ async function page(file: string) {
 
 beforeAll(async () => {
   outDir = await mkdtemp(join(tmpdir(), 'crash-map-site-'))
-  await build({
-    build: { outDir },
-    configFile: resolve(import.meta.dirname, '../vite.config.ts'),
-    logLevel: 'warn',
-    mode: 'test',
-  })
+  // As in CI: no background map file anywhere, and its address set for the real host.
+  emptyDataDir = await mkdtemp(join(tmpdir(), 'crash-map-data-'))
+  const before = { ...process.env }
+  Object.assign(process.env, { BACKGROUND_MAP_URL: MAP_URL, CRASH_MAP_DATA: emptyDataDir })
+  try {
+    await build({
+      build: { outDir },
+      configFile: resolve(import.meta.dirname, '../vite.config.ts'),
+      logLevel: 'warn',
+      mode: 'test',
+    })
+  } finally {
+    for (const name of ['BACKGROUND_MAP_URL', 'CRASH_MAP_DATA']) {
+      if (before[name] === undefined) delete process.env[name]
+      else process.env[name] = before[name]
+    }
+  }
 }, 30_000)
 
-afterAll(() => rm(outDir, { force: true, recursive: true }))
+afterAll(async () => {
+  await rm(outDir, { force: true, recursive: true })
+  await rm(emptyDataDir, { force: true, recursive: true })
+})
 
 test.each([
   ['index.html', site.name, site.name],
@@ -62,4 +78,23 @@ test('the About page uses the fixture Edition in the built HTML', async () => {
   expect(html).toContain('<th scope="row">North Central</th><td>100%</td>')
   expect(html).not.toContain(escaped(about.reading.pandemic.lead))
   expect(html).not.toContain('Cloudflare Web Analytics')
+})
+
+test('the map page builds without the background map file, and loads it from its address', async () => {
+  const files = await readdir(outDir, { recursive: true })
+  const scripts = files.filter((file) => file.endsWith('.js'))
+  const code = await Promise.all(scripts.map((file) => readFile(join(outDir, file), 'utf8')))
+
+  expect(files.filter((file) => file.endsWith('.pmtiles'))).toEqual([])
+  expect(code.some((text) => text.includes(MAP_URL))).toBe(true)
+  expect(await page('index.html')).toMatch(
+    /<script type="module" crossorigin src="\/assets\/[^"]+\.js">/,
+  )
+})
+
+test('the About page has none of the map’s code', async () => {
+  const html = await page('about.html')
+
+  expect(html).not.toContain('<script')
+  expect(html).not.toContain('modulepreload')
 })

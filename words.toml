@@ -85,6 +85,15 @@ background_map = "Background map © [OpenStreetMap](https://www.openstreetmap.or
 author = "Made by [Logan Kuzyk](https://logankuzyk.com). Found a mistake? [Report it on GitHub](https://github.com/logankuzyk/crash-map/issues)."
 
 
+# ─── Map ────────────────────────────────────────────────────────────────────
+
+[map]
+# What screen readers call the map.
+title = "Map"
+# Always in a corner of the map.
+attribution = "© [OpenStreetMap](https://www.openstreetmap.org/copyright)"
+
+
 # ─── Filters ────────────────────────────────────────────────────────────────
 
 [filters]

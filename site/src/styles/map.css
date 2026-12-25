@@ -1,0 +1,30 @@
+/* The map fills the window, with the page's words over its top left corner. */
+#map {
+  inset: 0;
+  position: fixed;
+}
+
+#map .map {
+  height: 100%;
+}
+
+main {
+  pointer-events: none;
+  position: relative;
+  z-index: 1;
+}
+
+.attribution {
+  background: color-mix(in srgb, var(--obsidian) 70%, transparent);
+  bottom: 0;
+  color: var(--glacier-medium);
+  font-size: var(--text-xs);
+  margin: 0;
+  padding: 2px 6px;
+  position: absolute;
+  right: 0;
+
+  a {
+    color: inherit;
+  }
+}

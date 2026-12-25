@@ -120,6 +120,7 @@ const SHAPE = {
     highway: ['number'],
     highways: ['first', 'second'],
   },
+  map: { attribution: ['[link]'], title: PLAIN },
   not_found: { link: PLAIN, text: PLAIN, title: PLAIN },
   search: {
     also_street: ['municipality', 'street'],
