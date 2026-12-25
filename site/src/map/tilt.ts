@@ -36,6 +36,7 @@ export function followZoom(map: Map, restored?: { flat: boolean }) {
     tilt.depth = restored.flat ? 0 : 1
     tilt.remember(map.getZoom(), map.getPitch())
   }
+  let flat = !tilt.depth
   let manual = false
   let animation = 0
   map.setTransformCameraUpdate(({ pitch, zoom }) => {
@@ -51,7 +52,8 @@ export function followZoom(map: Map, restored?: { flat: boolean }) {
   })
   map.on('remove', () => cancelAnimationFrame(animation))
   return {
-    flatten(flat: boolean) {
+    flatten(to: boolean) {
+      flat = to
       cancelAnimationFrame(animation)
       map.stop()
       const start = performance.now()
@@ -69,8 +71,17 @@ export function followZoom(map: Map, restored?: { flat: boolean }) {
       }
       tick()
     },
-    isFlat: () => tilt.depth < 0.5,
+    /** The choice, even while the map is still tilting towards it. */
+    isFlat: () => flat,
     north: () => map.easeTo({ bearing: 0, duration: reduced() ? 0 : 400 }),
+    /** The angle to save, which is where a tilt still under way would end. */
+    pitch() {
+      const { depth } = tilt
+      tilt.depth = flat ? 0 : 1
+      const pitch = depth === tilt.depth ? map.getPitch() : tilt.pitch(map.getZoom())
+      tilt.depth = depth
+      return pitch
+    },
     rise: () => tilt.rise(map.getZoom()),
     subscribe(update: () => void) {
       const subscription = map.on('move', update)
