@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.venv/
+
+# ICBC's workbook and anything made from it. It normally sits outside the repo; see AGENTS.md.
+*.twb
+*.twbx
+*.hyper
+*.csv
+*.csv.gz
+
+# Python
+__pycache__/
+*.egg-info/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Env
+.env
+.env.*
+
+# Logs
+*.log
+
+# OS / editor
+.DS_Store
+.idea/
+*.swp

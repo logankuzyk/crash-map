@@ -1,0 +1,20 @@
+name: PR title
+
+# Squash merges use the PR title as the commit message, so titles must be Conventional Commits.
+# pull_request, not pull_request_target: GitHub blocks pull_request_target on public repositories
+# by default, and reading the title needs nothing more than a pull_request run's token.
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  validate:
+    name: Conventional PR title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

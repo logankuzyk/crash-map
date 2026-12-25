@@ -1,0 +1,29 @@
+# AGENTS.md
+
+Notes for coding agents working on the crash map. Start with [README.md](README.md) for what it is. Read [CONTEXT.md](CONTEXT.md), the glossary, and use its terms in code, comments, docs and PRs.
+
+## Working in this repo
+
+- The data import is Python, run with `uv`, in `crash_import/` with tests in `tests/`. The site's framework and the format it loads are not chosen yet: those decisions are on the map (see `docs/agents/issue-tracker.md`).
+- Before you finish, run `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` and `uv run pytest`.
+- Raw data never goes in git. It is kept outside the repo, in `crash-map-data` beside the main checkout, or wherever `CRASH_MAP_DATA` points. Every worktree uses the same folder.
+- PR titles follow Conventional Commits (`feat:`, `fix:`, `chore:` …) and match the ticket's name.
+- Branches and PRs: work for a phase lands on its phase branch, `phase/<n>-<name>` (for example `phase/1-first-version`), and reaches `main` only when the phase is done. A build ticket's branch is `bot-<ticket number>-<slug>`, and its PR targets the phase branch (`gh pr create --base phase/<n>-<name>`; `gh` picks `main` otherwise), or its parent's branch when stacked. PRs into a phase branch merge with a merge commit; stacked PRs merge bottom-up, parent before child. PRs into `main` are squashed.
+- Fixes on `main` reach a phase branch through a sync PR, `chore: Merge main into phase/<n>-<name>`, from a branch like `sync/main-into-phase-<n>` that merges `origin/main` into the phase branch; a phase branch is never rebased.
+- `main` and `phase/*` need a PR and green checks. The orchestrator merges into a phase branch once CI is green and a fresh review has nothing open. Only Logan merges into `main`, which is the release.
+- Stage files by name, never with `git add -A`. No secrets in git.
+- "ICBC" stays out of the site's and repo's names, because the licence excludes ICBC's marks. Credit them on the page instead, and never suggest they endorse this.
+
+## Agent skills
+
+### Issue tracker
+
+Tickets live in the **Agent Tasks** Notion database, not GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Canonical label names, split across two Notion select properties (`Category`, `Triage`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `CONTEXT.md` at the repo root for the glossary; decisions (ADRs) live as tickets in Agent Tasks. See `docs/agents/domain.md`.
