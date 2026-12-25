@@ -19,15 +19,30 @@ export const VANCOUVER: Bounds = [-123.235, 49.195, -123.015, 49.32]
 /** What can stop the map from drawing. */
 export type MapProblem = 'background-map' | 'no-webgl'
 
+/** What it takes to open the map where it was. */
+export interface SavedView {
+  bearing: number
+  center: [number, number]
+  flat: boolean
+  picked: number | undefined
+  pitch: number
+  zoom: number
+}
+
 export interface MapOptions {
   /** The background map file's address. */
   backgroundMap: string
+  /** The browser took back the graphics memory and gave it out again. MapLibre redraws its own
+   * layers but deck.gl can't, so open a new map with this view. */
+  onLost?: (view: SavedView) => void
   /** Index in the crash file, or undefined when the selection clears. */
   onPick?: (location: number | undefined) => void
   /** Without it, a problem is only logged. */
   onProblem?: (problem: MapProblem) => void
   /** What screen readers call the map. */
   title: string
+  /** Where to open. Without it the map opens on Vancouver. */
+  view?: SavedView
 }
 
 /** While the map moves, how long a tile must still be wanted before it is read. This about halves
@@ -69,22 +84,24 @@ export class CrashMap {
       protocolAdded = true
     }
     const tiles = `${PROTOCOL}://${new URL(options.backgroundMap, location.href).href}`
+    const { view } = options
     this.map = new MapLibre({
       attributionControl: false,
-      bearing: 0,
-      bounds: VANCOUVER,
+      ...(view
+        ? { bearing: view.bearing, center: view.center, pitch: view.pitch, zoom: view.zoom }
+        : { bounds: VANCOUVER, fitBoundsOptions: { padding: 10 } }),
       container,
-      fitBoundsOptions: { padding: 10 },
       locale: { 'Map.Title': options.title },
       maxBounds: [-175, 25, -75, 74],
       maxPitch: 65,
       maxZoom: 18.5,
       minZoom: 3,
-      pitch: 0,
       pixelRatio: Math.min(devicePixelRatio, 2),
       style: backgroundStyle(tiles),
     })
-    this.view = followZoom(this.map)
+    this.view = followZoom(this.map, view)
+    if (view) this.opening.abort()
+    this.map.on('webglcontextrestored', () => options.onLost?.(this.save()))
     shown = this.map
     for (const type of ['pointerdown', 'wheel', 'keydown']) {
       container.addEventListener(type, this.skip, {
@@ -109,6 +126,19 @@ export class CrashMap {
     this.map.remove()
   }
 
+  save(): SavedView {
+    const { map } = this
+    const { lat, lng } = map.getCenter()
+    return {
+      bearing: map.getBearing(),
+      center: [lng, lat],
+      flat: this.view.isFlat(),
+      picked: this.lights?.selected(),
+      pitch: map.getPitch(),
+      zoom: map.getZoom(),
+    }
+  }
+
   /** A recount may reuse the same array. Pass a top to override the province-wide scale. */
   setCounts(counts: Uint32Array, top?: number) {
     this.lights?.update(counts, top)
@@ -116,7 +146,13 @@ export class CrashMap {
 
   /** Attach the overlay once the crash file and deck.gl have both arrived. */
   showCrashes(add: typeof addLights, crashes: Crashes, counts: Uint32Array) {
-    this.lights = add(this.map, crashes, this.view.rise, this.options.onPick)
+    this.lights = add(
+      this.map,
+      crashes,
+      this.view.rise,
+      this.options.onPick,
+      this.options.view?.picked,
+    )
     const play =
       !this.opening.signal.aborted && !matchMedia('(prefers-reduced-motion: reduce)').matches
     this.lights.update(counts)

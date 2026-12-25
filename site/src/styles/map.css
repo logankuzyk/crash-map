@@ -41,13 +41,13 @@ main {
     top: 64px;
     right: 10px;
   }
-  > * {
+  > * > * {
     display: flex;
     background: color-mix(in srgb, var(--carbon) 94%, transparent);
     border: 1px solid var(--border-dim);
     color: var(--snow);
   }
-  > button,
+  > * > button,
   [data-slot='segmented-control-item'] {
     display: grid;
     place-items: center;

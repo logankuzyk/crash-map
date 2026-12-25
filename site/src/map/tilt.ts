@@ -29,8 +29,13 @@ function reduced() {
   return matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-export function followZoom(map: Map) {
+/** `restored` keeps the angle the map was opened with, as if it had been set by hand. */
+export function followZoom(map: Map, restored?: { flat: boolean }) {
   const tilt = new Tilt()
+  if (restored) {
+    tilt.depth = restored.flat ? 0 : 1
+    tilt.remember(map.getZoom(), map.getPitch())
+  }
   let manual = false
   let animation = 0
   map.setTransformCameraUpdate(({ pitch, zoom }) => {
@@ -64,6 +69,7 @@ export function followZoom(map: Map) {
       }
       tick()
     },
+    isFlat: () => tilt.depth < 0.5,
     north: () => map.easeTo({ bearing: 0, duration: reduced() ? 0 : 400 }),
     rise: () => tilt.rise(map.getZoom()),
     subscribe(update: () => void) {

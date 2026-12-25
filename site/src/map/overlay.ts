@@ -46,6 +46,7 @@ export function addLights(
   crashes: Crashes,
   rise: () => number,
   onPick?: (location: number | undefined) => void,
+  selected?: number,
 ) {
   // deck.gl 9.4 reads transform.height, no longer public in MapLibre 6.
   if (!('transform' in map)) {
@@ -81,7 +82,6 @@ export function addLights(
   map.addControl(overlay as unknown as IControl)
   const points = locations(crashes)
   let drawColumns: ReturnType<typeof columns>
-  let selected: number | undefined
   let counts: Uint32Array
   let top: number
   let data: ReturnType<typeof lightData>
@@ -153,6 +153,7 @@ export function addLights(
   map.on('move', draw)
 
   return {
+    selected: () => selected,
     showWithin(km?: number) {
       distance = km
       draw()

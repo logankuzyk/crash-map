@@ -27,7 +27,7 @@ export default defineConfig(({ isPreview, mode }) => {
       // Every asset is a file of its own, never a `data:` URL.
       assetsInlineLimit: 0,
       // MapLibre alone is about 1.2 MB, 340 kB gzipped.
-      chunkSizeWarningLimit: 1300,
+      chunkSizeWarningLimit: 1400,
       emptyOutDir: true,
       outDir: resolve(import.meta.dirname, 'dist'),
       rolldownOptions: {

@@ -7,7 +7,7 @@ import { loadCrashes } from './crashes'
 import { DEFAULT_FILTERS, type FilterState } from './filters'
 import { linked } from './linked.tsx'
 import { MapControls } from './map/controls'
-import { type CrashMap, openMap } from './map/crash-map.ts'
+import { type CrashMap, openMap, type SavedView } from './map/crash-map.ts'
 import type { Words } from './words-shape.ts'
 
 /** The map page's app, drawn over the words already in its HTML. */
@@ -25,13 +25,17 @@ function MapView({ backgroundMap, words }: { backgroundMap: string; words: Words
   const [active, setActive] = useState<CrashMap>()
   const container = useRef<HTMLDivElement>(null)
   const picked = useRef<number | undefined>(undefined)
+  // Set when the map has to be opened again.
+  const [view, setView] = useState<SavedView>()
   useEffect(() => {
     const crashMap = openMap(container.current!, {
       backgroundMap,
+      onLost: setView,
       onPick: (index) => {
         picked.current = index
       },
       title,
+      view,
     })
     if (!crashMap) return
     let removed = false
@@ -51,9 +55,10 @@ function MapView({ backgroundMap, words }: { backgroundMap: string; words: Words
       .catch((error) => console.error(error))
     return () => {
       removed = true
+      setActive(undefined)
       crashMap.remove()
     }
-  }, [backgroundMap, title])
+  }, [backgroundMap, title, view])
   return (
     <>
       <div className="map" ref={container} />
