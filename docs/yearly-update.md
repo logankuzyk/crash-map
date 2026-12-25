@@ -18,13 +18,23 @@ uv run import-crashes
 
 It downloads the workbook, keeps a copy in `../crash-map-data/editions/<years>_<date>/`, and exports the crash table. Make a backup of that folder: git doesn't hold it, and the kept workbook may be the only copy.
 
-| If it stops because           | Do this                                                                                                                                                                                                                           |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ICBC's columns have changed   | Read what the new columns mean in ICBC's notes, then update `COLUMNS` in `crash_import/crash_table.py` and [crash-table.md](crash-table.md). The workbook is already kept: finish with `uv run import-crashes --workbook <path>`. |
-| The folder holds another copy | ICBC changed the data without changing its date. Keep both, and compare them before going on.                                                                                                                                     |
-| It can't download             | Try again. If the address has moved, find the new one on [ICBC's Tableau page](https://public.tableau.com/app/profile/icbc/viz/ICBCReportedCrashes/ICBCReportedCrashes), and update `WORKBOOK_URL` in `crash_import/cli.py`.      |
+**If it stops without printing where the workbook is kept, save a copy by hand first**, because the download was temporary and ICBC may replace it:
 
-"Already kept" means ICBC hasn't published a new Edition yet.
+```bash
+curl -L -o ~/Downloads/crashes.twbx https://public.tableau.com/workbooks/ICBCReportedCrashes.twb
+```
+
+Once the cause is fixed, finish from that file, or from the kept one, with `uv run import-crashes --workbook <path>`.
+
+| If it stops because                                     | Do this                                                                                                                                                                                                                      |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| It can't download, or the file isn't a Tableau workbook | Try again. If the address has moved, find the new one on [ICBC's Tableau page](https://public.tableau.com/app/profile/icbc/viz/ICBCReportedCrashes/ICBCReportedCrashes), and update `WORKBOOK_URL` in `crash_import/cli.py`. |
+| It expected one "public data set.hyper"                 | ICBC renamed the data file inside the workbook. Save a copy by hand, then update `CRASH_FILE` in `crash_import/edition.py`.                                                                                                  |
+| The folder holds a different copy of this Edition       | ICBC changed the data without changing its date. The new copy isn't kept, so save it by hand, and compare the two before going on.                                                                                           |
+| ICBC's columns or table have changed                    | Read what they mean in ICBC's notes, then update `crash_import/crash_table.py` and [crash-table.md](crash-table.md).                                                                                                         |
+| ICBC's data file couldn't be read                       | Update Tableau's reader with `uv lock --upgrade-package tableauhyperapi`.                                                                                                                                                    |
+
+On a first run, "(already kept)" means ICBC hasn't published a new Edition yet. On a second run for the same Edition, it is expected.
 
 ## 2. Check the counts (**Logan**)
 
@@ -41,13 +51,15 @@ uv run build-site-data
 
 It writes the files [site-data.md](site-data.md) describes to `../crash-map-data/site/`. When it stops, it leaves the last good files in place.
 
-| If it stops because                 | Do this                                                                                                                                                                                                                                                                                         |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A Highlight is no longer true       | **Logan** approves new wording. Bring the message, which says what is true now. Then edit `HIGHLIGHTS` in `crash_import/highlights.py`. If the same place still leads and only its position moved, change its coordinates. If you replace a Highlight with another finding, give it a new `id`. |
-| A value is unexpected               | ICBC used a new word, such as another crash configuration. **Logan** decides which filter choice it belongs to. Then add it in `crash_import/site_rows.py`.                                                                                                                                     |
-| A file is over its size limit       | See what grew before raising the limit. Every visitor downloads the crash file.                                                                                                                                                                                                                 |
-| The Edition has no recorded date    | Go back to step 2.                                                                                                                                                                                                                                                                              |
-| Two Locations merge at six decimals | ICBC's positions have become finer than the file can hold. The format needs a decision: make a ticket.                                                                                                                                                                                          |
+| If it stops because                  | Do this                                                                                                                                                                                                                                                                                         |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A Highlight is no longer true        | **Logan** approves new wording. Bring the message, which says what is true now. Then edit `HIGHLIGHTS` in `crash_import/highlights.py`. If the same place still leads and only its position moved, change its coordinates. If you replace a Highlight with another finding, give it a new `id`. |
+| A value is unexpected                | ICBC used a new word, such as another crash configuration. **Logan** decides which filter choice it belongs to. Then add it in `crash_import/site_rows.py`.                                                                                                                                     |
+| A file is over its size limit        | See what grew before raising the limit. Every visitor downloads the crash file.                                                                                                                                                                                                                 |
+| The Edition has no recorded date     | Go back to step 2.                                                                                                                                                                                                                                                                              |
+| A Location has two Municipalities    | Look at its rows in `crashes.csv.gz`. The site gives each Location one, so if ICBC meant it, make a ticket.                                                                                                                                                                                     |
+| A name is empty or can't change case | Look at the name in `crashes.csv.gz`, then teach `crash_import/site_names.py` about it, with a test.                                                                                                                                                                                            |
+| Two Locations merge at six decimals  | ICBC's positions have become finer than the file can hold. The format needs a decision: make a ticket.                                                                                                                                                                                          |
 
 Read the new Highlights in `edition.json` even when nothing stopped, because their numbers have changed. Record the new totals in `CHECKED_SITE_TOTALS` in `crash_import/site_data.py`, so a later rebuild of this Edition is held to them.
 
@@ -75,7 +87,7 @@ npm run preview
 ```
 
 - Open `/about` and read every number and date. The note about 2021 disappears by itself once the Edition no longer covers 2021. If the build stops because 2021 doesn't have fewer crashes than the last year, **Logan** decides what the page says instead.
-- The site says "five years of crashes". Check that this is still true.
+- The site says "five years of crashes". Check that this is still true; the words are in `site/src/pages.tsx`.
 - Run the checks in [AGENTS.md](../AGENTS.md), and open the pull request.
 
 ## 7. Publish (**Logan**)
