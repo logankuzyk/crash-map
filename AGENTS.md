@@ -4,7 +4,7 @@ Notes for coding agents working on the crash map. Start with [README.md](README.
 
 ## Working in this repo
 
-- The data import is Python, run with `uv`, in `crash_import/` with tests in `tests/`. The site is Vite, React 19 and TypeScript in `site/`, built to static files in `dist/`, with its pages' words prerendered into the HTML; tests sit beside the code. The format it loads is not chosen yet: that decision is on the map (see `docs/agents/issue-tracker.md`).
+- The data import is Python, run with `uv`, in `crash_import/` with tests in `tests/`. The site is Vite, React 19 and TypeScript in `site/`, built to static files in `dist/`, with its pages' words prerendered into the HTML; tests sit beside the code. `uv run build-site-data` makes the files it loads from a kept Edition, and [docs/site-data.md](docs/site-data.md) describes them.
 - The site reads its data through the `@data` alias, from `crash-map-data/site` beside the main checkout unless `CRASH_MAP_SITE_DATA` names another folder. Tests, types and CI use the made-up fixture in `site/fixtures/data`.
 - `uv run import-crashes` downloads ICBC's workbook, keeps a copy of the Edition and exports `crashes.csv.gz`; [docs/crash-table.md](docs/crash-table.md) describes the columns. Load that export in prototypes instead of downloading again. A row can stand for more than one Crash, so add up `TOTAL_CRASHES` and never count rows.
 - A kept Edition is never changed or replaced, because ICBC overwrites the workbook each year. For a new one, compare the counts with ICBC's page, then record them in `CHECKED_COUNTS` (`crash_import/edition.py`).
