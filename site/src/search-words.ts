@@ -55,6 +55,30 @@ const optionalWords = new Map(
   }),
 )
 
+const ADDRESS_SUFFIX =
+  /(?:^|[\s,]+)([a-z]\d[a-z](?:[ -]?\d(?:[a-z]\d?)?)?|canada|b\.?c\.?|british\s+columbia)[\s,.]*$/i
+
+export function prepareQuery(text: string): { postalCode: boolean; text: string } {
+  let hadPostalCode = false
+  // An address may end in several of these, in any order.
+  for (let suffix = ADDRESS_SUFFIX.exec(text); suffix; suffix = ADDRESS_SUFFIX.exec(text)) {
+    hadPostalCode ||= /^[a-z]\d/i.test(suffix[1]!)
+    text = text.slice(0, suffix.index)
+  }
+  if (hadPostalCode && !text.trim()) return { postalCode: true, text: '' }
+
+  text = text.replace(/^\s*(?:#\s*\d+\s+|\d+\s*[-–]\s*)(?=\d+[a-z]?\s)/i, '')
+  let words = 0
+  for (const word of text.matchAll(/[\p{L}\d][\p{L}\p{M}\d'’ʼʻ]*/gu)) {
+    if (words++ === 12) {
+      text = text.slice(0, word.index)
+      break
+    }
+  }
+  // Keep showing Intersections on the first street while the visitor starts typing "and".
+  return { postalCode: false, text: text.replace(/(\S\s+)an?$/i, '$1and') }
+}
+
 export function nameWords(text: string): string[] {
   return (
     text

@@ -131,6 +131,13 @@ test('finds Places in the real data', async () => {
     municipality: 'Langley',
     streets: ['264 St', 'Trans-Canada Hwy'],
   }
+  const mainBlock = {
+    address: 'exact',
+    block: [1100, 1442, 'even'],
+    kind: 'block',
+    municipality: 'Vancouver',
+    streets: ['Main St'],
+  }
   const cases = [
     { place: main, query: 'main and hastings', view: vancouver },
     { place: main, query: 'hastings and main', view: vancouver },
@@ -376,6 +383,54 @@ test('finds Places in the real data', async () => {
       query: 'highway 97 and cooper',
       view: [-119.55, 49.83, -119.36, 49.96] as Bounds,
     },
+    ...[
+      '1234 Main St, Vancouver, BC V6A 1A1, Canada',
+      '1234 Main St, Vancouver, BC',
+      '201-1234 Main St',
+      '#201 1234 Main St Vancouver',
+      '1234a main st',
+    ].map((query) => ({ place: mainBlock, query, view: vancouverView })),
+    {
+      place: {
+        address: 'exact',
+        block: [4500, 4555, 'all'],
+        kind: 'block',
+        municipality: 'Burnaby',
+        streets: ['Kingsway'],
+      },
+      query: '4500 kingsway, burnaby, bc v5h 2a9',
+      view: vancouverView,
+    },
+    { place: main, query: 'main and hastings vancouver bc', view: vancouverView },
+    { place: main, query: 'main and hastings, van', view: vancouverView },
+    {
+      place: { kind: 'street', municipality: 'Nanaimo', streets: ['Robson St'] },
+      query: 'robson st, nanaimo, british columbia',
+      view: vancouverView,
+    },
+    {
+      place: { kind: 'street', municipality: 'Victoria', streets: ['BC Parliament Grounds'] },
+      query: 'BC Parliament Grounds',
+      view: vancouverView,
+    },
+    {
+      place: { kind: 'named', municipality: 'Vancouver', streets: ['Lions Gate Bridge'] },
+      query: 'lions gate',
+      view: vancouverView,
+    },
+    {
+      place: { kind: 'named', municipality: 'Vancouver', streets: ['Lions Gate Bridge'] },
+      query: 'lions gate',
+    },
+    ...['main a', 'main an', 'main and'].map((query) => ({
+      place: { kind: 'intersection', municipality: 'Vancouver' },
+      query,
+      view: vancouverView,
+    })),
+    { outcome: 'postal-code', query: 'v6a 1a', view: vancouverView },
+    { outcome: 'postal-code', query: 'V6A 1A1, B.C., Canada', view: vancouverView },
+    { outcome: 'no-match', query: Array(200).fill('main').join(' '), view: vancouverView },
+    { outcome: 'no-match', query: Array(200).fill('main').join(' and '), view: vancouverView },
     { outcome: 'postal-code', query: 'V5K 0A1' },
     { outcome: 'no-match', query: 'zzqxxy nonexistent place' },
   ]
@@ -416,7 +471,7 @@ test('finds Places in the real data', async () => {
     cases.map(({ query, view }, i) => ({
       ms: results[i]!.ms.toFixed(2),
       place: results[i]!.label,
-      query,
+      query: query.length > 65 ? query.slice(0, 62) + '…' : query,
       view:
         view === vancouver || view === vancouverView
           ? 'Vancouver'

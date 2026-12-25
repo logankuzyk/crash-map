@@ -1,6 +1,13 @@
 import type { BlockRange } from './names'
 import type { Bounds, Point, SearchIndex, Street } from './search-index'
-import { isWordPrefix, nameWords, streetWords, typeTypos, typoCost } from './search-words'
+import {
+  isWordPrefix,
+  nameWords,
+  prepareQuery,
+  streetWords,
+  typeTypos,
+  typoCost,
+} from './search-words'
 
 export type Place =
   | {
@@ -36,14 +43,17 @@ const NO_PLACE: PlaceSearch = {
     "No match. Either no mapped crashes were reported there, or it's spelled differently. Try a nearby intersection.",
 }
 
-export function searchPlaces(index: SearchIndex, text: string, view?: Bounds | Point): PlaceSearch {
+export function searchPlaces(
+  index: SearchIndex,
+  input: string,
+  view?: Bounds | Point,
+): PlaceSearch {
+  const { postalCode, text } = prepareQuery(input)
+  if (postalCode) return { kind: 'postal-code' }
   const words = nameWords(text)
   if (!words.length) return { kind: 'empty' }
-  if (/\b[a-z]\d[a-z][ -]?\d[a-z]\d\b/i.test(text) || /^\s*[a-z]\d[a-z]\s*$/i.test(text)) {
-    return { kind: 'postal-code' }
-  }
 
-  const costs: WordCosts = new Map()
+  const costs: SearchCosts = { streets: new Map(), words: new Map() }
   const comma = text.lastIndexOf(',')
   if (comma !== -1) {
     const suffix = nameWords(text.slice(comma + 1))
@@ -69,13 +79,16 @@ export function searchPlaces(index: SearchIndex, text: string, view?: Bounds | P
     : found
 }
 
-type WordCosts = Map<string, Map<string, number>>
+interface SearchCosts {
+  streets: Map<string, number[] | undefined>
+  words: Map<string, Map<string, number>>
+}
 
 function findQualifiedPlaces(
   index: SearchIndex,
   text: string,
   municipalities: Set<number> | undefined,
-  costs: WordCosts,
+  costs: SearchCosts,
   view: Bounds | Point | undefined,
   unqualifiedText?: string,
 ): PlaceSearch {
@@ -98,31 +111,32 @@ function findPlaces(
   index: SearchIndex,
   text: string,
   municipalities: Set<number> | undefined,
-  costs: WordCosts,
+  costs: SearchCosts,
   view: Bounds | Point | undefined,
   nearby?: Bounds[],
 ): PlaceSearch {
   const words = nameWords(text)
-  if (!words.length || municipalities?.size === 0) return NO_PLACE
+  if (!words.length) return NO_PLACE
 
   const unfinished = isUnfinished(text)
   const direct = streetScores(index, words, unfinished, costs)
   const arms = text.split(/[&/]|\b(?:and|at)\b/i).map(nameWords)
-  const crossings =
-    arms.length > 1
-      ? [
-          arms
-            .filter((arm) => arm.length)
-            .map((arm, i) => streetScores(index, arm, unfinished && i === arms.length - 1, costs)),
-        ]
-      : words
-          .slice(1)
-          .map((_, i) => [
-            streetScores(index, words.slice(0, i + 1), false, costs),
-            streetScores(index, words.slice(i + 1), unfinished, costs),
-          ])
+  const crossings: number[][][] = []
+  if (arms.length > 1) {
+    const scores = arms
+      .filter((arm) => arm.length)
+      .map((arm, i) => streetScores(index, arm, unfinished && i === arms.length - 1, costs))
+    if (scores.length && scores.every((score) => score !== undefined)) crossings.push(scores)
+  } else {
+    for (let i = 1; i < words.length; i++) {
+      const left = streetScores(index, words.slice(0, i), false, costs)
+      if (!left) continue
+      const right = streetScores(index, words.slice(i), unfinished, costs)
+      if (right) crossings.push([left, right])
+    }
+  }
 
-  const number = arms.length === 1 && words.length > 1 ? /^\s*(\d+)(?=\s)/.exec(text) : null
+  const number = arms.length === 1 && words.length > 1 ? /^\s*(\d+)[a-z]?(?=\s)/i.exec(text) : null
   const houseNumber = number ? Number(number[1]) : undefined
   const addresses =
     houseNumber === undefined ? undefined : streetScores(index, words.slice(1), unfinished, costs)
@@ -156,29 +170,38 @@ function findPlaces(
     }
   }
 
-  const namedStreets = new Map<number, Set<number>>()
+  const namedStreets = new Map<number, Map<number, Bounds>>()
+  const typedStreet = streetWords(words)
   for (const location of index.namedLocations) {
     const municipality = index.names.municipalityId[location]!
     if (!allowed(municipality)) continue
     const id = index.names.streetIds[location]![0]!
-    const score = direct[id]!
+    const label = index.streetNames[id]![0]
+    const score = Math.min(
+      direct?.[id] ?? NO_MATCH,
+      leadingNameScore(typedStreet, label, unfinished),
+    )
     if (score < NO_MATCH) {
-      const inMunicipalities = namedStreets.get(id) ?? new Set<number>()
-      inMunicipalities.add(municipality)
+      const place = atLocation(index, location, score, () =>
+        locationPlace(index, location, 'named'),
+      )
+      const inMunicipalities = namedStreets.get(id) ?? new Map<number, Bounds>()
+      inMunicipalities.set(municipality, place.bounds)
       namedStreets.set(id, inMunicipalities)
-      ranked.push(atLocation(index, location, score, () => locationPlace(index, location, 'named')))
+      ranked.push(place)
     }
   }
 
   for (const street of index.streets) {
     if (!allowed(street.municipalityId)) continue
-    const score = direct[street.streetId]!
+    const score = direct?.[street.streetId] ?? NO_MATCH
     const address = addresses?.[street.streetId] ?? NO_MATCH
     if (score < NO_MATCH && index.searchableStreets[street.streetId]) {
-      // With a view, favor opening a named Location over fitting the same street nearby.
+      // Rank duplicate street suggestions from the named Location so the view can't split them.
       const named = namedStreets.get(street.streetId)
-      const alsoNamed = view ? named?.has(street.municipalityId) : !!named
-      ranked.push({ ...fitStreet(index, street, score), alsoNamed })
+      const bounds = named?.get(street.municipalityId)
+      const fit = fitStreet(index, street, score)
+      ranked.push({ ...fit, alsoNamed: view ? !!bounds : !!named, bounds: bounds ?? fit.bounds })
     }
     if (address < NO_MATCH && score >= QUALITY_UNIT) {
       const block = findBlock(index, street, houseNumber!, address)
@@ -186,14 +209,15 @@ function findPlaces(
     }
   }
 
-  for (const location of index.intersections) {
+  const intersections = crossings.length || (arms.length === 1 && direct) ? index.intersections : []
+  for (const location of intersections) {
     if (!allowed(index.names.municipalityId[location]!)) continue
     const ids = index.names.streetIds[location]!
     let score = NO_MATCH
     for (const crossing of crossings) {
-      if (crossing.length) score = Math.min(score, intersectionScore(ids, crossing))
+      score = Math.min(score, intersectionScore(ids, crossing))
     }
-    if (arms.length === 1) {
+    if (arms.length === 1 && direct) {
       // A street match is more specific than an Intersection with only one of its arms typed.
       for (const id of ids) {
         if (index.searchableStreets[id]) score = Math.min(score, direct[id]! + 10 * QUALITY_UNIT)
@@ -216,8 +240,17 @@ function matchMunicipalities(
   index: SearchIndex,
   words: string[],
   unfinished: boolean,
-  costs: WordCosts,
+  costs: SearchCosts,
 ): Set<number> {
+  if (unfinished) {
+    const typed = words.join(' ')
+    const prefixes = new Set<number>()
+    index.municipalityWords.forEach((name, id) => {
+      if (name.join(' ').startsWith(typed)) prefixes.add(id)
+    })
+    if (prefixes.size) return prefixes
+  }
+
   const score = nameMatcher(index, words, unfinished, costs)
   let best = NO_MATCH
   const ids = new Set<number>()
@@ -238,6 +271,7 @@ function municipalityAtEdge(
   edge: 'end' | 'start',
   approximate = false,
 ) {
+  const unfinished = approximate && isUnfinished(text)
   let length = 0
   let best = NO_MATCH
   const municipalities = new Set<number>()
@@ -252,7 +286,7 @@ function municipalityAtEdge(
         cost = NO_MATCH
         break
       }
-      if (offset + i === words.length - 1 && isUnfinished(text) && word.startsWith(typed)) {
+      if (unfinished && offset + i === words.length - 1 && word.startsWith(typed)) {
         cost += 100
       } else if (/^\p{L}{4,}$/u.test(word) && /^\p{L}+$/u.test(typed)) {
         cost += typoCost(typed, word) ?? NO_MATCH
@@ -525,26 +559,48 @@ function streetScores(
   index: SearchIndex,
   words: string[],
   unfinished: boolean,
-  costs: WordCosts,
-): number[] {
-  const score = nameMatcher(index, streetWords(words), unfinished, costs)
-  return index.streetNames.map(([name, alias]) => {
-    const cost = score(name)
-    return alias ? Math.min(cost, score(alias)) : cost
+  costs: SearchCosts,
+): number[] | undefined {
+  const typed = streetWords(words)
+  const key = typed.join(' ') + (unfinished ? '*' : '')
+  if (costs.streets.has(key)) return costs.streets.get(key)
+
+  const score = nameMatcher(index, typed, unfinished, costs)
+  let anyMatch = false
+  const scores = index.streetNames.map(([name, alias]) => {
+    let cost = score(name)
+    if (alias) cost = Math.min(cost, score(alias))
+    if (name.at(-1) === 'bridge') cost = Math.min(cost, leadingNameScore(typed, name, unfinished))
+    if (cost < NO_MATCH) anyMatch = true
+    return cost
   })
+  const matched = anyMatch ? scores : undefined
+  costs.streets.set(key, matched)
+  return matched
+}
+
+function leadingNameScore(typed: string[], name: string[], unfinished: boolean): number {
+  if (name.length < typed.length) return NO_MATCH
+  for (let i = 0; i < typed.length; i++) {
+    if (typed[i] === name[i]) continue
+    return unfinished && i === typed.length - 1 && isWordPrefix(typed[i]!, name[i]!)
+      ? 100 * QUALITY_UNIT + name.length - typed.length
+      : NO_MATCH
+  }
+  return name.length - typed.length
 }
 
 function nameMatcher(
   index: SearchIndex,
   words: string[],
   unfinished: boolean,
-  costs: WordCosts,
+  costs: SearchCosts,
 ): (name: string[]) => number {
   if (!words.length) return () => NO_MATCH
   const matches = words.map((typed, i) => {
     const prefix = unfinished && i === words.length - 1
-    const key = prefix ? typed + (words.length === 1 ? '?' : '*') : typed
-    let found = costs.get(key)
+    const key = typed + (prefix ? '*' : '') + (words.length === 1 ? '?' : '')
+    let found = costs.words.get(key)
     if (found) return found
 
     found = new Map()
@@ -573,7 +629,7 @@ function nameMatcher(
         if (isWordPrefix(typed, word)) found.set(word, 100)
       }
     }
-    costs.set(key, found)
+    costs.words.set(key, found)
     return found
   })
 
