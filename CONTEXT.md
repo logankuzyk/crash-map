@@ -20,6 +20,10 @@ _Avoid_: Corner, junction
 A Location on a stretch of one street, named by its range of house numbers.
 _Avoid_: Mid-block, segment
 
+**Location name**:
+The short name the site gives a Location, made from ICBC's description: at most two streets, or a Block's house numbers and street. A third street is added only to tell two Locations apart.
+_Avoid_: Label, description (that is ICBC's own wording)
+
 **Municipality**:
 The city, town or community ICBC records for a Crash.
 _Avoid_: City, area, neighbourhood

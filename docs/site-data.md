@@ -78,18 +78,25 @@ The words, and `highlightsNote`, are in `words.toml`; `crash_import/highlights.p
 
 ## `names.json.gz`
 
-Decompress the gzip member and read the UTF-8 JSON object. Search and Location details can load it on demand. The four Location columns align with the positions in `crashes.bin.gz`. Both name lists use zero-based IDs local to this file.
+Decompress the gzip member and read the UTF-8 JSON object. Search and Location details load it on demand. The Location columns align with the positions in `crashes.bin.gz`. IDs are zero-based and local to this file. The compressed size limit is 1.5 MB.
 
-| Field            | Value                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------ |
-| `streets`        | Distinct street and named Location strings in readable case                                |
-| `municipalities` | Distinct Municipality strings in readable case                                             |
-| `kind`           | Per Location, `intersection`, `block` or `named`                                           |
-| `streetIds`      | Per Location, IDs into `streets` in ICBC's order                                           |
-| `block`          | Per Location, `[firstHouseNumber, lastHouseNumber, side]` for a Block and `null` otherwise |
-| `municipalityId` | Per Location, an ID into `municipalities` from ICBC's `MUNICIPALITY_NAME`                  |
+| Field              | Value                                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------------- |
+| `streets`          | Distinct street and named Location strings in readable case                                         |
+| `municipalities`   | Distinct Municipality strings in readable case                                                      |
+| `kind`             | Per Location, `intersection`, `block` or `named`                                                    |
+| `streetIds`        | Per Location, IDs into `streets` in ICBC's order                                                    |
+| `block`            | Per Location, `[firstHouseNumber, lastHouseNumber, side]` for a Block and `null` otherwise          |
+| `municipalityId`   | Per Location, an ID into `municipalities` from ICBC's `MUNICIPALITY_NAME`                           |
+| `locationName`     | Per Location, the Location name or `null` when it can be read from the first street and Block range |
+| `omittedStreetIds` | Per Location, IDs of listed streets left out of the Location name, or `null`                        |
+| `streetAliases`    | Map from a street ID to another spelling search recognizes, such as a ramp's street name            |
 
-Block house numbers are integers and the side is `all`, `odd` or `even`. A Block or named Location has one street ID. An Intersection has at least two, including any ramps, bridges or lanes in its description. If ICBC gives a Location multiple descriptions, the build picks the one with the most Crashes, breaking ties alphabetically. Uppercasing any stored street or Municipality name recovers its source spelling.
+Block house numbers are integers and the side is `all`, `odd` or `even`. For a null Location name, use the first street alone or put its Block range before it with the templates in `words.toml`. The site's `locationName()` reads either form.
+
+The build picks the description with the most Crashes, breaking ties alphabetically. The street IDs keep the listed streets, ramps and features, dropping a trailing fragment at ICBC's description length limit. Uppercasing any stored street or Municipality recovers its source spelling.
+
+Location names favour numbered highways and streets with off-ramps there, then use Default view Crash counts for streets within the Municipality. A third street can distinguish Locations with the same name. Search uses the Location name and can return the omitted street that matched. Location details use the Location name alone.
 
 ## Fixture
 
