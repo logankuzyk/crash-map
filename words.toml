@@ -122,12 +122,15 @@ highest = "{count}+"
 # ─── Filters ────────────────────────────────────────────────────────────────
 
 [filters]
+button = "Filters"
+active = "{count} in use"
 # The name of each control.
 years = "Year"
 times = "Time of day"
 involved = "Involved"
 types = "Crash type"
 casualty_only = "Injury or death only"
+casualty_note = "ICBC’s data doesn’t separate injuries from deaths."
 include_parking = "Include parking lots and parked vehicles"
 reset = "Reset filters"
 

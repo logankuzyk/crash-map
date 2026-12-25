@@ -30,6 +30,7 @@ test('the filtered panel shows the BC total and only the relevant notes', () => 
       foldedHeight={104}
       height={0}
       moving={false}
+      onFilterChange={() => {}}
       outside
       phone={false}
       reset={() => {}}

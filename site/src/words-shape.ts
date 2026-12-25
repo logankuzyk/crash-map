@@ -47,6 +47,9 @@ const SHAPE = {
     retry: PLAIN,
   },
   filters: {
+    active: ['count'],
+    button: PLAIN,
+    casualty_note: PLAIN,
     casualty_only: PLAIN,
     include_parking: PLAIN,
     involved: PLAIN,

@@ -2,25 +2,36 @@ import { firstYear, lastYear } from '@data/edition.json'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from '@ui-sdk/react/drawer'
 import words from '@words'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
-import { DEFAULT_FILTERS, type FilterState, sameFilters } from './filters'
+import { FilterControls } from './filter-controls'
+import { activeFilterCount, type FilterState } from './filters'
+import { Leaving } from './leaving'
 import { linked } from './linked'
 import { fill } from './words-shape'
 
 const { map, site } = words
 const number = new Intl.NumberFormat('en-CA')
 
-export function useFoldedHeight(phone: boolean) {
-  const measure = useRef<HTMLDivElement>(null)
+export function useFoldedHeight() {
   const [pixels, setPixels] = useState(104)
-  useLayoutEffect(() => {
-    if (!phone) return
-    const size = measure.current!
-    const observer = new ResizeObserver(() => setPixels(size.offsetHeight))
-    observer.observe(size)
-    return () => observer.disconnect()
-  }, [phone])
+  const measure = useCallback((body: HTMLDivElement | null) => {
+    if (!body) return
+    const rows = body.querySelectorAll<HTMLElement>('.grip, .sheet-first-row, .attribution')
+    const update = () => {
+      const padding = parseFloat(getComputedStyle(body).paddingBottom)
+      const height = [...rows].reduce((sum, row) => sum + row.offsetHeight, padding)
+      setPixels(Math.min(Math.ceil(height), Math.floor(innerHeight * 0.45)))
+    }
+    const observer = new ResizeObserver(update)
+    rows.forEach((row) => observer.observe(row))
+    window.addEventListener('resize', update)
+    update()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', update)
+    }
+  }, [])
   return { measure, pixels }
 }
 
@@ -58,7 +69,9 @@ interface MenuProps {
   folded: boolean
   foldedHeight: number
   height: Height
+  measure?: ReturnType<typeof useFoldedHeight>['measure']
   moving: boolean
+  onFilterChange: (patch: Partial<FilterState>) => void
   outside: boolean
   phone: boolean
   reset: () => void
@@ -73,7 +86,9 @@ export function Menu({
   folded,
   foldedHeight,
   height,
+  measure,
   moving,
+  onFilterChange,
   outside,
   phone,
   reset,
@@ -81,7 +96,12 @@ export function Menu({
   toggle,
   total,
 }: MenuProps) {
-  const filtered = !sameFilters(filters, DEFAULT_FILTERS)
+  const active = activeFilterCount(filters)
+  const filtered = active > 0
+  const filterArea = useId()
+  const countRef = useRef<HTMLParagraphElement>(null)
+  const filterButton = useRef<HTMLButtonElement>(null)
+  const controls = <FilterControls filters={filters} onChange={onFilterChange} />
   const line = total === undefined ? '' : countLine(total, filtered)
   const [announcement, announce] = useState('')
   useEffect(() => {
@@ -92,23 +112,23 @@ export function Menu({
   const digits = total === undefined ? '' : number.format(total)
   const start = line.indexOf(digits)
   const count = (
-    <p className="count">
+    <p className="count" ref={countRef} tabIndex={-1}>
       {line && (
         <>
           {line.slice(0, start)}
           <strong>{digits}</strong>
-          {line.slice(start + digits.length)}
+          <span>{line.slice(start + digits.length)}</span>
         </>
       )}
     </p>
   )
   const details = (
     <div className="details">
-      {filtered && across !== undefined && (
-        <div>
-          {fill(map.across, { count: number.format(across) })}{' '}
+      {filtered && (
+        <Leaving to={() => countRef.current}>
+          {across === undefined ? '' : fill(map.across, { count: number.format(across) })}{' '}
           <Button onClick={reset}>{words.filters.reset}</Button>
-        </div>
+        </Leaving>
       )}
       {!filters.includeParking && <p>{map.parking}</p>}
       {outside && <p>{map.outside}</p>}
@@ -127,7 +147,6 @@ export function Menu({
         <Drawer
           dismissible={false}
           driver="pointer"
-          expandOnScroll={height === 0}
           modal={false}
           onSnapPointChange={(point) => resize(point === 0.5 || point === 0.9 ? point : 0)}
           open
@@ -135,12 +154,34 @@ export function Menu({
           snapPoints={[`${foldedHeight}px`, 0.5, 0.9]}
         >
           <DrawerContent className="sheet" initialFocus="none">
-            <div className="sheet-body">
+            <div className="sheet-body" data-folded={height === 0 || undefined} ref={measure}>
               <DrawerHandle aria-label={map.resize} className="grip" />
               <DrawerTitle className="visually-hidden">{map.sheet}</DrawerTitle>
-              <div className="sheet-scroll">
+              <div className="sheet-first-row">
                 {count}
-                {height !== 0 && details}
+                <Button
+                  aria-controls={filterArea}
+                  aria-description={
+                    filtered
+                      ? fill(words.filters.active, { count: number.format(active) })
+                      : undefined
+                  }
+                  aria-expanded={height !== 0}
+                  className="filter-button"
+                  onClick={() => resize(height === 0 ? 0.5 : 0)}
+                  ref={filterButton}
+                >
+                  {words.filters.button}
+                  {filtered && <strong aria-hidden="true">{number.format(active)}</strong>}
+                </Button>
+              </div>
+              <div className="sheet-scroll" hidden={height === 0} id={filterArea}>
+                {height !== 0 && (
+                  <Leaving to={() => filterButton.current}>
+                    {details}
+                    {controls}
+                  </Leaving>
+                )}
               </div>
               <Credit phone />
             </div>
@@ -170,7 +211,12 @@ export function Menu({
         </header>
         {count}
         {live}
-        {!folded && details}
+        {!folded && (
+          <>
+            {details}
+            {controls}
+          </>
+        )}
       </aside>
       <Credit phone={false} />
     </>

@@ -82,3 +82,17 @@ function key(filters: FilterState): string {
     ...[involved, times, types, years].map((chosen) => [...chosen].sort()),
   ])
 }
+
+export function chooseFilter<T>(before: readonly T[], offered: readonly T[]): readonly T[] {
+  const added = offered.find((choice) => !before.includes(choice))
+  return added === undefined ? offered : [added]
+}
+
+export function activeFilterCount(filters: FilterState): number {
+  const { casualtyOnly, includeParking, involved, times, types, years } = filters
+  return (
+    [involved, times, types, years].filter((group) => group.length > 0).length +
+    Number(casualtyOnly) +
+    Number(includeParking)
+  )
+}
