@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
 
 import { siteDataDir } from '../data-dir'
-import { type Count, createCounter } from './count'
+import { type Count, countByMonth, createCounter } from './count'
 import { type Crashes, readCrashes } from './crashes'
 import { DEFAULT_FILTERS, type FilterState } from './filters'
 import { readView, writeView } from './links'
@@ -14,6 +14,7 @@ import { searchPlaces } from './search'
 import { type Bounds, buildSearchIndex, type Point } from './search-index'
 
 let crashes: Crashes
+let years: number[]
 let count: (filters: FilterState) => Count
 let highlights: {
   filters: Partial<FilterState>
@@ -33,7 +34,8 @@ async function read(file: string) {
 beforeAll(async () => {
   const edition = JSON.parse((await read('edition.json')).toString())
   crashes = await readCrashes(new Uint8Array(await read('crashes.bin.gz')).buffer)
-  count = createCounter(crashes, edition.years)
+  years = edition.years
+  count = createCounter(crashes, years)
   highlights = edition.highlights
 })
 
@@ -61,6 +63,26 @@ const FIGURES: [string, Partial<FilterState>, number][] = [
 
 test.each(FIGURES)('%s', (_, chosen, expected) => {
   expect(count({ ...DEFAULT_FILTERS, ...chosen }).total).toBe(expected)
+})
+
+test('default-view months match the crash table', () => {
+  // Sum TOTAL_CRASHES by DATE_OF_LOSS_YEAR and MONTH_OF_YEAR from crashes.csv.gz,
+  // requiring both coordinates and N for both Parking flags.
+  const fromCsv = [
+    [7102, 6886, 7129, 7040, 7732, 8594, 8805, 8740, 9731, 10164, 10886, 12184],
+    [9269, 8158, 8414, 8499, 8957, 9383, 9412, 9549, 9746, 10418, 12645, 13305],
+    [9971, 9044, 8954, 9045, 10474, 10143, 9893, 9592, 10251, 10890, 11307, 10821],
+    [12393, 8913, 9528, 9948, 10599, 10199, 10980, 10253, 10666, 11457, 11219, 11411],
+    [10479, 9919, 9457, 10208, 10825, 10142, 11081, 10511, 10306, 11835, 11046, 11885],
+  ]
+  const locations = crashes.latitudes.keys()
+  const { byMonth, byYear } = countByMonth(crashes, years, locations, DEFAULT_FILTERS)
+
+  expect(byMonth.map((months) => [...months])).toEqual(fromCsv)
+  expect([...byYear]).toEqual(fromCsv.map((months) => months.reduce((sum, n) => sum + n, 0)))
+  expect([...byYear]).toEqual(
+    years.map((year) => count({ ...DEFAULT_FILTERS, years: [year] }).total),
+  )
 })
 
 test('the Location with the most Crashes in the default view', () => {

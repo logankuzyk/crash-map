@@ -36,6 +36,7 @@ PLACES = {
 ROWS = [
     {
         "DATE_OF_LOSS_YEAR": 2024 + i % 2,
+        "MONTH_OF_YEAR": ("JANUARY", "DECEMBER", "MARCH")[i % 3],
         "TIME_CATEGORY": (
             "00:00-02:59",
             "03:00-05:59",
@@ -82,7 +83,7 @@ ROWS = [
     }
     for i in range(16)
 ]
-ROWS.append(ROWS[0].copy())
+ROWS.append(ROWS[0] | {"MONTH_OF_YEAR": "FEBRUARY"})
 
 
 # The real Highlights are about places that aren't in the invented Edition, so it has its own.
@@ -247,14 +248,20 @@ def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     packed = (out / "crashes.bin.gz").read_bytes()
     assert packed[4:8] == bytes(4)  # gzip mtime
     raw = gzip.decompress(packed)
-    assert struct.unpack_from("<4sIII", raw) == (b"CRSH", 1, 12, 13)
+    assert struct.unpack_from("<4sIII", raw) == (b"CRSH", 2, 12, 14)
     assert struct.unpack_from("<2i", raw, 16) == (-123234561, -123234561)
     assert struct.unpack_from("<2i", raw, 64) == (49123451, 49123452)
-    assert struct.unpack_from("<12H", raw, 112) == (2, *([1] * 11))
-    codes = struct.unpack_from("<13H", raw, 136)
-    counts = struct.unpack_from("<13H", raw, 162)
-    assert len(raw) == 188
-    assert list(zip(codes[:3], counts[:3], strict=True)) == [(1792, 6), (17185, 1), (1096, 1)]
+    assert struct.unpack_from("<12H", raw, 112) == (3, *([1] * 11))
+    codes = struct.unpack_from("<14H", raw, 136)
+    counts = struct.unpack_from("<14H", raw, 164)
+    months = raw[192:]
+    assert len(raw) == 206
+    assert list(zip(codes[:4], counts[:4], months[:4], strict=True)) == [
+        (1792, 3, 0),
+        (1792, 3, 1),
+        (17185, 1, 11),
+        (1096, 1, 2),
+    ]
 
     if os.environ.get("REFRESH_SITE_FIXTURE") == "1":
         FIXTURE.mkdir(parents=True, exist_ok=True)
@@ -326,6 +333,7 @@ def test_names_rank_by_crashes_then_alphabetically(
         ("PEDESTRIAN_FLAG", ""),
         ("REGION", "ISLANDS"),
         ("MUNICIPALITY_NAME", ""),
+        ("MONTH_OF_YEAR", "JAN"),
     ],
 )
 def test_rejects_new_values_even_for_unlocated_crashes(
