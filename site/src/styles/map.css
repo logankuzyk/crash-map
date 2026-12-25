@@ -7,6 +7,41 @@
   height: 100%;
 }
 
+/* A drag down on the sheet mustn't reload the page. */
+html {
+  overscroll-behavior: none;
+}
+
+.app {
+  display: contents;
+}
+
+/* The words already in the HTML, where the panel's own will be. A phone hides its heading once the
+   script runs, so don't flash it. */
+#map > main:not(.app) {
+  box-sizing: border-box;
+  line-height: 1.4;
+  padding: 20px;
+  width: 360px;
+
+  h1 {
+    font-size: var(--text-2xl);
+    line-height: 1.1;
+    margin: 0;
+  }
+
+  p {
+    color: var(--glacier-medium);
+    font-size: var(--text-sm);
+    margin: 4px 54px 0 0;
+  }
+
+  @media (scripting: enabled) and (max-width: 760px),
+    (scripting: enabled) and (pointer: coarse) and (max-height: 500px) {
+    display: none;
+  }
+}
+
 .attribution {
   background: color-mix(in srgb, var(--obsidian) 70%, transparent);
   bottom: 0;

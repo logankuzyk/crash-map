@@ -59,13 +59,20 @@ export function MapPage({ words }: { words: Words['map'] }) {
   const picked = useRef<number | undefined>(undefined)
   // Set when the map has to be opened again.
   const [view, setView] = useState<SavedView>()
+  const focused = useRef(false)
   useEffect(() => {
     const crashMap = openMap(container.current!, {
       backgroundMap,
+      covered: initial().covered,
       onInView: (view) => {
         if (crashMap) report(crashMap.map, view.total)
       },
-      onLost: setView,
+      onLost: (view) => {
+        // The controls sit beside the map, and both are about to go.
+        const { activeElement } = document
+        focused.current = !!activeElement?.closest('.map, .map-controls')
+        setView(view)
+      },
       onPick: (index) => {
         picked.current = index
       },
@@ -74,6 +81,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
       view,
     })
     if (!crashMap) return
+    if (focused.current) crashMap.map.getCanvas().focus()
     crashMap.map.on('movestart', () => {
       resize(0)
       setMoving(true)
@@ -112,7 +120,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
   useEffect(() => active?.setCovered(covered), [active, covered])
   useEffect(() => recount.current?.(filters), [filters])
   return (
-    <>
+    <main className="app">
       {phone && <div className="folded-height" ref={measure} />}
       <Menu
         across={across}
@@ -131,6 +139,6 @@ export function MapPage({ words }: { words: Words['map'] }) {
       <div className="map" ref={container} />
       {scale !== undefined && <ColourKey covered={covered} top={scale} words={words.key} />}
       {active && <MapControls crashMap={active} words={words} />}
-    </>
+    </main>
   )
 }
