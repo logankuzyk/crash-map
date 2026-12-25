@@ -61,7 +61,7 @@ It writes the files [site-data.md](site-data.md) describes to `../crash-map-data
 | A name is empty or can't change case | Look at the name in `crashes.csv.gz`, then teach `crash_import/site_names.py` about it, with a test.                                                                                                                                                                                                                                                               |
 | Two Locations merge at six decimals  | ICBC's positions have become finer than the file can hold. The format needs a decision: make a ticket.                                                                                                                                                                                                                                                             |
 
-Read the new Highlights in `edition.json` even when nothing stopped, because their numbers have changed. Record the new totals in `CHECKED_SITE_TOTALS` in `crash_import/site_data.py`, so a later rebuild of this Edition is held to them.
+Read the search suggestions in the new `edition.json` even when nothing stopped. Their counts and Location names can change between Editions. Record the new totals in `CHECKED_SITE_TOTALS` in `crash_import/site_data.py`, so a later rebuild of this Edition is held to them.
 
 ## 4. Check the site's code against the new data
 

@@ -44,7 +44,7 @@
     {
       "id": "most-juniper-bay",
       "title": "Most crashes in Juniper Bay",
-      "line": "Kite Lane: 6 crashes",
+      "line": "SE 28th Ave and Kite Lane: 6 crashes",
       "filters": {},
       "target": {
         "kind": "location",
@@ -55,7 +55,7 @@
     {
       "id": "most",
       "title": "Most crashes anywhere",
-      "line": "Kite Lane: 6 crashes",
+      "line": "SE 28th Ave and Kite Lane: 6 crashes",
       "filters": {},
       "target": {
         "kind": "location",
@@ -66,7 +66,7 @@
     {
       "id": "most-pedestrian",
       "title": "Most crashes with a pedestrian",
-      "line": "Kite Lane: 6 crashes",
+      "line": "SE 28th Ave and Kite Lane: 6 crashes",
       "filters": {
         "involved": [
           "pedestrian"
@@ -100,7 +100,7 @@
     },
     {
       "id": "animal-afternoon",
-      "title": "Over half of animal crashes happen from noon to 6 pm",
+      "title": "Animal crashes in BC, noon to 6 pm",
       "line": "1 of 1 crashes",
       "filters": {
         "involved": [
@@ -123,7 +123,7 @@
     },
     {
       "id": "overnight-rear-end",
-      "title": "Overnight, 75% of crashes are rear end",
+      "title": "Overnight rear end crashes in BC",
       "line": "6 of 8 crashes, midnight to 6 am",
       "filters": {
         "times": [

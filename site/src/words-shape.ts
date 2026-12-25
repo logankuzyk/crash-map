@@ -3,7 +3,7 @@
 
 const PLAIN = [] as const
 const paragraph = { lead: PLAIN, text: PLAIN }
-const highlight = { line: ['crashes'], title: PLAIN } as const
+const locationHighlight = { line: ['location', 'crashes'], title: PLAIN } as const
 const share = { line: ['crashes', 'whole'], title: PLAIN } as const
 
 const SHAPE = {
@@ -80,12 +80,12 @@ const SHAPE = {
   },
   highlights: {
     'animal-crashes-at-night': share,
-    'cyclist-crashes': highlight,
-    'most-crashes-bc': highlight,
-    'most-crashes-vancouver': highlight,
-    'most-pedestrian-crashes': highlight,
+    'cyclist-crashes': { line: ['crashes'], title: PLAIN },
+    'most-crashes-bc': locationHighlight,
+    'most-crashes-vancouver': locationHighlight,
+    'most-pedestrian-crashes': locationHighlight,
     note: PLAIN,
-    'overnight-single-vehicle': { line: ['crashes', 'whole'], title: ['percent'] },
+    'overnight-single-vehicle': share,
   },
   loading: { crashes: PLAIN },
   location: { failed: PLAIN, outside_bc: PLAIN },

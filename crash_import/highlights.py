@@ -1,4 +1,4 @@
-"""The Highlights listed under "Start here", checked against the Edition being built.
+"""The Highlights offered as search suggestions, checked against the Edition being built.
 
 Logan approves the words, which are in words.toml. HIGHLIGHTS below says what each one counts
 and where it goes.
@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from crash_import.errors import ImportStopped
-from crash_import.site_names import description
+from crash_import.site_names import LocationName, description
 from crash_import.site_rows import COORDINATE_SCALE, PARKING_BIT, Location, SiteRows
 
 # In the order the crash file packs them, with the ids in site/src/filters.ts.
@@ -51,16 +51,15 @@ class Area:
 
 @dataclass(frozen=True)
 class Highlight:
-    """One finding. `title` and `line` can use {crashes}, {whole} and {percent}."""
+    """One finding. Its words can use {crashes}, {whole} and {location}."""
 
     id: str
     title: str
     line: str
     filters: Filters
     target: Spot | Area
-    # What `filters` counts a share of, and whether the words claim it is most of it.
+    # What `filters` counts a share of.
     whole: Filters | None = None
-    over_half: bool = False
 
 
 def _said(id: str) -> tuple[str, str, str]:
@@ -93,7 +92,6 @@ HIGHLIGHTS = (
         filters=Filters(involved=("animal",), times=("evening", "overnight")),
         target=Area("BC"),
         whole=Filters(involved=("animal",)),
-        over_half=True,
     ),
     Highlight(
         *_said("overnight-single-vehicle"),
@@ -104,8 +102,10 @@ HIGHLIGHTS = (
 )
 
 
-def build_highlights(highlights: tuple[Highlight, ...], rows: SiteRows) -> list[dict[str, object]]:
-    """Fill in each Highlight's numbers, or stop with every claim that is no longer true."""
+def build_highlights(
+    highlights: tuple[Highlight, ...], rows: SiteRows, location_names: dict[Location, LocationName]
+) -> list[dict[str, object]]:
+    """Fill in the Highlights or stop with every claim that is no longer true."""
     built: list[dict[str, object]] = []
     false: list[str] = []
     for highlight in highlights:
@@ -113,10 +113,13 @@ def build_highlights(highlights: tuple[Highlight, ...], rows: SiteRows) -> list[
         whole = _count(rows, highlight.whole).total() if highlight.whole else 0
         target = highlight.target
         problem = None
+        values: dict[str, str] = {}
         shown: dict[str, object] = {}
         if isinstance(target, Spot):
             location = (target.longitude, target.latitude)
             crashes = counts[location]
+            name = location_names.get(location)
+            values["location"] = name.text if name else ""
             others = [
                 other
                 for other in _within(rows, target.within)
@@ -128,6 +131,8 @@ def build_highlights(highlights: tuple[Highlight, ...], rows: SiteRows) -> list[
                     f"{_named(rows, leader)}: {counts[leader]:,} crashes, "
                     f"against {crashes:,} at the Location in the words."
                 )
+            elif name is None:
+                problem = "The Location is missing from this Edition."
             shown = {
                 "kind": "location",
                 "latitude": target.latitude,
@@ -143,21 +148,15 @@ def build_highlights(highlights: tuple[Highlight, ...], rows: SiteRows) -> list[
                 bounds = [min(longitudes), min(latitudes), max(longitudes), max(latitudes)]
                 shown = {"kind": "area", "name": target.name, "bounds": bounds}
 
-        percent = round(100 * crashes / whole) if whole else 0
         if not counts.total():
             problem = "It counts 0 crashes."
-        elif highlight.over_half and 2 * crashes <= whole:
-            problem = (
-                f"The share is {crashes:,} of {whole:,} crashes, {crashes / whole:.1%}, "
-                "which isn't over half."
-            )
 
-        numbers = {"crashes": f"{crashes:,}"}
+        values["crashes"] = f"{crashes:,}"
         if highlight.whole:
-            numbers |= {"whole": f"{whole:,}", "percent": str(percent)}
+            values["whole"] = f"{whole:,}"
         try:
-            title = highlight.title.format(**numbers)
-            line = highlight.line.format(**numbers)
+            title = highlight.title.format(**values)
+            line = highlight.line.format(**values)
         except (KeyError, ValueError, IndexError) as error:
             raise ImportStopped(
                 f"Highlight {highlight.id} has a mistyped {{name}} in words.toml: {error}"

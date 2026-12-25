@@ -93,17 +93,17 @@ HIGHLIGHTS = (
     Highlight(
         "most-juniper-bay",
         "Most crashes in Juniper Bay",
-        "Kite Lane: {crashes} crashes",
+        "{location}: {crashes} crashes",
         Filters(),
         Spot(49_123_451, -123_234_561, within="JUNIPER BAY"),
     ),
     Highlight(
-        "most", "Most crashes anywhere", "Kite Lane: {crashes} crashes", Filters(), KITE_LANE
+        "most", "Most crashes anywhere", "{location}: {crashes} crashes", Filters(), KITE_LANE
     ),
     Highlight(
         "most-pedestrian",
         "Most crashes with a pedestrian",
-        "Kite Lane: {crashes} crashes",
+        "{location}: {crashes} crashes",
         Filters(involved=("pedestrian",)),
         KITE_LANE,
     ),
@@ -116,16 +116,15 @@ HIGHLIGHTS = (
     ),
     Highlight(
         "animal-afternoon",
-        "Over half of animal crashes happen from noon to 6 pm",
+        "Animal crashes in BC, noon to 6 pm",
         "{crashes} of {whole} crashes",
         Filters(involved=("animal",), times=("afternoon",)),
         Area("BC"),
         whole=Filters(involved=("animal",)),
-        over_half=True,
     ),
     Highlight(
         "overnight-rear-end",
-        "Overnight, {percent}% of crashes are rear end",
+        "Overnight rear end crashes in BC",
         "{crashes} of {whole} crashes, midnight to 6 am",
         Filters(times=("overnight",), types=("rear-end",)),
         Area("BC"),
@@ -191,21 +190,21 @@ def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
             {
                 "id": "most-juniper-bay",
                 "title": "Most crashes in Juniper Bay",
-                "line": "Kite Lane: 6 crashes",
+                "line": "SE 28th Ave and Kite Lane: 6 crashes",
                 "filters": {},
                 "target": {"kind": "location", "latitude": 49123451, "longitude": -123234561},
             },
             {
                 "id": "most",
                 "title": "Most crashes anywhere",
-                "line": "Kite Lane: 6 crashes",
+                "line": "SE 28th Ave and Kite Lane: 6 crashes",
                 "filters": {},
                 "target": {"kind": "location", "latitude": 49123451, "longitude": -123234561},
             },
             {
                 "id": "most-pedestrian",
                 "title": "Most crashes with a pedestrian",
-                "line": "Kite Lane: 6 crashes",
+                "line": "SE 28th Ave and Kite Lane: 6 crashes",
                 "filters": {"involved": ["pedestrian"]},
                 "target": {"kind": "location", "latitude": 49123451, "longitude": -123234561},
             },
@@ -222,7 +221,7 @@ def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
             },
             {
                 "id": "animal-afternoon",
-                "title": "Over half of animal crashes happen from noon to 6 pm",
+                "title": "Animal crashes in BC, noon to 6 pm",
                 "line": "1 of 1 crashes",
                 "filters": {"involved": ["animal"], "times": ["afternoon"]},
                 "target": {
@@ -233,7 +232,7 @@ def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
             },
             {
                 "id": "overnight-rear-end",
-                "title": "Overnight, 75% of crashes are rear end",
+                "title": "Overnight rear end crashes in BC",
                 "line": "6 of 8 crashes, midnight to 6 am",
                 "filters": {"times": ["overnight"], "types": ["rear-end"]},
                 "target": {
@@ -524,7 +523,7 @@ def stopped_by(
 ELSEWHERE = ROWS[15] | {"ROAD_LOCATION_DESCRIPTION": "ELDER ST & TERN WAY", "LATITUDE": "49.150000"}
 
 
-@pytest.mark.parametrize("crashes", [6, 7])
+@pytest.mark.parametrize("crashes", [6, 7], ids=["tie", "new-leader"])
 def test_stops_when_another_location_has_as_many_crashes_or_more(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, crashes: int
 ) -> None:
@@ -552,17 +551,6 @@ def test_reports_every_false_claim_at_once(
 
     assert f"Highlight {highlight} " in message
     assert "Highlight most " in message
-
-
-def test_stops_when_a_share_is_no_longer_over_half(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    morning_animal = ELSEWHERE | {"ANIMAL_FLAG": "Y", "TIME_CATEGORY": "06:00-08:59"}
-
-    message = stopped_by(tmp_path, monkeypatch, morning_animal)
-
-    assert "Highlight animal-afternoon " in message
-    assert "1 of 2 crashes, 50.0%" in message
 
 
 def test_names_the_leader_when_the_location_in_the_words_is_gone(
@@ -599,10 +587,14 @@ def test_stops_when_an_area_has_no_locations(
 
 
 @pytest.mark.parametrize("highlight", REAL_HIGHLIGHTS, ids=lambda h: h.id)
-def test_highlight_words_only_ask_for_numbers_the_build_counts(highlight: Highlight) -> None:
-    numbers = {"crashes": 1} | ({"whole": 1, "percent": 1} if highlight.whole else {})
+def test_highlight_words_only_ask_for_values_the_build_supplies(highlight: Highlight) -> None:
+    values = {"crashes": "1"}
+    if highlight.whole:
+        values["whole"] = "1"
+    if isinstance(highlight.target, Spot):
+        values["location"] = "SE 28th Ave and Kite Lane"
     for words in (highlight.title, highlight.line):
-        words.format(**numbers)
+        words.format(**values)
 
 
 @pytest.mark.parametrize("name", ["crashs", "whole"])

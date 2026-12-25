@@ -128,7 +128,7 @@ def build_site_data(kept: Path, out: Path, highlights: tuple[Highlight, ...]) ->
             raise ImportStopped(
                 f"Crash file totals {totals} don't match the rows {expected_totals}."
             )
-        summary["highlights"] = build_highlights(highlights, rows)
+        summary["highlights"] = build_highlights(highlights, rows, location_names)
         summary["highlightsNote"] = NOTE
         (stage / SUMMARY).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         for file in (CRASHES, SUMMARY, NAMES):

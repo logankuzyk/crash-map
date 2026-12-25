@@ -143,7 +143,7 @@ unclear = "Unclear"
 
 
 # ─── Highlights ─────────────────────────────────────────────────────────────
-# The findings listed under "Start here": a title and the line below it.
+# The search suggestions: a title and the line below it.
 # Rebuild the data after changing these. The build checks that each claim is still true
 # of the place and filters set in crash_import/highlights.py.
 
@@ -153,27 +153,27 @@ note = "Counts only crashes on the map, without parking lots or parked vehicles.
 
 [highlights.most-crashes-vancouver]
 title = "Most crashes in Vancouver"
-line = "Knight St and SE Marine Dr: {crashes} crashes"
+line = "{location}: {crashes} crashes"
 
 [highlights.most-crashes-bc]
 title = "Most crashes in BC"
-line = "Highway 1 at 264 St, Langley: {crashes} crashes"
+line = "{location}, Langley: {crashes} crashes"
 
 [highlights.most-pedestrian-crashes]
-title = "Most crashes with a pedestrian"
-line = "Main St and E Hastings St, Vancouver: {crashes} crashes"
+title = "Most pedestrian crashes in BC"
+line = "{location}, Vancouver: {crashes} crashes"
 
 [highlights.cyclist-crashes]
-title = "Crashes with a cyclist"
-line = "{crashes} across BC. Start with Vancouver."
+title = "Cyclist crashes in Vancouver"
+line = "{crashes} across BC"
 
 [highlights.animal-crashes-at-night]
-title = "Over half of animal crashes happen from 6 pm to 6 am"
-line = "{crashes} of {whole} crashes"
+title = "Animal crashes in BC, 6 pm to 6 am"
+line = "{crashes} of {whole} animal crashes"
 
 [highlights.overnight-single-vehicle]
-title = "Overnight, {percent}% of crashes involve a single vehicle"
-line = "{crashes} of {whole} crashes, midnight to 6 am"
+title = "Overnight single vehicle crashes in BC"
+line = "{crashes} of {whole} overnight crashes"
 
 
 # ─── Location names ─────────────────────────────────────────────────────────
