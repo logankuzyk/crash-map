@@ -580,6 +580,7 @@ html {
   bottom: 100%;
   translate: -50% -2px;
   font: 500 0.72rem/1 var(--font-mono);
+  white-space: nowrap;
 }
 
 .graph-years {
