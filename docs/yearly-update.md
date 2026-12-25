@@ -79,7 +79,17 @@ uv run build-background-map
 
 It cuts BC out of the newest OpenStreetMap build. It stops if the file is 512 MB or more, because Cloudflare wouldn't cache it; [background-map.md](background-map.md) says what is in the file. This step is separate from the crashes, so it can be skipped or done at another time.
 
-## 6. Look at it
+## 6. Remake the link preview
+
+Links to the site show a picture of Vancouver's lights, `site/public/link-preview.jpg`. A new Edition changes them, so take it again from the real map:
+
+```bash
+npm run link-preview
+```
+
+It opens the map in your installed Google Chrome, so no browser is downloaded, and also redraws the icon's PNG and ICO from `site/public/icon.svg`. Look at the picture before committing it: every light drawn, the name readable, under about 300 KB. If a tile is missing, run it again.
+
+## 7. Look at it
 
 ```bash
 npm run build
@@ -90,7 +100,7 @@ npm run preview
 - The site says "five years of crashes". Check that this is still true; the words are `tagline` in `words.toml`.
 - Run the checks in [AGENTS.md](../AGENTS.md), and open the pull request.
 
-## 7. Publish (**Logan**)
+## 8. Publish (**Logan**)
 
 Nothing above changes the live site, and neither does merging into `main`. [publishing.md](publishing.md) has the detail.
 
