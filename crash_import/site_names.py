@@ -3,6 +3,7 @@
 import gzip
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 from crash_import.errors import ImportStopped
@@ -33,17 +34,17 @@ def write_names(path: Path, names: Names, ordered: list[Location]) -> None:
     municipality_ids: list[int] = []
     for location in ordered:
         municipality, descriptions = names[location]
-        description = min(descriptions, key=lambda name: (-descriptions[name], name))
+        chosen = description(descriptions)
         house_numbers = None
-        if match := BLOCK.fullmatch(description):
+        if match := BLOCK.fullmatch(chosen):
             kind = "block"
             at_location = [match[1]]
             house_numbers = (int(match[2]), int(match[3]), match[4] or "all")
         else:
-            at_location = description.split(" & ")
+            at_location = chosen.split(" & ")
             kind = "intersection" if len(at_location) > 1 else "named"
         if any(not street.strip() for street in at_location):
-            raise ImportStopped(f"Location {location} has an empty street name: {description!r}.")
+            raise ImportStopped(f"Location {location} has an empty street name: {chosen!r}.")
         kinds.append(kind)
         street_ids.append([streets.setdefault(street, len(streets)) for street in at_location])
         blocks.append(house_numbers)
@@ -64,6 +65,11 @@ def write_names(path: Path, names: Names, ordered: list[Location]) -> None:
             f"{path.name} is {len(compressed):,} bytes, over the {MAX_FILE_BYTES:,}-byte limit."
         )
     path.write_bytes(compressed)
+
+
+def description(descriptions: Counter[str]) -> str:
+    """The one a Location is named by: its most Crashes, then the first alphabetically."""
+    return min(descriptions, key=lambda name: (-descriptions[name], name))
 
 
 def readable(name: str) -> str:

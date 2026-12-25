@@ -11,6 +11,12 @@ import { DEFAULT_FILTERS, type FilterState } from './filters'
 
 let crashes: Crashes
 let count: (filters: FilterState) => Count
+let highlights: {
+  filters: Partial<FilterState>
+  id: string
+  line: string
+  target: { kind: 'area' } | { kind: 'location'; latitude: number; longitude: number }
+}[]
 
 beforeAll(async () => {
   const read = (file: string) =>
@@ -22,6 +28,7 @@ beforeAll(async () => {
   const edition = JSON.parse((await read('edition.json')).toString())
   crashes = await readCrashes(new Uint8Array(await read('crashes.bin.gz')).buffer)
   count = createCounter(crashes, edition.years)
+  highlights = edition.highlights
 })
 
 const FIGURES: [string, Partial<FilterState>, number][] = [
@@ -59,6 +66,27 @@ test('the Location with the most Crashes in the default view', () => {
 
   expect(perLocation[top]).toBe(2_081)
   expect([crashes.latitudes[top], crashes.longitudes[top]]).toEqual([49_101_569, -122_492_803])
+})
+
+test('each Highlight says what the map counts', () => {
+  expect(highlights).toHaveLength(6)
+  for (const { filters, id, line, target } of highlights) {
+    const { perLocation, total } = count({ ...DEFAULT_FILTERS, ...filters })
+    const counted =
+      target.kind === 'area'
+        ? total
+        : perLocation[
+            crashes.latitudes.findIndex(
+              (latitude, i) =>
+                latitude === target.latitude && crashes.longitudes[i] === target.longitude,
+            )
+          ]
+
+    // The number the line is about comes before "of", "across" or "crashes".
+    expect(/([\d,]+) (of|across|crashes)/.exec(line)?.[1], id).toBe(
+      counted?.toLocaleString('en-CA'),
+    )
+  }
 })
 
 test('how long a recount takes', () => {
