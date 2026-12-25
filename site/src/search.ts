@@ -623,10 +623,11 @@ function streetScores(
 
   const score = nameMatcher(index, typed, unfinished, costs)
   let anyMatch = false
-  const scores = index.streetNames.map((names) => {
-    const name = names[0]
+  const scores = index.streetNames.map(([name, alias, normalized]) => {
     let cost = score(name)
-    for (let i = 1; i < names.length; i++) cost = Math.min(cost, score(names[i]!))
+    if (alias) cost = Math.min(cost, score(alias))
+    // Prefer a listed street over a generated alias before breaking ties by view or Crashes.
+    if (normalized) cost = Math.min(cost, score(normalized) + QUALITY_UNIT)
     if (name.at(-1) === 'bridge') cost = Math.min(cost, leadingNameScore(typed, name, unfinished))
     if (cost < NO_MATCH) anyMatch = true
     return cost

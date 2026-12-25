@@ -218,6 +218,24 @@ test('finds Places in the real data', async () => {
       place: { kind: 'intersection', name: 'Highway 91 at Nordel Way' },
       query: 'Highway 91 and Nordel Way, Delta',
     },
+    {
+      place: {
+        kind: 'intersection',
+        location: 91605,
+        municipality: 'West Vancouver',
+        streets: ['Keith Rd', 'Trans-Canada Hwy'],
+      },
+      query: 'Keith Rd & Trans-Canada Hwy, West Vancouver',
+    },
+    {
+      place: {
+        kind: 'intersection',
+        location: 33968,
+        municipality: 'Mission',
+        streets: ['Horne St', 'Horne St Offramp'],
+      },
+      query: 'Horne St Offramp & Horne St, Mission',
+    },
     { place: langley, query: '264 st and highway 1' },
     { place: langley, query: '264 st and hwy 1' },
     { place: langley, query: 'Highway 1 and 264 Street, Langley' },

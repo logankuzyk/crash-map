@@ -178,18 +178,27 @@ def _block_name(first: int, last: int, street: str) -> str:
 
 def _street(street: str, *, address: bool = False) -> str:
     """Normalize a street in a Location name. Addresses keep their highway direction."""
-    if address and re.match(r"^(?:E )?Trans-Canada Hwy\b", street):
-        return street
+    direction = ""
+    if leading := re.match(rf"^({_COMPASS}) (?=Hwy \d|Trans-Canada Hwy\b)", street):
+        direction = leading[1]
+        street = street[leading.end() :]
     street = re.sub(r"^Trans-Canada Hwy\b", "Hwy 1", street)
-    street = re.sub(r"^E Trans-Canada Hwy\b", "Hwy 1 E", street)
     street = re.sub(r"^(?:[A-Z][\w-]+ )+Hwy (?=\d)", "Hwy ", street)
-    if routes := re.fullmatch(r"Hwy (\d+[A-D]?) And (\d+[A-D]?)", street):
-        return _WORDS["highways"].format(first=routes[1], second=routes[2])
-    if highway := re.match(r"^Hwy (\d+[A-D]?)\b", street):
-        tail = street[highway.end() :]
-        if not address and re.fullmatch(rf" {_COMPASS}", tail):
-            tail = ""
-        return _WORDS["highway"].format(number=highway[1]) + _expand(tail)
+    highway = re.fullmatch(rf"Hwy (\d+[A-D]?(?: And \d+[A-D]?)?)(?: ({_COMPASS}))?", street)
+    if highway:
+        first, _, second = highway[1].partition(" And ")
+        name = (
+            _WORDS["highways"].format(first=first, second=second)
+            if second
+            else _WORDS["highway"].format(number=first)
+        )
+        direction = highway[2] or direction
+        return f"{name} {direction}" if address and direction else name
+    if highway_prefix := re.match(r"^Hwy (\d+[A-D]?)\b", street):
+        name = _WORDS["highway"].format(number=highway_prefix[1])
+        if direction:
+            name += f" {direction}"
+        return name + _expand(street[highway_prefix.end() :])
     return _expand(street)
 
 
@@ -197,20 +206,9 @@ def _expand(street: str) -> str:
     return re.sub(r"\b\w+\b", lambda match: _EXPAND.get(match[0], match[0]), street)
 
 
-def _ordinal(street: str, ordinals: dict[str, str] = _ORDINALS) -> str:
-    return re.sub(
-        rf"^({_COMPASS} )?([A-Za-z]+)\b",
-        lambda match: (match[1] or "") + ordinals.get(match[2], match[2]),
-        street,
-    )
-
-
 def _street_key(street: str) -> str:
-    return _ordinal(re.sub(rf"^{_COMPASS} (?=.)| {_COMPASS}$", "", street))
-
-
-def _intersection_street(street: str) -> str:
-    return _ordinal(_street(street), {"Tenth": "10th"})
+    bare = re.sub(rf"^{_COMPASS} (?=.)| {_COMPASS}$", "", street)
+    return re.sub(r"^[A-Za-z]+\b", lambda match: _ORDINALS.get(match[0], match[0]), bare)
 
 
 def _streets(listed: tuple[str, ...]) -> _Streets:
@@ -222,9 +220,9 @@ def _streets(listed: tuple[str, ...]) -> _Streets:
         if original.upper() in _FEATURES:
             feature = feature or _FEATURES[original.upper()]
         elif ramp := _RAMP.fullmatch(original):
-            ramps[_intersection_street(ramp[1])].append((original, bool(ramp[2])))
+            ramps[_street(ramp[1])].append((original, bool(ramp[2])))
         else:
-            street = _intersection_street(original)
+            street = _street(original)
             on_the_ground.add(street)
             sources[street].append(original)
     off_ramps = set()
@@ -335,7 +333,7 @@ def write_names(path: Path, names: Names, location_names: dict[Location, Locatio
     aliases = {}
     for street, id_ in streets.items():
         ramp = _RAMP.fullmatch(street)
-        alias = _intersection_street(ramp[1] if ramp else street)
+        alias = _street(ramp[1] if ramp else street)
         if alias != street:
             aliases[id_] = alias
 
