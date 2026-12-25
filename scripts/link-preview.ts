@@ -5,6 +5,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { createServer } from 'vite'
 
+import type { CrashMap } from '../site/src/map/crash-map.ts'
 import { readWords } from '../site/words-file.ts'
 
 const PUBLIC = join(import.meta.dirname, '../site/public')
@@ -54,6 +55,12 @@ async function main() {
     await page.goto(server.resolvedUrls!.local[0]!)
     // Long enough for every tile and light to draw.
     await page.waitForTimeout(12_000)
+    // The names on the water run into the site's own.
+    await page.evaluate(() => {
+      const { crashMap } = window as unknown as { crashMap: CrashMap }
+      crashMap.map.setLayoutProperty('water-names', 'visibility', 'none')
+    })
+    await page.waitForTimeout(1_000)
     await page.evaluate(
       ({ credit, name }) => {
         const card = document.createElement('div')
