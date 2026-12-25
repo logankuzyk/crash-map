@@ -2,7 +2,6 @@
 
 import argparse
 import csv
-import fcntl
 import json
 import os
 import re
@@ -122,7 +121,8 @@ def build_site_data(kept: Path, out: Path) -> None:
         (stage / SUMMARY).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         if json.loads((stage / SUMMARY).read_text(encoding="utf-8")) != summary:
             raise ImportStopped("The site Edition summary doesn't match the crash table.")
-        _publish(stage, out)
+        for file in (CRASHES, SUMMARY):
+            os.replace(stage / file, out / file)
 
 
 def _read_record(kept: Path, *, required: bool) -> tuple[Counts | None, str | None]:
@@ -184,26 +184,3 @@ def _summary(name: str, recorded_date: str, years: list[int], rows: SiteRows) ->
         },
         "coverage": rows.coverage,
     }
-
-
-def _publish(stage: Path, out: Path) -> None:
-    # Serialize concurrent builds and keep the old binary available if the second rename fails.
-    directory = os.open(out, os.O_RDONLY)
-    try:
-        fcntl.flock(directory, fcntl.LOCK_EX)
-        binary = out / CRASHES
-        backup = stage / "previous.bin.gz"
-        had_binary = binary.exists()
-        if had_binary:
-            os.link(binary, backup, follow_symlinks=False)
-        (stage / CRASHES).replace(binary)
-        try:
-            (stage / SUMMARY).replace(out / SUMMARY)
-        except OSError:
-            if had_binary:
-                backup.replace(binary)
-            else:
-                binary.unlink()
-            raise
-    finally:
-        os.close(directory)
