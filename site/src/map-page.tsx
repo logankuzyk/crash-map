@@ -8,7 +8,7 @@ import { DEFAULT_FILTERS, type FilterState } from './filters'
 import { linked } from './linked.tsx'
 import { ColourKey } from './map/colour-key'
 import { MapControls } from './map/controls'
-import { type CrashMap, openMap } from './map/crash-map.ts'
+import { type CrashMap, openMap, type SavedView } from './map/crash-map.ts'
 import type { CoveredEdges, InView } from './map/in-view'
 import type { Words } from './words-shape.ts'
 
@@ -37,17 +37,21 @@ function MapView({
   const inView = useRef<InView>(undefined)
   const container = useRef<HTMLDivElement>(null)
   const picked = useRef<number | undefined>(undefined)
+  // Set when the map has to be opened again.
+  const [view, setView] = useState<SavedView>()
   useEffect(() => {
     const crashMap = openMap(container.current!, {
       backgroundMap,
       onInView: (view) => {
         inView.current = view
       },
+      onLost: setView,
       onPick: (index) => {
         picked.current = index
       },
       onScale: setScale,
       title,
+      view,
     })
     if (!crashMap) return
     let removed = false
@@ -67,9 +71,10 @@ function MapView({
       .catch((error) => console.error(error))
     return () => {
       removed = true
+      setActive(undefined)
       crashMap.remove()
     }
-  }, [backgroundMap, title])
+  }, [backgroundMap, title, view])
   useEffect(() => active?.setCovered(covered), [active, covered])
   return (
     <>
