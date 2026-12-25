@@ -29,6 +29,14 @@ test('opens the Intersection when its streets are typed in either order', () => 
   }
 })
 
+test('returns the Location name for an Intersection and a Block', () => {
+  expect(firstPlace(index, 'Kite Lane & SE 28th Ave')).toMatchObject({
+    name: 'SE 28th Ave and Kite Lane',
+  })
+  expect(firstPlace(index, 'Kite Lane & SE 28th Ave')).not.toHaveProperty('alsoStreet')
+  expect(firstPlace(index, '151 Kite Lane')).toMatchObject({ name: '101–199 Kite Lane' })
+})
+
 test('fits just the street in its Municipality, preferring the current view among equal matches', () => {
   const result = searchPlaces(index, 'Kite Lane', [-123.235, 49.135])
   expect(result.kind === 'matches' && result.places[0]).toEqual({
@@ -180,6 +188,7 @@ test('opens the Block whose range covers the address', () => {
         kind: 'block',
         location: 2,
         municipality: 'Juniper Bay',
+        name: '101–199 Kite Lane',
         streets: ['Kite Lane'],
       },
     ],
@@ -412,8 +421,11 @@ function blocks(rows: [street: string, municipality: string, latitude: number, c
     {
       block: rows.map(() => [50, 99, 'all']),
       kind: rows.map(() => 'block'),
+      locationName: rows.map(() => null),
       municipalities,
       municipalityId: rows.map(([, municipality]) => municipalities.indexOf(municipality)),
+      omittedStreetIds: rows.map(() => null),
+      streetAliases: {},
       streetIds: rows.map(([street]) => [streets.indexOf(street)]),
       streets,
     },

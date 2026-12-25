@@ -1,6 +1,6 @@
 import words from '@words'
 
-import type { BlockRange } from './names'
+import { type BlockRange, locationName } from './names'
 import type { Bounds, Point, SearchIndex, Street } from './search-index'
 import {
   isWordPrefix,
@@ -18,6 +18,7 @@ export type Place =
       kind: 'block'
       location: number
       municipality: string
+      name: string
       streets: [string]
     }
   | {
@@ -27,8 +28,15 @@ export type Place =
       municipality: string
       streets: [string]
     }
+  | {
+      alsoStreet?: string
+      kind: 'intersection' | 'named'
+      location: number
+      municipality: string
+      name: string
+      streets: string[]
+    }
   | { bounds: Bounds; kind: 'municipality'; municipality: string }
-  | { kind: 'intersection' | 'named'; location: number; municipality: string; streets: string[] }
 
 export type PlaceSearch =
   | { kind: 'empty' | 'postal-code' }
@@ -118,7 +126,7 @@ function findPlaces(
 
   const unfinished = isUnfinished(text)
   const direct = streetScores(index, words, unfinished, costs)
-  const arms = text.split(/[&/]|\b(?:and|at)\b/i).map(nameWords)
+  const arms = text.split(/[,/&]|\b(?:and|at)\b/i).map(nameWords)
   const crossings: number[][][] = []
   if (arms.length > 1) {
     const scores = arms
@@ -207,23 +215,36 @@ function findPlaces(
     }
   }
 
-  const intersections = crossings.length || (arms.length === 1 && direct) ? index.intersections : []
+  const singleArm = arms.length === 1 && direct ? [direct] : undefined
+  const intersections = crossings.length || singleArm ? index.intersections : []
   for (const location of intersections) {
     if (!allowed(index.names.municipalityId[location]!)) continue
     const ids = index.names.streetIds[location]!
     let score = NO_MATCH
+    let match: number[][] | undefined
     for (const crossing of crossings) {
-      score = Math.min(score, intersectionScore(ids, crossing))
+      const cost = intersectionScore(ids, crossing)
+      if (cost < score) {
+        score = cost
+        match = crossing
+      }
     }
-    if (arms.length === 1 && direct) {
+    if (singleArm) {
       // A street match is more specific than an Intersection with only one of its arms typed.
       for (const id of ids) {
-        if (index.searchableStreets[id]) score = Math.min(score, direct[id]! + 10 * QUALITY_UNIT)
+        if (!index.searchableStreets[id] && !index.names.streetAliases[id]) continue
+        const cost = singleArm[0]![id]! + 10 * QUALITY_UNIT
+        if (cost < score) {
+          score = cost
+          match = singleArm
+        }
       }
     }
     if (score < NO_MATCH) {
       ranked.push(
-        atLocation(index, location, score, () => locationPlace(index, location, 'intersection')),
+        atLocation(index, location, score, () =>
+          locationPlace(index, location, 'intersection', match),
+        ),
       )
     }
   }
@@ -479,6 +500,7 @@ function blockPlace(index: SearchIndex, location: number, address: 'exact' | 'ne
     kind: 'block',
     location,
     municipality: names.municipalities[names.municipalityId[location]!]!,
+    name: locationName(names, location),
     streets: [names.streets[names.streetIds[location]![0]!]!],
   }
 }
@@ -502,13 +524,49 @@ function locationPlace(
   index: SearchIndex,
   location: number,
   kind: 'intersection' | 'named',
+  match?: number[][],
 ): Place {
   const { names } = index
+  const ids = names.streetIds[location]!
+  const omitted = names.omittedStreetIds[location]
+  const alsoStreet = match && omitted ? matchedOmission(ids, match, omitted) : undefined
   return {
+    ...(alsoStreet !== undefined && { alsoStreet: names.streets[alsoStreet]! }),
     kind,
     location,
     municipality: names.municipalities[names.municipalityId[location]!]!,
-    streets: names.streetIds[location]!.map((id) => names.streets[id]!),
+    name: locationName(names, location),
+    streets: ids.map((id) => names.streets[id]!),
+  }
+}
+
+// Recover which street each arm matched for the few Places shown. For equal matches,
+// prefer the street already in the Location name.
+function matchedOmission(ids: number[], match: number[][], omitted: number[]): number | undefined {
+  let remaining = [...ids.filter((id) => !omitted.includes(id)), ...omitted]
+  for (let arm = 0; arm < match.length; arm++) {
+    const rest = match.slice(arm + 1)
+    let best = NO_MATCH
+    let matched: number | undefined
+    for (const id of remaining) {
+      const cost = match[arm]![id]!
+      if (cost === NO_MATCH) continue
+      const total =
+        cost +
+        (rest.length
+          ? intersectionScore(
+              remaining.filter((other) => other !== id),
+              rest,
+            )
+          : 0)
+      if (total < best) {
+        best = total
+        matched = id
+      }
+    }
+    if (matched === undefined) return
+    if (omitted.includes(matched)) return matched
+    remaining = remaining.filter((id) => id !== matched)
   }
 }
 
@@ -565,9 +623,11 @@ function streetScores(
 
   const score = nameMatcher(index, typed, unfinished, costs)
   let anyMatch = false
-  const scores = index.streetNames.map(([name, alias]) => {
+  const scores = index.streetNames.map(([name, alias, normalized]) => {
     let cost = score(name)
     if (alias) cost = Math.min(cost, score(alias))
+    // Prefer a listed street over a generated alias before breaking ties by view or Crashes.
+    if (normalized) cost = Math.min(cost, score(normalized) + QUALITY_UNIT)
     if (name.at(-1) === 'bridge') cost = Math.min(cost, leadingNameScore(typed, name, unfinished))
     if (cost < NO_MATCH) anyMatch = true
     return cost
