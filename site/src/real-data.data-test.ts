@@ -8,17 +8,22 @@ import { siteDataDir } from '../data-dir'
 import { type Count, createCounter } from './count'
 import { type Crashes, readCrashes } from './crashes'
 import { DEFAULT_FILTERS, type FilterState } from './filters'
+import { readNames } from './names'
+import { searchPlaces } from './search'
+import { buildSearchIndex, type Point } from './search-index'
 
 let crashes: Crashes
 let count: (filters: FilterState) => Count
 
-beforeAll(async () => {
-  const read = (file: string) =>
-    readFile(join(siteDataDir(), file)).catch((cause) => {
-      throw new Error(`No ${file} in ${siteDataDir()}. Run \`uv run build-site-data\` first.`, {
-        cause,
-      })
+async function read(file: string) {
+  return readFile(join(siteDataDir(), file)).catch((cause) => {
+    throw new Error(`No ${file} in ${siteDataDir()}. Run \`uv run build-site-data\` first.`, {
+      cause,
     })
+  })
+}
+
+beforeAll(async () => {
   const edition = JSON.parse((await read('edition.json')).toString())
   crashes = await readCrashes(new Uint8Array(await read('crashes.bin.gz')).buffer)
   count = createCounter(crashes, edition.years)
@@ -76,4 +81,165 @@ test('how long a recount takes', () => {
     `Median recount: ${times[times.length >> 1]!.toFixed(2)} ms over ${times.length} recounts` +
       ` of ${crashes.codes.length} groups at ${crashes.latitudes.length} Locations.`,
   )
+})
+
+test('finds Places in the real data', async () => {
+  const names = await readNames(new Uint8Array(await read('names.json.gz')).buffer, crashes)
+  const start = performance.now()
+  const index = buildSearchIndex(crashes, names)
+  const indexing = performance.now() - start
+  const vancouver: Point = [-123.12, 49.28]
+  const nanaimo: Point = [-123.94, 49.17]
+  const main = {
+    kind: 'intersection',
+    municipality: 'Vancouver',
+    streets: ['E Hastings St', 'Main St'],
+  }
+  const langley = {
+    kind: 'intersection',
+    municipality: 'Langley',
+    streets: ['264 St', 'Trans-Canada Hwy'],
+  }
+  const cases = [
+    { place: main, query: 'main and hastings', view: vancouver },
+    { place: main, query: 'hastings and main', view: vancouver },
+    {
+      place: {
+        kind: 'intersection',
+        municipality: 'Vancouver',
+        streets: ['Knight St', 'SE Marine Dr'],
+      },
+      query: 'Knight St & SE Marine Dr',
+    },
+    {
+      place: {
+        kind: 'intersection',
+        municipality: 'Vancouver',
+        streets: ['Commercial Dr', 'E Broadway'],
+      },
+      query: 'commercial and broadway',
+    },
+    { place: langley, query: '264 st and highway 1' },
+    { place: langley, query: '264 st and hwy 1' },
+    { place: langley, query: 'Highway 1 and 264 Street, Langley' },
+    { outcome: 'no-match', query: 'douglas and mckenzie victoria' },
+    {
+      place: {
+        kind: 'intersection',
+        municipality: 'Saanich',
+        streets: ['Douglas St', 'McKenzie Ave'],
+      },
+      query: 'douglas and mckenzie saanich',
+    },
+    {
+      place: {
+        address: 'exact',
+        block: [1728, 1799, 'all'],
+        kind: 'block',
+        municipality: 'Vancouver',
+        streets: ['E 28th Ave'],
+      },
+      query: '1750 E 28th Ave, Vancouver',
+    },
+    {
+      place: {
+        address: 'exact',
+        block: [726, 773, 'all'],
+        kind: 'block',
+        municipality: 'Vancouver',
+        streets: ['E 28th Ave'],
+      },
+      query: '750 east 28th avenue vancouver',
+    },
+    {
+      place: {
+        address: 'exact',
+        block: [8300, 8599, 'all'],
+        kind: 'block',
+        municipality: 'Vancouver',
+        streets: ['Main St'],
+      },
+      query: '8500 main st vancouver',
+    },
+    {
+      place: {
+        address: 'exact',
+        block: [9450, 9467, 'all'],
+        kind: 'block',
+        municipality: 'Chilliwack',
+        streets: ['Robson St'],
+      },
+      query: '9450 robson st chilliwack',
+    },
+    {
+      place: { kind: 'street', municipality: 'Vancouver', streets: ['Robson St'] },
+      query: 'Robson St',
+      view: vancouver,
+    },
+    {
+      place: { kind: 'street', municipality: 'Nanaimo', streets: ['Robson St'] },
+      query: 'Robson St',
+      view: nanaimo,
+    },
+    {
+      place: { kind: 'named', municipality: 'Vancouver', streets: ['Lions Gate Bridge'] },
+      query: 'lions gate bridge',
+    },
+    { place: { kind: 'named', municipality: 'Sparwood', streets: ['Hwy 43'] }, query: 'Hwy 43' },
+    { place: { kind: 'municipality', municipality: 'Kelowna' }, query: 'kelowna' },
+    { place: { kind: 'municipality', municipality: '100 Mile House' }, query: '100 mile house' },
+    { place: { kind: 'municipality', municipality: "Lax Kw'alaams" }, query: 'lax kwalaams' },
+    {
+      place: { kind: 'street', municipality: 'Vancouver', streets: ['Commercial Dr'] },
+      query: 'comercial drive',
+    },
+    { outcome: 'postal-code', query: 'V5K 0A1' },
+    { outcome: 'no-match', query: 'zzqxxy nonexistent place' },
+  ]
+
+  const results = cases.map(({ place, query, view }) => {
+    const start = performance.now()
+    const result = searchPlaces(index, query, view)
+    const ms = performance.now() - start
+    const top = result.kind === 'matches' ? result.places[0] : undefined
+    const streets = top && 'streets' in top ? (place?.streets ?? top.streets).join(' & ') : ''
+    const block = top?.kind === 'block' ? `, ${top.block[0]} to ${top.block[1]}` : ''
+    return {
+      label: !top
+        ? result.kind
+        : streets
+          ? `${streets}${block} (${top.municipality})`
+          : top.municipality,
+      ms,
+      result,
+      top,
+    }
+  })
+
+  const times = results.map(({ ms }) => ms).sort((a, b) => a - b)
+  console.log(
+    `Indexed ${crashes.latitudes.length} Locations in ${indexing.toFixed(2)} ms. ` +
+      `Search median ${times[times.length >> 1]!.toFixed(2)} ms, max ${times.at(-1)!.toFixed(2)} ms.`,
+  )
+  console.table(
+    cases.map(({ query, view }, i) => ({
+      ms: results[i]!.ms.toFixed(2),
+      place: results[i]!.label,
+      query,
+      view: view === vancouver ? 'Vancouver' : view === nanaimo ? 'Nanaimo' : '',
+    })),
+  )
+
+  cases.forEach(({ outcome, place, query }, i) => {
+    const { result, top } = results[i]!
+    if (place) {
+      const { streets, ...details } = place
+      expect(top, query).toMatchObject({
+        ...details,
+        ...(streets && { streets: expect.arrayContaining(streets) }),
+      })
+    } else {
+      expect(result.kind, query).toBe(outcome)
+    }
+  })
 })
