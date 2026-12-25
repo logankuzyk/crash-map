@@ -1,10 +1,11 @@
-import type { Layer } from '@deck.gl/core'
+import type { LayersList } from '@deck.gl/core'
 import { DataFilterExtension, type DataFilterExtensionProps } from '@deck.gl/extensions'
 import { ScatterplotLayer } from '@deck.gl/layers'
 import { MapboxOverlay } from '@deck.gl/mapbox'
 import { type IControl, type Map as MapLibre, MercatorCoordinate } from 'maplibre-gl'
 
 import type { Crashes } from '../crashes'
+import { columns } from './columns'
 import { scaleTop } from './frost'
 import { coreRadius, lightData, locations, nearest, radiusScale } from './lights'
 import { LABELS_START } from './style'
@@ -43,7 +44,9 @@ function opacity(z: number) {
 export function addLights(
   map: MapLibre,
   crashes: Crashes,
+  rise: () => number,
   onPick?: (location: number | undefined) => void,
+  selected?: number,
 ) {
   // deck.gl 9.4 reads transform.height, no longer public in MapLibre 6.
   if (!('transform' in map)) {
@@ -56,10 +59,29 @@ export function addLights(
       },
     })
   }
+  // Clear MapLibre's depth before deck.gl draws on the same canvas.
+  function clearDepth() {
+    map.addLayer(
+      {
+        id: 'clear-depth',
+        render(gl) {
+          if (!rise()) return
+          gl.depthMask(true)
+          gl.clearDepth(1)
+          gl.clear(gl.DEPTH_BUFFER_BIT)
+        },
+        renderingMode: '3d',
+        type: 'custom',
+      },
+      LABELS_START,
+    )
+  }
+  if (map.getLayer(LABELS_START)) clearDepth()
+  else map.once('style.load', clearDepth)
   const overlay = new MapboxOverlay({ interleaved: true, layers: [] })
   map.addControl(overlay as unknown as IControl)
   const points = locations(crashes)
-  let selected: number | undefined
+  let drawColumns: ReturnType<typeof columns>
   let counts: Uint32Array
   let top: number
   let data: ReturnType<typeof lightData>
@@ -67,7 +89,7 @@ export function addLights(
 
   function draw() {
     const zoom = map.getZoom()
-    const layers: Layer[] = [
+    const layers: LayersList = [
       new Glow({
         antialiasing: false,
         beforeId: LABELS_START,
@@ -77,7 +99,7 @@ export function addLights(
         filterRange: [-1, distance ?? 1],
         filterSoftRange: [-1, (distance ?? 1) * 0.72],
         id: 'lights',
-        opacity: opacity(zoom),
+        opacity: opacity(zoom) * (1 - 0.75 * rise()),
         parameters: {
           ...flat,
           blendAlphaDstFactor: 'one',
@@ -91,6 +113,7 @@ export function addLights(
         radiusUnits: 'pixels',
       }),
     ]
+    if (rise() || zoom > 14.8) layers.push(drawColumns(map, rise()))
     if (selected !== undefined) {
       const i = selected
       layers.push(
@@ -119,12 +142,18 @@ export function addLights(
     draw()
   }
 
-  map.on('click', (event) =>
-    pick(nearest(points, counts, MercatorCoordinate.fromLngLat(event.lngLat), map.getZoom(), top)),
-  )
-  map.on('zoom', draw)
+  map.on('click', (event) => {
+    if (rise()) {
+      const { x, y } = event.point
+      const hit = overlay.pickObject({ layerIds: ['columns'], radius: 8, x, y })
+      if (hit?.object) return pick(hit.object.id)
+    }
+    pick(nearest(points, counts, MercatorCoordinate.fromLngLat(event.lngLat), map.getZoom(), top))
+  })
+  map.on('move', draw)
 
   return {
+    selected: () => selected,
     showWithin(km?: number) {
       distance = km
       draw()
@@ -133,6 +162,7 @@ export function addLights(
       counts = values
       top = white
       data = lightData(points, counts, top)
+      drawColumns = columns(points, counts, top, data.attributes.getFillColor.value)
       if (selected !== undefined && !counts[selected]) pick(undefined)
       else draw()
     },

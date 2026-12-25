@@ -88,6 +88,10 @@ author = "Made by [Logan Kuzyk](https://logankuzyk.com). Found a mistake? [Repor
 # ─── Map ────────────────────────────────────────────────────────────────────
 
 [map]
+view = "Map view"
+flat = "Flat"
+columns = "3D"
+north = "Face north"
 # What screen readers call the map.
 title = "Map"
 # Always in a corner of the map.
