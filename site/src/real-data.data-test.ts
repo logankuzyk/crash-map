@@ -314,6 +314,7 @@ test('finds Places in the real data', async () => {
       expect(result.kind, query).toBe(outcome)
     }
   })
+})
 
 test('Locations reopen from their own coordinates', () => {
   // Each one is compared with every other, so a spread of them is enough.
