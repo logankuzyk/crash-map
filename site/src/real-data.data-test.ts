@@ -10,6 +10,7 @@ import { type Count, countByMonth, createCounter } from './count'
 import { type Crashes, readCrashes } from './crashes'
 import { DEFAULT_FILTERS, type FilterState } from './filters'
 import { readView, writeView } from './links'
+import { scaleTop } from './map/frost'
 import { readNames } from './names'
 import { searchPlaces } from './search'
 import { type Bounds, buildSearchIndex, type Point } from './search-index'
@@ -613,4 +614,9 @@ test('Locations reopen from their own coordinates', () => {
       throw new Error(`Location ${i} did not reopen from ${query}.`)
     }
   }
+})
+
+test('Frost adjusts to the Default view and Cyclist', () => {
+  expect(scaleTop(count(DEFAULT_FILTERS).perLocation)).toBe(500)
+  expect(scaleTop(count({ ...DEFAULT_FILTERS, involved: ['cyclist'] }).perLocation)).toBe(20)
 })

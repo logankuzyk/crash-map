@@ -10,7 +10,7 @@ import type {
 export const SOURCE = 'background'
 
 /** Crashes go just under this layer, so place names stay readable over them. */
-export const LABELS_START = 'water-names'
+export const LABELS_START = 'street-names'
 
 const LAND = '#07090d'
 const SEA = '#12243a'
@@ -45,7 +45,7 @@ export function backgroundStyle(tiles: string): StyleSpecification {
       road('highways', ['highway'], HIGHWAY, [0.5, 1.3, 5]),
       {
         filter: ['in', 'kind', 'highway', 'major_road', 'minor_road'],
-        id: 'street-names',
+        id: LABELS_START,
         layout: {
           'symbol-placement': 'line',
           'text-field': NAME,
@@ -61,7 +61,7 @@ export function backgroundStyle(tiles: string): StyleSpecification {
       {
         // Lakes, bays and rivers, but never streams.
         filter: ['all', ['has', 'name'], ['!in', 'kind', 'stream', 'ditch', 'drain', 'canal']],
-        id: LABELS_START,
+        id: 'water-names',
         layout: {
           'text-field': NAME,
           'text-font': FONT,
