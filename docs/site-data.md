@@ -57,7 +57,7 @@ A UTF-8 JSON object describing the same build. Counts are integers. Readers can 
 | `defaultView.casualtyCrashes` | Casualty crashes in the default view                                                                           |
 | `defaultView.crashesByYear`   | Default view totals aligned with `years`                                                                       |
 | `coverage`                    | Array of objects with `region`, `located` and `crashes`. Divide `located` by `crashes` for a region's Coverage |
-| `highlights`                  | The Highlights listed under "Start here", in order, as below                                                   |
+| `highlights`                  | The Highlights offered as search suggestions, in order, as below                                               |
 | `highlightsNote`              | The small text under that list                                                                                 |
 
 Coverage lists Lower Mainland, Vancouver Island, Southern Interior and North Central in that order. Both counts exclude Parking crashes. Crashes in ICBC's `UNKNOWN` region are omitted from Coverage.
@@ -74,7 +74,7 @@ Each Highlight has:
 
 A Location target is `{ "kind": "location", "latitude", "longitude" }`, in millionths of a degree as in `crashes.bin.gz`. An area target is `{ "kind": "area", "name", "bounds" }`, where `name` is `BC` or a Municipality and `bounds` is `[west, south, east, north]` around its Locations, in millionths of a degree.
 
-The words, and `highlightsNote`, are in `words.toml`; `crash_import/highlights.py` says what each Highlight counts and where it goes. Every number in them is counted by the build, in the default view narrowed by the Highlight's filters. The build stops, and leaves the last files in place, when a claim is no longer true: another Location has as many Crashes or more, a share is no longer over half, or a count is zero. Logan approves new wording before it is edited.
+The words, and `highlightsNote`, are in `words.toml`; `crash_import/highlights.py` says what each Highlight counts and where it goes. The build counts Crashes in the Default view narrowed by the Highlight's filters and fills in each Location name from the same rules the map uses. The build stops and leaves the last files in place if another Location ties or overtakes the leader, a Highlight counts zero Crashes, or an area has no Locations. Logan approves new wording before it is edited.
 
 ## `names.json.gz`
 

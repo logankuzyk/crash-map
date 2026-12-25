@@ -74,7 +74,7 @@ _Avoid_: Accuracy, completeness
 The Located crashes counted when no filter is chosen and both switches are off. It leaves out Parking crashes.
 
 **Highlight**:
-A finding listed under "Start here" that opens a set view of the map.
+A finding offered as a suggestion in the search box, which opens a set view of the map.
 _Avoid_: Hotspot, insight, story
 
 **Edition**:
