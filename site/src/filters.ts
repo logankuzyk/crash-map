@@ -1,45 +1,49 @@
 // The map's filters as data, for the controls, the counting and later the links.
 // Each list is in the order the crash file packs its values (see docs/site-data.md).
+// What they are called is in words.toml.
+import words from '@words'
+
+const { filters } = words
 
 export const TIMES = [
-  { hours: 'midnight–6 am', id: 'overnight', name: 'Overnight' },
-  { hours: '6 am–noon', id: 'morning', name: 'Morning' },
-  { hours: 'noon–6 pm', id: 'afternoon', name: 'Afternoon' },
-  { hours: '6 pm–midnight', id: 'evening', name: 'Evening' },
+  { id: 'overnight', ...filters.time.overnight },
+  { id: 'morning', ...filters.time.morning },
+  { id: 'afternoon', ...filters.time.afternoon },
+  { id: 'evening', ...filters.time.evening },
 ] as const
 
 export const INVOLVED = [
-  { id: 'pedestrian', name: 'Pedestrian' },
-  { id: 'cyclist', name: 'Cyclist' },
-  { id: 'motorcycle', name: 'Motorcycle' },
-  { id: 'heavy-vehicle', name: 'Heavy vehicle' },
-  { id: 'animal', name: 'Animal' },
+  { id: 'pedestrian', name: filters.involvement.pedestrian },
+  { id: 'cyclist', name: filters.involvement.cyclist },
+  { id: 'motorcycle', name: filters.involvement.motorcycle },
+  { id: 'heavy-vehicle', name: filters.involvement['heavy-vehicle'] },
+  { id: 'animal', name: filters.involvement.animal },
 ] as const
 
 export const CRASH_TYPES = [
-  { id: 'rear-end', name: 'Rear end' },
+  { id: 'rear-end', name: filters.type['rear-end'] },
   {
     id: 'single-vehicle',
-    name: 'Single vehicle',
-    note: 'Includes most crashes with a pedestrian or cyclist.',
+    name: filters.type['single-vehicle'],
+    note: filters.type['single-vehicle-note'],
   },
-  { id: 'side-impact', name: 'Side impact' },
-  { id: 'sideswipe', name: 'Sideswipe' },
-  { id: 'head-on', name: 'Head on' },
-  { id: 'other', name: 'Other' },
-  { id: 'unclear', name: 'Unclear' },
+  { id: 'side-impact', name: filters.type['side-impact'] },
+  { id: 'sideswipe', name: filters.type.sideswipe },
+  { id: 'head-on', name: filters.type['head-on'] },
+  { id: 'other', name: filters.type.other },
+  { id: 'unclear', name: filters.type.unclear },
 ] as const
 
 /** What each control is called. The years to choose from are the Edition's, in `edition.json`. */
 export const FILTER_NAMES = {
-  casualtyOnly: 'Injury or death only',
-  includeParking: 'Include parking lots and parked vehicles',
-  involved: 'Involved',
-  reset: 'Reset filters',
-  times: 'Time of day',
-  types: 'Crash type',
-  years: 'Year',
-} as const
+  casualtyOnly: filters.casualty_only,
+  includeParking: filters.include_parking,
+  involved: filters.involved,
+  reset: filters.reset,
+  times: filters.times,
+  types: filters.types,
+  years: filters.years,
+}
 
 export type CrashTypeId = (typeof CRASH_TYPES)[number]['id']
 export type InvolvedId = (typeof INVOLVED)[number]['id']

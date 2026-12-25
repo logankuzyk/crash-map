@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 
 import { About, type Edition } from './about.tsx'
+import type { Words } from './words-shape.ts'
 
 interface Page {
   body: ReactNode
@@ -10,25 +11,24 @@ interface Page {
   title: string
 }
 
-const TAGLINE = 'Explore five years of crashes reported to ICBC, corner by corner.'
-
 /** Keyed by the HTML file's path under `site/`. */
-export function createPages(edition: Edition): Record<string, Page> {
+export function createPages(edition: Edition, words: Words): Record<string, Page> {
+  const { about, site } = words
   return {
     '/about.html': {
-      body: <About edition={edition} tagline={TAGLINE} />,
-      description: TAGLINE,
-      title: 'About · BC Crash Map',
+      body: <About edition={edition} words={words} />,
+      description: site.tagline,
+      title: about.title,
     },
     '/index.html': {
       body: (
         <main>
-          <h1>BC Crash Map</h1>
-          <p>{TAGLINE}</p>
+          <h1>{site.name}</h1>
+          <p>{site.tagline}</p>
         </main>
       ),
-      description: TAGLINE,
-      title: 'BC Crash Map',
+      description: site.tagline,
+      title: site.name,
     },
   }
 }

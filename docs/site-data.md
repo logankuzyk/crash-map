@@ -73,7 +73,7 @@ Each Highlight has:
 
 A Location target is `{ "kind": "location", "latitude", "longitude" }`, in millionths of a degree as in `crashes.bin.gz`. An area target is `{ "kind": "area", "name", "bounds" }`, where `name` is `BC` or a Municipality and `bounds` is `[west, south, east, north]` around its Locations, in millionths of a degree.
 
-The words are in `crash_import/highlights.py`, and every number in them is counted by the build, in the default view narrowed by the Highlight's filters. The build stops, and leaves the last files in place, when a claim is no longer true: another Location has as many Crashes or more, a share is no longer over half, or a count is zero. Logan approves new wording before it is edited.
+The words, and `highlightsNote`, are in `words.toml`; `crash_import/highlights.py` says what each Highlight counts and where it goes. Every number in them is counted by the build, in the default view narrowed by the Highlight's filters. The build stops, and leaves the last files in place, when a claim is no longer true: another Location has as many Crashes or more, a share is no longer over half, or a count is zero. Logan approves new wording before it is edited.
 
 ## `names.json.gz`
 

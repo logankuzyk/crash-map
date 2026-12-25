@@ -7,6 +7,7 @@ import { defineConfig } from 'vitest/config'
 import { siteDataDir } from './site/data-dir.ts'
 import type { Edition } from './site/src/about.tsx'
 import { createPages } from './site/src/pages.tsx'
+import { readWords, words, WORDS_FILE } from './site/words-file.ts'
 
 const root = resolve(import.meta.dirname, 'site')
 const fixtureDir = resolve(root, 'fixtures/data')
@@ -30,12 +31,12 @@ export default defineConfig(({ isPreview, mode }) => {
         input: [resolve(root, 'index.html'), resolve(root, 'about.html')],
       },
     },
-    plugins: isPreview ? [] : [prerender(dataDir)],
+    plugins: isPreview ? [] : [words(), prerender(dataDir)],
     // For the loader: Vite's dev and preview servers send a `.gz` file with
     // `Content-Encoding: gzip`, so `fetch` hands it over already unpacked. Other hosts may not, so
     // check for gzip's first two bytes (1f 8b) before unpacking.
     resolve: {
-      alias: { '@': resolve(root, 'src'), '@data': dataDir },
+      alias: { '@': resolve(root, 'src'), '@data': dataDir, '@words': WORDS_FILE },
     },
     root,
     server: {
@@ -53,16 +54,15 @@ export default defineConfig(({ isPreview, mode }) => {
 /** Puts each page's words and head tags into its HTML file. */
 function prerender(dataDir: string): Plugin {
   const edition = JSON.parse(readFileSync(resolve(dataDir, 'edition.json'), 'utf8')) as Edition
-  const pages = createPages(edition)
   return {
     name: 'prerender',
     transformIndexHtml(html, { path }) {
-      const page = pages[path]
+      const page = createPages(edition, readWords())[path]
       if (!page) return
       return {
         html: html.replace('<!--page-->', () => renderToStaticMarkup(page.body)),
         tags: [
-          { children: page.title, injectTo: 'head', tag: 'title' },
+          { children: renderToStaticMarkup(page.title), injectTo: 'head', tag: 'title' },
           {
             attrs: { content: page.description, name: 'description' },
             injectTo: 'head',

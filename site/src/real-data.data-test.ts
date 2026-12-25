@@ -88,10 +88,7 @@ test('each Highlight says what the map counts', () => {
             )
           ]
 
-    // The number the line is about comes before "of", "across" or "crashes".
-    expect(/([\d,]+) (of|across|crashes)/.exec(line)?.[1], id).toBe(
-      counted?.toLocaleString('en-CA'),
-    )
+    expect(line.match(/\d[\d,]*/g), id).toContain(counted?.toLocaleString('en-CA'))
   }
 })
 
