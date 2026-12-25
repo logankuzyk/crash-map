@@ -1,7 +1,7 @@
 import type { LayerSpecification } from 'maplibre-gl'
 import { expect, test } from 'vitest'
 
-import { backgroundStyle } from './style'
+import { backgroundStyle, LABELS_START } from './style'
 
 const style = backgroundStyle('pmtiles://https://tiles.example/bc.pmtiles')
 const layer = (id: string) => style.layers.find((found) => found.id === id) as LayerSpecification
@@ -30,4 +30,8 @@ test('enlarges the tile above where the file leaves tiles out', () => {
     sparse: true,
     url: 'pmtiles://https://tiles.example/bc.pmtiles',
   })
+})
+
+test('inserts the lights below the first label', () => {
+  expect(style.layers.find((layer) => layer.type === 'symbol')?.id).toBe(LABELS_START)
 })

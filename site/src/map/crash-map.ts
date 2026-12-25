@@ -4,6 +4,8 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import { addProtocol, Map as MapLibre, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
+import type { Crashes } from '../crashes'
+import type { addLights } from './overlay'
 import { backgroundStyle, SOURCE } from './style'
 import { PROTOCOL, tileProtocol } from './tiles'
 
@@ -19,6 +21,8 @@ export type MapProblem = 'background-map' | 'no-webgl'
 export interface MapOptions {
   /** The background map file's address. */
   backgroundMap: string
+  /** Index in the crash file, or undefined when the selection clears. */
+  onPick?: (location: number | undefined) => void
   /** Without it, a problem is only logged. */
   onProblem?: (problem: MapProblem) => void
   /** What screen readers call the map. */
@@ -46,7 +50,14 @@ export function openMap(container: HTMLElement, options: MapOptions): CrashMap |
 export class CrashMap {
   readonly map: MapLibre
 
-  constructor(container: HTMLElement, options: MapOptions) {
+  private frame = 0
+  private lights?: ReturnType<typeof addLights>
+  private readonly opening = new AbortController()
+
+  constructor(
+    container: HTMLElement,
+    private readonly options: MapOptions,
+  ) {
     if (!protocolAdded) {
       setWorkerUrl(workerUrl)
       addProtocol(
@@ -64,7 +75,7 @@ export class CrashMap {
       fitBoundsOptions: { padding: 10 },
       locale: { 'Map.Title': options.title },
       maxBounds: [-175, 25, -75, 74],
-      maxPitch: 65,
+      maxPitch: 0,
       maxZoom: 18.5,
       minZoom: 3,
       pitch: 0,
@@ -72,6 +83,13 @@ export class CrashMap {
       style: backgroundStyle(tiles),
     })
     shown = this.map
+    for (const type of ['pointerdown', 'wheel', 'keydown']) {
+      container.addEventListener(type, this.skip, {
+        capture: true,
+        passive: true,
+        signal: this.opening.signal,
+      })
+    }
     this.map.on('error', (event) => {
       if ('sourceId' in event && event.sourceId === SOURCE) {
         report(options, 'background-map', event.error)
@@ -82,8 +100,38 @@ export class CrashMap {
   }
 
   remove(): void {
+    this.opening.abort()
+    cancelAnimationFrame(this.frame)
     if (shown === this.map) shown = undefined
     this.map.remove()
+  }
+
+  /** A recount may reuse the same array. Pass a top to override the province-wide scale. */
+  setCounts(counts: Uint32Array, top?: number) {
+    this.lights?.update(counts, top)
+  }
+
+  /** Attach the overlay once the crash file and deck.gl have both arrived. */
+  showCrashes(add: typeof addLights, crashes: Crashes, counts: Uint32Array) {
+    this.lights = add(this.map, crashes, this.options.onPick)
+    const play =
+      !this.opening.signal.aborted && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    this.lights.update(counts)
+    if (!play) return this.opening.abort()
+    const start = performance.now()
+    const tick = () => {
+      const t = (performance.now() - start) / 2600
+      if (t >= 1) return this.skip()
+      this.lights?.showWithin(0.2 + 45 * t ** 2.2)
+      this.frame = requestAnimationFrame(tick)
+    }
+    tick()
+  }
+
+  private skip = () => {
+    this.opening.abort()
+    cancelAnimationFrame(this.frame)
+    this.lights?.showWithin()
   }
 }
 
