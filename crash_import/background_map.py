@@ -17,6 +17,7 @@ from crash_import.paths import data_dir
 
 BUILD_INDEX = "https://build-metadata.protomaps.dev/builds.json"
 BUILD_URL = "https://build.protomaps.com"
+USER_AGENT = "crash-map (+https://github.com/logankuzyk/crash-map)"
 BOUNDARY = Path(__file__).with_name("bc-boundary.geojson")
 SIZE_LIMIT = 512_000_000
 MIN_FREE_SPACE = 900_000_000 + 2_500_000_000
@@ -74,7 +75,9 @@ def _build_date(value: str) -> str:
 
 
 def _latest_build() -> str:
-    with urllib.request.urlopen(BUILD_INDEX, timeout=60) as response:
+    # Protomaps refuses Python's default User-Agent, so say who is asking.
+    request = urllib.request.Request(BUILD_INDEX, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=60) as response:
         index = json.load(response)
     if not isinstance(index, list):
         raise ValueError(f"Expected a list of builds at {BUILD_INDEX}.")
