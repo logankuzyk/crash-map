@@ -15,11 +15,13 @@ from crash_import.edition import CHECKED_COUNTS, RECORDED_DATES, export_kept_wor
 from crash_import.errors import ImportStopped
 from crash_import.paths import data_dir
 from crash_import.site_binary import read_totals, write_crashes
+from crash_import.site_names import write_names
 from crash_import.site_rows import SiteRows, read_site_rows
 
 EDITION_NAME = re.compile(r"(\d{4})-(\d{4})_(\d{4}-\d{2}-\d{2})")
 CRASHES = "crashes.bin.gz"
 SUMMARY = "edition.json"
+NAMES = "names.json.gz"
 
 # Published build totals for the 2021–2025 Edition. Check them on every real rebuild.
 CHECKED_SITE_TOTALS = {
@@ -71,12 +73,12 @@ def main() -> None:
         sys.exit(f"Site data build stopped. {stopped}")
 
     print(f"Edition: {kept.name}")
-    for file in (CRASHES, SUMMARY):
+    for file in (CRASHES, SUMMARY, NAMES):
         print(f"{out / file} ({(out / file).stat().st_size:,} bytes)")
 
 
 def build_site_data(kept: Path, out: Path) -> None:
-    """Read and check an Edition, then publish both files after the checks pass."""
+    """Read and check an Edition, then publish the files after the checks pass."""
     if not kept.is_dir():
         raise ImportStopped(f"No kept Edition at {kept}.")
     if out.resolve().is_relative_to(kept.resolve()):
@@ -115,7 +117,9 @@ def build_site_data(kept: Path, out: Path) -> None:
                 )
 
         summary = _summary(name, recorded_date, years, rows)
-        write_crashes(stage / CRASHES, rows.groups)
+        ordered = sorted(rows.groups, key=lambda point: (point[1], point[0]))
+        write_crashes(stage / CRASHES, rows.groups, ordered)
+        write_names(stage / NAMES, rows.names, ordered)
         expected_totals = (rows.located, rows.default_by_year.total(), rows.casualty)
         totals = read_totals(stage / CRASHES)
         if totals != expected_totals:
@@ -123,7 +127,7 @@ def build_site_data(kept: Path, out: Path) -> None:
                 f"Crash file totals {totals} don't match the rows {expected_totals}."
             )
         (stage / SUMMARY).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-        for file in (CRASHES, SUMMARY):
+        for file in (CRASHES, SUMMARY, NAMES):
             os.replace(stage / file, out / file)
 
 

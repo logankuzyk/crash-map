@@ -13,6 +13,22 @@ from crash_import.site_data import build_site_data
 
 NAME = "2024-2025_2026-01-02-invented-streets"
 FIXTURE = Path(__file__).resolve().parents[1] / "site" / "fixtures" / "data"
+# Adjacent Blocks on Kite Lane have a gap in house numbers and are about 220 m apart.
+PLACES = {
+    0: ("49.123451", "KITE LANE & SE 28TH AVE & KITE LANE OFFRAMP & TURNING LANE"),
+    1: ("49.123451", "A RD & KITE LANE"),
+    2: ("49.123452", "BRAMBLE PATH & TERN WAY"),
+    4: ("49.124900", "KITE LANE # 000101 TO 000199 odd"),
+    5: ("49.126900", "KITE LANE # 000200 TO 000299"),
+    6: ("49.128900", "KITE LANE # 000400 TO 000499 even"),
+    8: ("49.130900", "10A RD & W 4TH AVE"),
+    9: ("49.132900", "JUNIPER-FERN BRIDGE"),
+    11: ("49.134900", "KITE LANE # 000100 TO 000199"),
+    12: ("49.136900", "KITE LANE & NO 5 RD"),
+    13: ("49.138900", "KITE LANE & MCKENZIE RD"),
+    14: ("49.140900", "HUDSON'S WAY"),
+    15: ("49.142900", "TERN WAY # 000301 TO 000399"),
+}
 ROWS = [
     {
         "DATE_OF_LOSS_YEAR": 2024 + i % 2,
@@ -41,10 +57,10 @@ ROWS = [
             "UNDETERMINED",
             "CONFLICTED",
         )[i % 11],
-        "LATITUDE": "" if i in (3, 7, 10) else "49.123452" if i == 2 else "49.123451",
-        "LONGITUDE": "" if i in (3, 7, 10) else "-123.234561",
-        "ROAD_LOCATION_DESCRIPTION": "Bramble Path & Tern Way" if i == 2 else "Kite Lane",
-        "MUNICIPALITY_NAME": "Fern Harbour" if i % 2 else "Juniper Bay",
+        "LATITUDE": PLACES.get(i, ("", ""))[0],
+        "LONGITUDE": "-123.234561" if i in PLACES else "",
+        "ROAD_LOCATION_DESCRIPTION": PLACES.get(i, ("", ""))[1],
+        "MUNICIPALITY_NAME": "JUNIPER BAY" if i < 11 else "FERN HARBOUR",
         "REGION": (
             "LOWER MAINLAND",
             "VANCOUVER ISLAND",
@@ -100,7 +116,7 @@ def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         "recordedDate": "2026-01-02",
         "crashes": 21,
         "unlocatedCrashes": 3,
-        "locations": 2,
+        "locations": 12,
         "defaultView": {"crashes": 15, "casualtyCrashes": 6, "crashesByYear": [11, 4]},
         "coverage": [
             {"region": "Lower Mainland", "located": 7, "crashes": 8},
@@ -112,29 +128,73 @@ def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     packed = (out / "crashes.bin.gz").read_bytes()
     assert packed[4:8] == bytes(4)  # gzip mtime
     raw = gzip.decompress(packed)
-    assert struct.unpack_from("<4sIII", raw) == (b"CRSH", 1, 2, 13)
-    assert struct.unpack_from("<iiiiHH", raw, 16) == (
-        -123234561,
-        -123234561,
-        49123451,
-        49123452,
-        12,
-        1,
-    )
-    codes = struct.unpack_from("<13H", raw, 36)
-    counts = struct.unpack_from("<13H", raw, 62)
-    assert len(raw) == 88
-    assert (1792, 6) in zip(codes[:12], counts[:12], strict=True)
-    assert (codes[-1], counts[-1]) == (1096, 1)
+    assert struct.unpack_from("<4sIII", raw) == (b"CRSH", 1, 12, 13)
+    assert struct.unpack_from("<2i", raw, 16) == (-123234561, -123234561)
+    assert struct.unpack_from("<2i", raw, 64) == (49123451, 49123452)
+    assert struct.unpack_from("<12H", raw, 112) == (2, *([1] * 11))
+    codes = struct.unpack_from("<13H", raw, 136)
+    counts = struct.unpack_from("<13H", raw, 162)
+    assert len(raw) == 188
+    assert list(zip(codes[:3], counts[:3], strict=True)) == [(1792, 6), (17185, 1), (1096, 1)]
 
     if os.environ.get("REFRESH_SITE_FIXTURE") == "1":
         FIXTURE.mkdir(parents=True, exist_ok=True)
         (FIXTURE / "crashes.bin.gz").write_bytes(packed)
         (FIXTURE / "edition.json").write_bytes((out / "edition.json").read_bytes())
+        (FIXTURE / "names.json.gz").write_bytes((out / "names.json.gz").read_bytes())
     message = "Refresh with REFRESH_SITE_FIXTURE=1 uv run pytest tests/test_site_data.py -k fixture"
     assert (FIXTURE / "crashes.bin.gz").is_file(), message
     assert raw == gzip.decompress((FIXTURE / "crashes.bin.gz").read_bytes()), message
     assert (out / "edition.json").read_bytes() == (FIXTURE / "edition.json").read_bytes(), message
+    assert gzip.decompress((out / "names.json.gz").read_bytes()) == gzip.decompress(
+        (FIXTURE / "names.json.gz").read_bytes()
+    ), message
+
+
+def test_builds_names_in_crash_file_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    kept = kept_edition(tmp_path, monkeypatch)
+    out = tmp_path / "site"
+
+    build_site_data(kept, out)
+
+    packed = (out / "names.json.gz").read_bytes()
+    assert packed[4:8] == bytes(4)
+    names = json.loads(gzip.decompress(packed))
+    assert names["kind"][:3] == ["intersection", "intersection", "block"]
+    assert [names["streets"][i] for i in names["streetIds"][0]] == [
+        "Kite Lane",
+        "SE 28th Ave",
+        "Kite Lane Offramp",
+        "Turning Lane",
+    ]
+    assert [names["streets"][i] for i in names["streetIds"][1]] == ["Bramble Path", "Tern Way"]
+    assert names["block"][2:5] == [[101, 199, "odd"], [200, 299, "all"], [400, 499, "even"]]
+    assert names["kind"][6] == "named"
+    assert [names["streets"][i] for i in names["streetIds"][6]] == ["Juniper-Fern Bridge"]
+    assert "10A Rd" in names["streets"]
+    assert "W 4th Ave" in names["streets"]
+    assert "McKenzie Rd" in names["streets"]
+    assert "Hudson's Way" in names["streets"]
+    assert names["municipalities"][names["municipalityId"][0]] == "Juniper Bay"
+
+
+def test_names_rank_by_crashes_then_alphabetically(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = kept_edition(tmp_path, monkeypatch)
+    out = tmp_path / "site"
+    rows = ROWS.copy()
+    rows[1] = rows[1] | {"TOTAL_CRASHES": 6}
+    write_export(kept, rows)
+    (kept / "edition.json").write_text(
+        json.dumps({"counts": {"rows": 17, "crashes": 26, "located_rows": 14}})
+    )
+
+    build_site_data(kept, out)
+
+    with gzip.open(out / "names.json.gz", "rt") as file:
+        names = json.load(file)
+    assert [names["streets"][i] for i in names["streetIds"][0]] == ["A Rd", "Kite Lane"]
 
 
 @pytest.mark.parametrize(
@@ -171,6 +231,7 @@ def test_rejects_new_values_even_for_unlocated_crashes(
     ("changes", "message"),
     [
         ({"TOTAL_CRASHES": 4}, "recorded counts"),
+        ({"MUNICIPALITY_NAME": "FERN HARBOUR"}, "two Municipalities"),
         ({"LATITUDE": "49.1234511"}, "merge Locations"),
     ],
 )
@@ -279,5 +340,5 @@ def test_build_output_is_independent_of_the_crash_table_order(
     write_export(kept, list(reversed(ROWS)))
     build_site_data(kept, second)
 
-    for name in ("crashes.bin.gz", "edition.json"):
+    for name in ("crashes.bin.gz", "edition.json", "names.json.gz"):
         assert (first / name).read_bytes() == (second / name).read_bytes()
