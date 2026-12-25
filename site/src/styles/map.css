@@ -9,6 +9,7 @@
 }
 
 main {
+  max-width: calc(100vw - 148px);
   pointer-events: none;
   position: relative;
   z-index: 1;
@@ -26,5 +27,50 @@ main {
 
   a {
     color: inherit;
+  }
+}
+
+.map-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+  @media (max-width: 760px) {
+    top: 64px;
+    right: 10px;
+  }
+  > * > * {
+    display: flex;
+    background: color-mix(in srgb, var(--carbon) 94%, transparent);
+    border: 1px solid var(--border-dim);
+    color: var(--snow);
+  }
+  > * > button,
+  [data-slot='segmented-control-item'] {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    height: 44px;
+    cursor: pointer;
+  }
+  [data-slot='segmented-control-item'] {
+    padding: 0 10px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    min-width: 52px;
+    height: 42px;
+    font-size: var(--text-sm);
+  }
+  [data-checked] {
+    background: var(--frost);
+    color: var(--obsidian);
+  }
+  :focus-visible {
+    outline: 2px solid var(--snow);
+    outline-offset: 2px;
   }
 }
