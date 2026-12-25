@@ -150,7 +150,7 @@ def build_highlights(highlights: tuple[Highlight, ...], rows: SiteRows) -> list[
                 shown = {"kind": "area", "name": target.name, "bounds": bounds}
 
         percent = round(100 * crashes / whole) if whole else 0
-        if not crashes:
+        if not counts.total():
             problem = "It counts 0 crashes."
         elif highlight.over_half and 2 * crashes <= whole:
             problem = (

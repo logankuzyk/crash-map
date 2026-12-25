@@ -553,6 +553,17 @@ def test_stops_when_a_share_is_no_longer_over_half(
     assert "1 of 2 crashes, 50.0%" in message
 
 
+def test_names_the_leader_when_the_location_in_the_words_is_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = kept_edition(tmp_path, monkeypatch)
+    # ICBC can move a point slightly from one Edition to the next.
+    moved = replace(HIGHLIGHTS[1], target=Spot(49_123_459, -123_234_561))
+
+    with pytest.raises(ImportStopped, match="KITE LANE .* at 49.123451, .*: 6 crashes, against 0"):
+        build(kept, tmp_path / "site", (moved,))
+
+
 @pytest.mark.parametrize("highlight", [HIGHLIGHTS[3], HIGHLIGHTS[5]], ids=lambda h: h.id)
 def test_stops_when_a_highlight_counts_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, highlight: Highlight
