@@ -8,23 +8,23 @@ The map for v1 is **Map: Crash map v1** (https://app.notion.com/p/44156feeec9281
 
 ## Schema
 
-| Property                    | Type                  | Values / notes                                                                                                                           |
-| --------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `Name`                      | title                 | —                                                                                                                                        |
-| `userDefined:ID`            | auto-increment number | the ticket number, written `BOT-42`, and `bot-42` in branch names                                                                        |
-| `Repo`                      | select                | `crash-map` for this repo                                                                                                                |
-| `Status`                    | select                | `Not started`, `In progress`, `In review`, `Done`, `Archived` (decided against, or out of scope)                                         |
-| `Type`                      | select                | `map`, `phase`, `research`, `prototype`, `grilling`, `task`, `build`: wayfinder's hierarchy levels, not a triage field                   |
-| `Category`                  | select                | `bug`, `enhancement`: the triage category role                                                                                           |
-| `Triage`                    | select                | `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`: the triage state role                                     |
-| `Priority`                  | select                | `High`, `Normal`, `Low`                                                                                                                  |
-| `Project`                   | relation              | the Crash map project                                                                                                                    |
-| `Agent`                     | select                | `Claude`, `Codex`: which coding agent has it                                                                                             |
-| `Thread`                    | text                  | the T3 Code thread working on it                                                                                                         |
-| `Assignee`                  | person                | set when a session claims the ticket                                                                                                     |
-| `PR`                        | text                  | the GitHub PR for this ticket, once one exists                                                                                           |
-| `Parent item` / `Sub-items` | relation              | the map → ticket hierarchy                                                                                                               |
-| `Blocked by` / `Blocking`   | relation              | dependency edges                                                                                                                         |
+| Property                    | Type                  | Values / notes                                                                                                         |
+| --------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `Name`                      | title                 | —                                                                                                                      |
+| `userDefined:ID`            | auto-increment number | the ticket number, written `BOT-42`, and `bot-42` in branch names                                                      |
+| `Repo`                      | select                | `crash-map` for this repo                                                                                              |
+| `Status`                    | select                | `Not started`, `In progress`, `In review`, `Done`, `Archived` (decided against, or out of scope)                       |
+| `Type`                      | select                | `map`, `phase`, `research`, `prototype`, `grilling`, `task`, `build`: wayfinder's hierarchy levels, not a triage field |
+| `Category`                  | select                | `bug`, `enhancement`: the triage category role                                                                         |
+| `Triage`                    | select                | `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`: the triage state role                   |
+| `Priority`                  | select                | `High`, `Normal`, `Low`                                                                                                |
+| `Project`                   | relation              | the Crash map project                                                                                                  |
+| `Agent`                     | select                | `Claude`, `Codex`: which coding agent has it                                                                           |
+| `Thread`                    | text                  | the T3 Code thread working on it                                                                                       |
+| `Assignee`                  | person                | set when a session claims the ticket                                                                                   |
+| `PR`                        | text                  | the GitHub PR for this ticket, once one exists                                                                         |
+| `Parent item` / `Sub-items` | relation              | the map → ticket hierarchy                                                                                             |
+| `Blocked by` / `Blocking`   | relation              | dependency edges                                                                                                       |
 
 ## Conventions
 
