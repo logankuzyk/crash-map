@@ -8,6 +8,7 @@ import { siteDataDir } from '../data-dir'
 import { type Count, createCounter } from './count'
 import { type Crashes, readCrashes } from './crashes'
 import { DEFAULT_FILTERS, type FilterState } from './filters'
+import { readView, writeView } from './links'
 
 let crashes: Crashes
 let count: (filters: FilterState) => Count
@@ -76,4 +77,18 @@ test('how long a recount takes', () => {
     `Median recount: ${times[times.length >> 1]!.toFixed(2)} ms over ${times.length} recounts` +
       ` of ${crashes.codes.length} groups at ${crashes.latitudes.length} Locations.`,
   )
+})
+
+test('every Location reopens from its own coordinates', () => {
+  for (let i = 0; i < crashes.latitudes.length; i++) {
+    const location = {
+      latitude: crashes.latitudes[i]! / 1e6,
+      longitude: crashes.longitudes[i]! / 1e6,
+    }
+    const query = writeView({ filters: DEFAULT_FILTERS, location })
+    const reopened = readView(query, [], crashes).location
+    if (reopened?.latitude !== location.latitude || reopened.longitude !== location.longitude) {
+      throw new Error(`Location ${i} did not reopen from ${query}.`)
+    }
+  }
 })
