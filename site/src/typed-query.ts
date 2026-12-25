@@ -342,17 +342,6 @@ function createNames(index: SearchIndex, years: readonly number[]) {
 
     isMunicipality,
 
-    /** Whether a street or Municipality name is, or starts with, what was typed. */
-    startsName(typed: string): boolean {
-      written ??= [
-        ...index.names.streets.filter(
-          (_, id) => index.searchableStreets[id] || index.names.streetAliases[id],
-        ),
-        ...index.names.municipalities,
-      ].map((name) => nameWords(name).join(' '))
-      return written.some((name) => name === typed || name.startsWith(typed))
-    },
-
     /** Makes one word of a street name typed as two, such as "morning star". */
     join(text: string): string {
       const tokens = tokensIn(text)
@@ -369,6 +358,17 @@ function createNames(index: SearchIndex, years: readonly number[]) {
         }
       }
       return text
+    },
+
+    /** Whether a street or Municipality name is, or starts with, what was typed. */
+    startsName(typed: string): boolean {
+      written ??= [
+        ...index.names.streets.filter(
+          (_, id) => index.searchableStreets[id] || index.names.streetAliases[id],
+        ),
+        ...index.names.municipalities,
+      ].map((name) => nameWords(name).join(' '))
+      return written.some((name) => name === typed || name.startsWith(typed))
     },
   }
 }
