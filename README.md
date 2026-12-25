@@ -16,6 +16,8 @@ This downloads ICBC's workbook, keeps an untouched copy, and exports the crash t
 
 Run `uv run build-site-data` to build the files the site loads from the newest kept Edition. See [docs/site-data.md](docs/site-data.md) for the formats.
 
+Build the tiles behind the Crashes with `uv run build-background-map`. See [docs/background-map.md](docs/background-map.md).
+
 ## Credit
 
 Contains information licensed under ICBC's [Open Data Licence](https://www.icbc.com/policies/open-data-licence).

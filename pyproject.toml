@@ -10,6 +10,7 @@ dependencies = [
 [project.scripts]
 import-crashes = "crash_import.cli:main"
 build-site-data = "crash_import.site_data:main"
+build-background-map = "crash_import.background_map:main"
 
 [dependency-groups]
 dev = ["mypy", "pytest", "ruff"]
