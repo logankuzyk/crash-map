@@ -167,9 +167,44 @@ title = "Overnight, {percent}% of crashes involve a single vehicle"
 line = "{crashes} of {whole} crashes, midnight to 6 am"
 
 
+# ─── Location names ─────────────────────────────────────────────────────────
+
+[location_names]
+and = "{first} and {second}"
+and_three = "{first}, {second} and {third}"
+at = "{first} at {second}"
+block_range = "{first}–{last} {street}"
+block_single = "{first} {street}"
+highway = "Highway {number}"
+highways = "Highways {first} and {second}"
+
+[location_names.features]
+access_road = "an access road"
+bus_lane = "a bus lane"
+cemetery_access = "a cemetery entrance"
+emergency_lane = "an emergency lane"
+fire_lane = "a fire lane"
+highway_ramp = "a highway ramp"
+hospital_access = "a hospital entrance"
+industrial_access = "an industrial entrance"
+institutional_access = "an entrance"
+mall_access = "a mall entrance"
+park_access = "a park entrance"
+parking_access = "a parking lot entrance"
+parking_lot = "a parking lot"
+private_driveway = "a driveway"
+ramp = "a ramp"
+scale_access = "a weigh scale"
+turning_lane = "a turning lane"
+unnamed_lane = "an unnamed lane"
+unsigned = "an unnamed road"
+utility_access = "a utility road"
+
+
 # ─── Search ─────────────────────────────────────────────────────────────────
 
 [search]
+also_street = "{municipality} · also {street}"
 # Nothing matches what was typed.
 no_match = "No match. Either no mapped crashes were reported there, or it's spelled differently. Try a nearby intersection, or “cyclist crashes in Kelowna”."
 # Only a postal code was typed.

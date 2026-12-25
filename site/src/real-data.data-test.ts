@@ -1,5 +1,6 @@
 // `npm run test:data`: the counts on the real 2021–2025 files, against figures counted
 // independently from ICBC's table. Not part of `npm test`, which runs without the data.
+import words from '@words'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -12,6 +13,7 @@ import { readView, writeView } from './links'
 import { readNames } from './names'
 import { searchPlaces } from './search'
 import { type Bounds, buildSearchIndex, type Point } from './search-index'
+import { fill } from './words-shape'
 
 let crashes: Crashes
 let years: number[]
@@ -148,6 +150,7 @@ test('finds Places in the real data', async () => {
   const langley = {
     kind: 'intersection',
     municipality: 'Langley',
+    name: 'Highway 1 at 264 St',
     streets: ['264 St', 'Trans-Canada Hwy'],
   }
   const mainBlock = {
@@ -158,12 +161,35 @@ test('finds Places in the real data', async () => {
     streets: ['Main St'],
   }
   const cases = [
+    {
+      place: {
+        alsoStreet: 'E 7th Ave',
+        kind: 'intersection',
+        municipality: 'Vancouver',
+        name: 'Main St and Kingsway',
+        streets: ['E 7th Ave', 'Kingsway', 'Main St'],
+      },
+      query: 'Main and E 7th Ave, Vancouver',
+    },
+    {
+      place: {
+        kind: 'intersection',
+        municipality: 'Vancouver',
+        name: 'Main St and Kingsway',
+      },
+      query: 'Main St and Kingsway, Vancouver',
+    },
+    {
+      place: { kind: 'intersection', name: 'Arthur Dr, Deltaport Way and 53 St' },
+      query: 'Arthur Dr, Deltaport Way and 53 St, Delta',
+    },
     { place: main, query: 'main and hastings', view: vancouver },
     { place: main, query: 'hastings and main', view: vancouver },
     {
       place: {
         kind: 'intersection',
         municipality: 'Vancouver',
+        name: 'Knight St and SE Marine Dr',
         streets: ['Knight St', 'SE Marine Dr'],
       },
       query: 'Knight St & SE Marine Dr',
@@ -175,6 +201,22 @@ test('finds Places in the real data', async () => {
         streets: ['Commercial Dr', 'E Broadway'],
       },
       query: 'commercial and broadway',
+    },
+    {
+      place: { kind: 'intersection', name: 'Highway 91 at Cliveden Ave' },
+      query: 'Highway 91 and Cliveden Ave, Delta',
+    },
+    {
+      place: { kind: 'intersection', name: 'Highway 1 at Mt Lehman Rd' },
+      query: 'Highway 1 at Mt Lehman Rd, Abbotsford',
+    },
+    {
+      place: { kind: 'intersection', name: 'King George Blvd and 88 Ave' },
+      query: 'King George Blvd and 88 Ave, Surrey',
+    },
+    {
+      place: { kind: 'intersection', name: 'Highway 91 at Nordel Way' },
+      query: 'Highway 91 and Nordel Way, Delta',
     },
     { place: langley, query: '264 st and highway 1' },
     { place: langley, query: '264 st and hwy 1' },
@@ -478,16 +520,20 @@ test('finds Places in the real data', async () => {
     const result = searchPlaces(index, query, view)
     const ms = performance.now() - start
     const top = result.kind === 'matches' ? result.places[0] : undefined
-    const streets = top && 'streets' in top ? top.streets.join(' & ') : ''
-    const block = top?.kind === 'block' ? `, ${top.block[0]} to ${top.block[1]}` : ''
+    const name = top && 'name' in top ? top.name : top?.kind === 'street' ? top.streets[0] : ''
+    const municipality =
+      top &&
+      ('alsoStreet' in top && top.alsoStreet
+        ? fill(words.search.also_street, { municipality: top.municipality, street: top.alsoStreet })
+        : top.municipality)
     const address = top?.kind === 'block' && top.address === 'nearest' ? 'Nearest Block: ' : ''
     const wholeStreet =
       top?.kind === 'street' && top.address === 'whole-street' ? ', whole street' : ''
     return {
       label: !top
         ? result.kind
-        : streets
-          ? `${address}${streets}${block}${wholeStreet} (${top.municipality})`
+        : name
+          ? `${address}${name}${wholeStreet} (${municipality})`
           : top.municipality,
       ms,
       result,

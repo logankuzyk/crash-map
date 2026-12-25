@@ -15,7 +15,7 @@ export interface SearchIndex {
   namedLocations: number[]
   names: Names
   searchableStreets: boolean[]
-  streetNames: [name: string[], alias?: string[]][]
+  streetNames: [name: string[], ...aliases: string[][]][]
   streets: Street[]
   typoWordsByLength: string[][]
   words: Set<string>
@@ -42,10 +42,14 @@ const STREET_ALIASES = new Map([
 
 export function buildSearchIndex(crashes: Crashes, names: Names): SearchIndex {
   const searchable = names.streets.map(isStreet)
-  const streetNames = names.streets.map((name): SearchIndex['streetNames'][number] => {
-    const words = streetWords(nameWords(name))
-    const alias = STREET_ALIASES.get(name)
-    return alias ? [words, streetWords(nameWords(alias))] : [words]
+  const streetNames = names.streets.map((name, id): SearchIndex['streetNames'][number] => {
+    const alternatives = [names.streetAliases[id], STREET_ALIASES.get(name)].filter(
+      (alias) => alias !== undefined,
+    )
+    return [
+      streetWords(nameWords(name)),
+      ...[...new Set(alternatives)].map((alias) => streetWords(nameWords(alias))),
+    ]
   })
   const municipalityWords = names.municipalities.map(nameWords)
   const words = new Set<string>()

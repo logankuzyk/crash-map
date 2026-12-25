@@ -16,7 +16,7 @@ from crash_import.errors import ImportStopped
 from crash_import.highlights import HIGHLIGHTS, NOTE, Highlight, build_highlights
 from crash_import.paths import data_dir
 from crash_import.site_binary import read_totals, write_crashes
-from crash_import.site_names import write_names
+from crash_import.site_names import build_location_names, write_names
 from crash_import.site_rows import SiteRows, read_site_rows
 
 EDITION_NAME = re.compile(r"(\d{4})-(\d{4})_(\d{4}-\d{2}-\d{2})")
@@ -120,7 +120,8 @@ def build_site_data(kept: Path, out: Path, highlights: tuple[Highlight, ...]) ->
         summary = _summary(name, recorded_date, years, rows)
         ordered = sorted(rows.groups, key=lambda point: (point[1], point[0]))
         write_crashes(stage / CRASHES, rows.groups, ordered)
-        write_names(stage / NAMES, rows.names, ordered)
+        location_names = build_location_names(rows.names, rows.groups, ordered)
+        write_names(stage / NAMES, rows.names, location_names)
         expected_totals = (rows.located, rows.default_by_year.total(), rows.casualty)
         totals = read_totals(stage / CRASHES)
         if totals != expected_totals:
