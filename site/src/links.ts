@@ -1,4 +1,6 @@
-import { type Crashes } from './crashes'
+// Writes a view to the page's address and reads it back. Never add what someone typed in search
+// or their own position: a link must not give either away.
+import type { Crashes } from './crashes'
 import { CRASH_TYPES, type FilterState, INVOLVED, TIMES } from './filters'
 
 interface Coordinates {
@@ -108,40 +110,22 @@ function readCoordinates(values: string[]): Coordinates | undefined {
   return latitude === undefined || longitude === undefined ? undefined : { latitude, longitude }
 }
 
-/** Look for the closest Location within 25 metres on a spherical Earth. */
+/** The Location at these coordinates, or the nearest within 25 metres if ICBC has moved it. */
 function findLocation(
   { latitude, longitude }: Coordinates,
   { latitudes, longitudes }: LocationCoordinates,
 ): Coordinates | undefined {
-  const radians = Math.PI / 180
-  const radius = 25 / 6_371_000
-  const latitudeRange = radius / radians
-  const maxLatitude = latitude + latitudeRange
-  const minLatitude = latitude - latitudeRange
-  const latitudeCos = Math.cos(latitude * radians)
-  let closest = Math.sin(radius / 2) ** 2
+  // Over a few metres the Earth is flat enough, with degrees of longitude shrunk to match.
+  const metresPerDegree = 111_195
+  const shrink = Math.cos((latitude * Math.PI) / 180)
+  let nearest = 25
   let found: Coordinates | undefined
-
-  // The crash file is sorted by latitude. Skip Locations already too far north or south.
-  let first = 0
-  let end = latitudes.length
-  while (first < end) {
-    const middle = (first + end) >>> 1
-    if (latitudes[middle]! / 1e6 < minLatitude) first = middle + 1
-    else end = middle
-  }
-
-  for (let i = first; i < latitudes.length; i++) {
+  for (let i = 0; i < latitudes.length; i++) {
     const lat = latitudes[i]! / 1e6
-    if (lat > maxLatitude) break
     const lon = longitudes[i]! / 1e6
-    if (lat === latitude && lon === longitude) return { latitude: lat, longitude: lon }
-    // The haversine increases with distance and works across the antimeridian.
-    const distance =
-      Math.sin(((lat - latitude) * radians) / 2) ** 2 +
-      latitudeCos * Math.cos(lat * radians) * Math.sin(((lon - longitude) * radians) / 2) ** 2
-    if (distance <= closest) {
-      closest = distance
+    const metres = Math.hypot(lat - latitude, (lon - longitude) * shrink) * metresPerDegree
+    if (metres < nearest) {
+      nearest = metres
       found = { latitude: lat, longitude: lon }
     }
   }
