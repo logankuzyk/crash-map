@@ -38,6 +38,35 @@ export function createCounter(
   }
 }
 
+/**
+ * Count a set of Location indices across all Edition years, ignoring the Year filter.
+ * Both arrays follow the Edition's year order, with January at index 0 in each month array.
+ */
+export function countByMonth(
+  { codes, counts, firstGroup, months }: Crashes,
+  years: readonly number[],
+  locations: Iterable<number>,
+  filters: FilterState,
+): { byMonth: Uint32Array[]; byYear: Uint32Array } {
+  const byMonth = years.map(() => new Uint32Array(12))
+  const kept = new Uint8Array(1 << 15)
+  fill(kept, { ...filters, years: [] }, years[0]!)
+
+  for (const location of locations) {
+    const end = firstGroup[location + 1]!
+    for (let group = firstGroup[location]!; group < end; group++) {
+      const code = codes[group]!
+      if (!kept[code]) continue
+      const monthsInYear = byMonth[code & 7]!
+      const month = months[group]!
+      monthsInYear[month] = monthsInYear[month]! + counts[group]!
+    }
+  }
+
+  const byYear = Uint32Array.from(byMonth, (months) => months.reduce((sum, n) => sum + n, 0))
+  return { byMonth, byYear }
+}
+
 function fill(kept: Uint8Array, filters: FilterState, firstYear: number): void {
   const times = bits(TIMES, filters.times)
   const types = bits(CRASH_TYPES, filters.types)

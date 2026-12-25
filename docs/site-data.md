@@ -9,23 +9,24 @@ Decompress the gzip member before reading the binary. All numbers are little-end
 | Byte offset | Type   | Value                         |
 | ----------- | ------ | ----------------------------- |
 | 0           | byte×4 | ASCII `CRSH`                  |
-| 4           | uint32 | Format version, currently `1` |
+| 4           | uint32 | Format version, currently `2` |
 | 8           | uint32 | Number of Locations, `L`      |
 | 12          | uint32 | Number of groups, `G`         |
 
-The header is followed by five contiguous arrays with no padding. On little-endian hosts, the arrays can be viewed directly with JavaScript's `Int32Array` and `Uint16Array`. On other hosts use little-endian reads, such as `DataView` with its little-endian argument set to `true`.
+The header is followed by six contiguous arrays with no padding. On little-endian hosts, the arrays can be viewed directly with JavaScript's `Int32Array`, `Uint16Array` and `Uint8Array`. On other hosts use little-endian reads, such as `DataView` with its little-endian argument set to `true`.
 
-| Byte offset     | Type   | Length | Values                               |
-| --------------- | ------ | ------ | ------------------------------------ |
-| `16`            | int32  | `L`    | Longitudes in millionths of a degree |
-| `16 + 4L`       | int32  | `L`    | Latitudes in millionths of a degree  |
-| `16 + 8L`       | uint16 | `L`    | Number of groups at each Location    |
-| `16 + 10L`      | uint16 | `G`    | Packed group codes                   |
-| `16 + 10L + 2G` | uint16 | `G`    | Crash count for each group           |
+| Byte offset     | Type   | Length | Values                                  |
+| --------------- | ------ | ------ | --------------------------------------- |
+| `16`            | int32  | `L`    | Longitudes in millionths of a degree    |
+| `16 + 4L`       | int32  | `L`    | Latitudes in millionths of a degree     |
+| `16 + 8L`       | uint16 | `L`    | Number of groups at each Location       |
+| `16 + 10L`      | uint16 | `G`    | Packed group codes                      |
+| `16 + 10L + 2G` | uint16 | `G`    | Crash count for each group              |
+| `16 + 10L + 4G` | uint8  | `G`    | Month, 0 for January to 11 for December |
 
-The uncompressed length is `16 + 10L + 4G`. Divide each coordinate by 1,000,000 to get degrees. Locations are sorted by latitude, then longitude. To visit the groups for Location `i`, start at the sum of group lengths of Locations before `i` and take its group length from each group array. Groups within a Location are sorted by code. Counts are sums of `TOTAL_CRASHES`.
+The uncompressed length is `16 + 10L + 5G`. Divide each coordinate by 1,000,000 to get degrees. Locations are sorted by latitude, then longitude. To visit the groups for Location `i`, start at the sum of group lengths of Locations before `i` and take its group length from each group array. Groups within a Location are sorted by code, then month. Counts are sums of `TOTAL_CRASHES`.
 
-A group holds Crashes sharing a Location and the following attributes. Bit 0 is the least significant bit.
+A group holds Crashes sharing a Location, month and the following attributes. Bit 0 is the least significant bit.
 
 | Bits | Meaning                                                                                                                        |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -35,7 +36,7 @@ A group holds Crashes sharing a Location and the following attributes. Bit 0 is 
 | 8    | Set for a Casualty crash                                                                                                       |
 | 9–13 | Involved flags in order `pedestrian, cyclist, motorcycle, heavy-vehicle, animal`, one bit per flag. Any combination can be set |
 | 14   | Set for a Parking crash, where either `PARKING_LOT_FLAG` or `PARKED_VEHICLE_FLAG` is set                                       |
-| 15   | Reserved, always zero in version 1                                                                                             |
+| 15   | Reserved, always zero                                                                                                          |
 
 The default view sums groups with bit 14 clear. To count Casualty crashes in that view, also require bit 8 to be set. Both ICBC sideswipe configurations map to `sideswipe`. Rear to rear, multiple impacts and overtaking map to `other`. Undetermined and conflicted map to `unclear`.
 

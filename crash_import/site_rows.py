@@ -9,6 +9,25 @@ from pathlib import Path
 from crash_import.crash_table import COLUMNS, Counts
 from crash_import.errors import ImportStopped
 
+MONTH = {
+    name: index
+    for index, name in enumerate(
+        [
+            "JANUARY",
+            "FEBRUARY",
+            "MARCH",
+            "APRIL",
+            "MAY",
+            "JUNE",
+            "JULY",
+            "AUGUST",
+            "SEPTEMBER",
+            "OCTOBER",
+            "NOVEMBER",
+            "DECEMBER",
+        ]
+    )
+}
 TIME = {f"{hour:02}:00-{hour + 2:02}:59": hour // 6 for hour in range(0, 24, 3)}
 TYPE = {
     "REAR END": 0,
@@ -29,9 +48,11 @@ REGIONS = ("Lower Mainland", "Vancouver Island", "Southern Interior", "North Cen
 FLAGS = {value: bit for bit, value in enumerate(("N", "Y"))}
 CASUALTY_BIT = 1 << 8
 PARKING_BIT = 1 << 14
+MONTH_SHIFT = 16
 COORDINATE_SCALE = 1_000_000
 
 type Location = tuple[int, int]
+# Keys store the filter code in the low 16 bits and the month above it.
 type Groups = dict[Location, Counter[int]]
 type Names = dict[Location, tuple[str, Counter[str]]]
 
@@ -76,6 +97,7 @@ def read_site_rows(path: Path, years: list[int]) -> SiteRows:
             if not municipality.strip():
                 raise ImportStopped(f"Unexpected MUNICIPALITY_NAME: {row['MUNICIPALITY_NAME']!r}")
 
+            month = _value(row, "MONTH_OF_YEAR", MONTH)
             time = _value(row, "TIME_CATEGORY", TIME)
             type_ = _value(row, "DERIVED_CRASH_CONFIGURATION", TYPE)
             severity = _value(row, "CRASH_SEVERITY", SEVERITY)
@@ -113,6 +135,7 @@ def read_site_rows(path: Path, years: list[int]) -> SiteRows:
                 | (severity * CASUALTY_BIT)
                 | (involved << 9)
                 | (parking * PARKING_BIT)
+                | (month << MONTH_SHIFT)
             )
             groups[location][code] += count
 

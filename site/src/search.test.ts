@@ -407,6 +407,7 @@ function blocks(rows: [street: string, municipality: string, latitude: number, c
       firstGroup: Uint32Array.from({ length: rows.length + 1 }, (_, i) => i),
       latitudes: Int32Array.from(rows, ([, , latitude]) => latitude * 1e6),
       longitudes: Int32Array.from(rows, () => -123e6),
+      months: new Uint8Array(rows.length),
     },
     {
       block: rows.map(() => [50, 99, 'all']),
