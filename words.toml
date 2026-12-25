@@ -96,7 +96,21 @@ columns = "3D"
 north = "Face north"
 # What screen readers call the map.
 title = "Map"
-# Always in a corner of the map.
+credit = "Contains information licensed under ICBC’s Open Data Licence. Not affiliated with ICBC."
+phone_credit = "Data: ICBC"
+about = "About"
+separator = " · "
+fold = "Fold the panel"
+open = "Open the panel"
+sheet = "Crashes"
+resize = "Resize the sheet"
+count = "{count} crashes in view, {first_year}–{last_year}"
+one = "{count} crash in view, {first_year}–{last_year}"
+filtered = "{count} crashes in view match your filters"
+filtered_one = "{count} crash in view matches your filters"
+across = "{count} across BC"
+parking = "Crashes in parking lots or with parked vehicles are hidden."
+outside = "Many crashes in this area have no location, so they aren’t on the map."
 attribution = "© [OpenStreetMap](https://www.openstreetmap.org/copyright)"
 
 
