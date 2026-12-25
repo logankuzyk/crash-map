@@ -8,12 +8,19 @@ import { siteDataDir } from '../data-dir'
 import { type Count, createCounter } from './count'
 import { type Crashes, readCrashes } from './crashes'
 import { DEFAULT_FILTERS, type FilterState } from './filters'
+import { readView, writeView } from './links'
 import { readNames } from './names'
 import { searchPlaces } from './search'
 import { buildSearchIndex, type Point } from './search-index'
 
 let crashes: Crashes
 let count: (filters: FilterState) => Count
+let highlights: {
+  filters: Partial<FilterState>
+  id: string
+  line: string
+  target: { kind: 'area' } | { kind: 'location'; latitude: number; longitude: number }
+}[]
 
 async function read(file: string) {
   return readFile(join(siteDataDir(), file)).catch((cause) => {
@@ -27,6 +34,7 @@ beforeAll(async () => {
   const edition = JSON.parse((await read('edition.json')).toString())
   crashes = await readCrashes(new Uint8Array(await read('crashes.bin.gz')).buffer)
   count = createCounter(crashes, edition.years)
+  highlights = edition.highlights
 })
 
 const FIGURES: [string, Partial<FilterState>, number][] = [
@@ -64,6 +72,27 @@ test('the Location with the most Crashes in the default view', () => {
 
   expect(perLocation[top]).toBe(2_081)
   expect([crashes.latitudes[top], crashes.longitudes[top]]).toEqual([49_101_569, -122_492_803])
+})
+
+test('each Highlight says what the map counts', () => {
+  expect(highlights).toHaveLength(6)
+  for (const { filters, id, line, target } of highlights) {
+    const { perLocation, total } = count({ ...DEFAULT_FILTERS, ...filters })
+    const counted =
+      target.kind === 'area'
+        ? total
+        : perLocation[
+            crashes.latitudes.findIndex(
+              (latitude, i) =>
+                latitude === target.latitude && crashes.longitudes[i] === target.longitude,
+            )
+          ]
+
+    // The number the line is about comes before "of", "across" or "crashes".
+    expect(/([\d,]+) (of|across|crashes)/.exec(line)?.[1], id).toBe(
+      counted?.toLocaleString('en-CA'),
+    )
+  }
 })
 
 test('how long a recount takes', () => {
@@ -285,4 +314,18 @@ test('finds Places in the real data', async () => {
       expect(result.kind, query).toBe(outcome)
     }
   })
+
+test('Locations reopen from their own coordinates', () => {
+  // Each one is compared with every other, so a spread of them is enough.
+  for (let i = 0; i < crashes.latitudes.length; i += 200) {
+    const location = {
+      latitude: crashes.latitudes[i]! / 1e6,
+      longitude: crashes.longitudes[i]! / 1e6,
+    }
+    const query = writeView({ filters: DEFAULT_FILTERS, location })
+    const reopened = readView(query, [], crashes).location
+    if (reopened?.latitude !== location.latitude || reopened.longitude !== location.longitude) {
+      throw new Error(`Location ${i} did not reopen from ${query}.`)
+    }
+  }
 })

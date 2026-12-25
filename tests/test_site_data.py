@@ -3,12 +3,14 @@ import gzip
 import json
 import os
 import struct
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
 from crash_import.crash_table import COLUMNS
 from crash_import.errors import ImportStopped
+from crash_import.highlights import Area, Filters, Highlight, Spot
 from crash_import.site_data import build_site_data
 
 NAME = "2024-2025_2026-01-02-invented-streets"
@@ -81,6 +83,58 @@ ROWS = [
 ROWS.append(ROWS[0].copy())
 
 
+# The real Highlights are about places that aren't in the invented Edition, so it has its own.
+# Each is shaped like the real one with the same number.
+KITE_LANE = Spot(49_123_451, -123_234_561)
+HIGHLIGHTS = (
+    Highlight(
+        "most-juniper-bay",
+        "Most crashes in Juniper Bay",
+        "Kite Lane: {crashes} crashes",
+        Filters(),
+        Spot(49_123_451, -123_234_561, within="JUNIPER BAY"),
+    ),
+    Highlight(
+        "most", "Most crashes anywhere", "Kite Lane: {crashes} crashes", Filters(), KITE_LANE
+    ),
+    Highlight(
+        "most-pedestrian",
+        "Most crashes with a pedestrian",
+        "Kite Lane: {crashes} crashes",
+        Filters(involved=("pedestrian",)),
+        KITE_LANE,
+    ),
+    Highlight(
+        "cyclist",
+        "Crashes with a cyclist",
+        "{crashes} across BC. Start with Juniper Bay.",
+        Filters(involved=("cyclist",)),
+        Area("Juniper Bay", municipality="JUNIPER BAY"),
+    ),
+    Highlight(
+        "animal-afternoon",
+        "Over half of animal crashes happen from noon to 6 pm",
+        "{crashes} of {whole} crashes",
+        Filters(involved=("animal",), times=("afternoon",)),
+        Area("BC"),
+        whole=Filters(involved=("animal",)),
+        over_half=True,
+    ),
+    Highlight(
+        "overnight-rear-end",
+        "Overnight, {percent}% of crashes are rear end",
+        "{crashes} of {whole} crashes, midnight to 6 am",
+        Filters(times=("overnight",), types=("rear-end",)),
+        Area("BC"),
+        whole=Filters(times=("overnight",)),
+    ),
+)
+
+
+def build(kept: Path, out: Path, highlights: tuple[Highlight, ...] = HIGHLIGHTS) -> None:
+    build_site_data(kept, out, highlights)
+
+
 def kept_edition(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     from crash_import.edition import RECORDED_DATES
 
@@ -105,7 +159,7 @@ def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     kept = kept_edition(tmp_path, monkeypatch)
     out = tmp_path / "site"
 
-    build_site_data(kept, out)
+    build(kept, out)
 
     summary = json.loads((out / "edition.json").read_text())
     assert summary == {
@@ -124,6 +178,66 @@ def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
             {"region": "Southern Interior", "located": 2, "crashes": 3},
             {"region": "North Central", "located": 2, "crashes": 2},
         ],
+        "highlights": [
+            {
+                "id": "most-juniper-bay",
+                "title": "Most crashes in Juniper Bay",
+                "line": "Kite Lane: 6 crashes",
+                "filters": {},
+                "target": {"kind": "location", "latitude": 49123451, "longitude": -123234561},
+            },
+            {
+                "id": "most",
+                "title": "Most crashes anywhere",
+                "line": "Kite Lane: 6 crashes",
+                "filters": {},
+                "target": {"kind": "location", "latitude": 49123451, "longitude": -123234561},
+            },
+            {
+                "id": "most-pedestrian",
+                "title": "Most crashes with a pedestrian",
+                "line": "Kite Lane: 6 crashes",
+                "filters": {"involved": ["pedestrian"]},
+                "target": {"kind": "location", "latitude": 49123451, "longitude": -123234561},
+            },
+            {
+                "id": "cyclist",
+                "title": "Crashes with a cyclist",
+                "line": "7 across BC. Start with Juniper Bay.",
+                "filters": {"involved": ["cyclist"]},
+                "target": {
+                    "kind": "area",
+                    "name": "Juniper Bay",
+                    "bounds": [-123234561, 49123451, -123234561, 49132900],
+                },
+            },
+            {
+                "id": "animal-afternoon",
+                "title": "Over half of animal crashes happen from noon to 6 pm",
+                "line": "1 of 1 crashes",
+                "filters": {"involved": ["animal"], "times": ["afternoon"]},
+                "target": {
+                    "kind": "area",
+                    "name": "BC",
+                    "bounds": [-123234561, 49123451, -123234561, 49142900],
+                },
+            },
+            {
+                "id": "overnight-rear-end",
+                "title": "Overnight, 75% of crashes are rear end",
+                "line": "6 of 8 crashes, midnight to 6 am",
+                "filters": {"times": ["overnight"], "types": ["rear-end"]},
+                "target": {
+                    "kind": "area",
+                    "name": "BC",
+                    "bounds": [-123234561, 49123451, -123234561, 49142900],
+                },
+            },
+        ],
+        "highlightsNote": (
+            "Counts only crashes on the map, without parking lots or parked vehicles. "
+            "More crashes doesn't mean more dangerous."
+        ),
     }
     packed = (out / "crashes.bin.gz").read_bytes()
     assert packed[4:8] == bytes(4)  # gzip mtime
@@ -155,7 +269,7 @@ def test_builds_names_in_crash_file_order(tmp_path: Path, monkeypatch: pytest.Mo
     kept = kept_edition(tmp_path, monkeypatch)
     out = tmp_path / "site"
 
-    build_site_data(kept, out)
+    build(kept, out)
 
     packed = (out / "names.json.gz").read_bytes()
     assert packed[4:8] == bytes(4)
@@ -190,7 +304,7 @@ def test_names_rank_by_crashes_then_alphabetically(
         json.dumps({"counts": {"rows": 17, "crashes": 26, "located_rows": 14}})
     )
 
-    build_site_data(kept, out)
+    build(kept, out)
 
     with gzip.open(out / "names.json.gz", "rt") as file:
         names = json.load(file)
@@ -214,14 +328,14 @@ def test_rejects_new_values_even_for_unlocated_crashes(
 ) -> None:
     kept = kept_edition(tmp_path, monkeypatch)
     out = tmp_path / "site"
-    build_site_data(kept, out)
+    build(kept, out)
     previous = {file.name: file.read_bytes() for file in out.iterdir()}
     rows = ROWS.copy()
     rows[7] = rows[7] | {column: value}
     write_export(kept, rows)
 
     with pytest.raises(ImportStopped) as stopped:
-        build_site_data(kept, out)
+        build(kept, out)
 
     assert f"{column}: {value!r}" in str(stopped.value)
     assert {file.name: file.read_bytes() for file in out.iterdir()} == previous
@@ -242,7 +356,7 @@ def test_rejects_changed_counts_or_merged_locations(
     write_export(kept, [ROWS[0] | changes, *ROWS[1:]])
 
     with pytest.raises(ImportStopped, match=message):
-        build_site_data(kept, tmp_path / "site")
+        build(kept, tmp_path / "site")
 
 
 def test_group_counts_cannot_overflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -253,7 +367,7 @@ def test_group_counts_cannot_overflow(tmp_path: Path, monkeypatch: pytest.Monkey
     )
 
     with pytest.raises(ImportStopped, match="uint16: 65538"):
-        build_site_data(kept, tmp_path / "site")
+        build(kept, tmp_path / "site")
 
 
 def test_needs_a_recorded_date(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -263,7 +377,7 @@ def test_needs_a_recorded_date(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     monkeypatch.delitem(RECORDED_DATES, NAME)
 
     with pytest.raises(ImportStopped, match=f"Edition {NAME} has no recorded date"):
-        build_site_data(kept, tmp_path / "site")
+        build(kept, tmp_path / "site")
 
 
 def test_builds_from_a_kept_workbook_without_writing_to_it(
@@ -286,7 +400,7 @@ def test_builds_from_a_kept_workbook_without_writing_to_it(
     monkeypatch.delitem(CHECKED_COUNTS, name)
     monkeypatch.delitem(CHECKED_SITE_TOTALS, name)
 
-    build_site_data(kept, tmp_path / "site")
+    build(kept, tmp_path / "site", highlights=())
 
     assert list(kept.iterdir()) == [workbook]
     summary = json.loads((tmp_path / "site" / "edition.json").read_text())
@@ -299,9 +413,10 @@ def test_command_selects_the_newest_file_date_and_accepts_overrides(
 ) -> None:
     import sys
 
+    from crash_import import site_data
     from crash_import.edition import RECORDED_DATES
-    from crash_import.site_data import main
 
+    monkeypatch.setattr(site_data, "HIGHLIGHTS", HIGHLIGHTS)
     editions = tmp_path / "editions"
     editions.mkdir()
     older = "2024-2025_2026-01-02"
@@ -312,7 +427,7 @@ def test_command_selects_the_newest_file_date_and_accepts_overrides(
     monkeypatch.setenv("CRASH_MAP_DATA", str(tmp_path))
     monkeypatch.setattr(sys, "argv", ["build-site-data"])
 
-    main()
+    site_data.main()
 
     default = json.loads((tmp_path / "site" / "edition.json").read_text())
     assert default["edition"] == newer
@@ -323,7 +438,7 @@ def test_command_selects_the_newest_file_date_and_accepts_overrides(
         sys, "argv", ["build-site-data", "--edition", older, "--out", str(selected)]
     )
 
-    main()
+    site_data.main()
 
     override = json.loads((selected / "edition.json").read_text())
     assert override["edition"] == older
@@ -335,10 +450,10 @@ def test_build_output_is_independent_of_the_crash_table_order(
 ) -> None:
     kept = kept_edition(tmp_path, monkeypatch)
     first, second = tmp_path / "first", tmp_path / "second"
-    build_site_data(kept, first)
+    build(kept, first)
 
     write_export(kept, list(reversed(ROWS)))
-    build_site_data(kept, second)
+    build(kept, second)
 
     for name in ("crashes.bin.gz", "edition.json", "names.json.gz"):
         assert (first / name).read_bytes() == (second / name).read_bytes()
@@ -367,3 +482,105 @@ def test_puts_names_in_readable_case(name: str) -> None:
     from crash_import.site_names import readable
 
     assert readable(name.upper()) == name
+
+
+def stopped_by(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *changed: dict[str, str | int]
+) -> str:
+    """Build, add rows that change what is true, and return why the next build stopped."""
+    kept = kept_edition(tmp_path, monkeypatch)
+    out = tmp_path / "site"
+    build(kept, out)
+    previous = {file.name: file.read_bytes() for file in out.iterdir()}
+    rows = [*ROWS, *changed]
+    write_export(kept, rows)
+    counts = {
+        "rows": len(rows),
+        "crashes": sum(int(row["TOTAL_CRASHES"]) for row in rows),
+        "located_rows": sum(1 for row in rows if row["LATITUDE"]),
+    }
+    (kept / "edition.json").write_text(json.dumps({"counts": counts}))
+
+    with pytest.raises(ImportStopped) as stopped:
+        build(kept, out)
+
+    assert {file.name: file.read_bytes() for file in out.iterdir()} == previous
+    return str(stopped.value)
+
+
+# A plain Crash at another Location in Fern Harbour, which has no Involved flags.
+ELSEWHERE = ROWS[15] | {"ROAD_LOCATION_DESCRIPTION": "ELDER ST & TERN WAY", "LATITUDE": "49.150000"}
+
+
+@pytest.mark.parametrize("crashes", [6, 7])
+def test_stops_when_another_location_has_as_many_crashes_or_more(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, crashes: int
+) -> None:
+    message = stopped_by(tmp_path, monkeypatch, ELSEWHERE | {"TOTAL_CRASHES": crashes})
+
+    assert 'Highlight most ("Most crashes anywhere")' in message
+    assert f"ELDER ST & TERN WAY, FERN HARBOUR at 49.150000, -123.234561: {crashes}" in message
+    assert "Logan approves new wording" in message
+    # Another Municipality's Location says nothing about Juniper Bay.
+    assert "most-juniper-bay" not in message
+    assert "most-pedestrian" not in message
+
+
+@pytest.mark.parametrize(
+    ("changes", "highlight"),
+    [
+        ({"MUNICIPALITY_NAME": "JUNIPER BAY"}, "most-juniper-bay"),
+        ({"PEDESTRIAN_FLAG": "Y"}, "most-pedestrian"),
+    ],
+)
+def test_reports_every_false_claim_at_once(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changes: dict[str, str], highlight: str
+) -> None:
+    message = stopped_by(tmp_path, monkeypatch, ELSEWHERE | {"TOTAL_CRASHES": 9} | changes)
+
+    assert f"Highlight {highlight} " in message
+    assert "Highlight most " in message
+
+
+def test_stops_when_a_share_is_no_longer_over_half(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    morning_animal = ELSEWHERE | {"ANIMAL_FLAG": "Y", "TIME_CATEGORY": "06:00-08:59"}
+
+    message = stopped_by(tmp_path, monkeypatch, morning_animal)
+
+    assert "Highlight animal-afternoon " in message
+    assert "1 of 2 crashes, 50.0%" in message
+
+
+def test_names_the_leader_when_the_location_in_the_words_is_gone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = kept_edition(tmp_path, monkeypatch)
+    # ICBC can move a point slightly from one Edition to the next.
+    moved = replace(HIGHLIGHTS[1], target=Spot(49_123_459, -123_234_561))
+
+    with pytest.raises(ImportStopped, match="KITE LANE .* at 49.123451, .*: 6 crashes, against 0"):
+        build(kept, tmp_path / "site", (moved,))
+
+
+@pytest.mark.parametrize("highlight", [HIGHLIGHTS[3], HIGHLIGHTS[5]], ids=lambda h: h.id)
+def test_stops_when_a_highlight_counts_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, highlight: Highlight
+) -> None:
+    kept = kept_edition(tmp_path, monkeypatch)
+    # No motorcycle was in a crash in the evening.
+    empty = replace(highlight, filters=Filters(involved=("motorcycle",), times=("evening",)))
+
+    with pytest.raises(ImportStopped, match=f"Highlight {highlight.id} .*\n.*counts 0 crashes"):
+        build(kept, tmp_path / "site", (empty,))
+
+
+def test_stops_when_an_area_has_no_locations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = kept_edition(tmp_path, monkeypatch)
+    moved = replace(HIGHLIGHTS[3], target=Area("Elder", municipality="ELDER"))
+
+    with pytest.raises(ImportStopped, match="no Locations in ELDER"):
+        build(kept, tmp_path / "site", (moved,))

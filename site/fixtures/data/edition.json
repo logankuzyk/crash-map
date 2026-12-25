@@ -39,5 +39,111 @@
       "located": 2,
       "crashes": 2
     }
-  ]
+  ],
+  "highlights": [
+    {
+      "id": "most-juniper-bay",
+      "title": "Most crashes in Juniper Bay",
+      "line": "Kite Lane: 6 crashes",
+      "filters": {},
+      "target": {
+        "kind": "location",
+        "latitude": 49123451,
+        "longitude": -123234561
+      }
+    },
+    {
+      "id": "most",
+      "title": "Most crashes anywhere",
+      "line": "Kite Lane: 6 crashes",
+      "filters": {},
+      "target": {
+        "kind": "location",
+        "latitude": 49123451,
+        "longitude": -123234561
+      }
+    },
+    {
+      "id": "most-pedestrian",
+      "title": "Most crashes with a pedestrian",
+      "line": "Kite Lane: 6 crashes",
+      "filters": {
+        "involved": [
+          "pedestrian"
+        ]
+      },
+      "target": {
+        "kind": "location",
+        "latitude": 49123451,
+        "longitude": -123234561
+      }
+    },
+    {
+      "id": "cyclist",
+      "title": "Crashes with a cyclist",
+      "line": "7 across BC. Start with Juniper Bay.",
+      "filters": {
+        "involved": [
+          "cyclist"
+        ]
+      },
+      "target": {
+        "kind": "area",
+        "name": "Juniper Bay",
+        "bounds": [
+          -123234561,
+          49123451,
+          -123234561,
+          49132900
+        ]
+      }
+    },
+    {
+      "id": "animal-afternoon",
+      "title": "Over half of animal crashes happen from noon to 6 pm",
+      "line": "1 of 1 crashes",
+      "filters": {
+        "involved": [
+          "animal"
+        ],
+        "times": [
+          "afternoon"
+        ]
+      },
+      "target": {
+        "kind": "area",
+        "name": "BC",
+        "bounds": [
+          -123234561,
+          49123451,
+          -123234561,
+          49142900
+        ]
+      }
+    },
+    {
+      "id": "overnight-rear-end",
+      "title": "Overnight, 75% of crashes are rear end",
+      "line": "6 of 8 crashes, midnight to 6 am",
+      "filters": {
+        "times": [
+          "overnight"
+        ],
+        "types": [
+          "rear-end"
+        ]
+      },
+      "target": {
+        "kind": "area",
+        "name": "BC",
+        "bounds": [
+          -123234561,
+          49123451,
+          -123234561,
+          49142900
+        ]
+      }
+    }
+  ],
+  "highlightsNote": "Counts only crashes on the map, without parking lots or parked vehicles. More crashes doesn't mean more dangerous."
 }

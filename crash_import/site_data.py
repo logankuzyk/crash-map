@@ -13,6 +13,7 @@ from pathlib import Path
 from crash_import.crash_table import Counts
 from crash_import.edition import CHECKED_COUNTS, RECORDED_DATES, export_kept_workbook
 from crash_import.errors import ImportStopped
+from crash_import.highlights import HIGHLIGHTS, NOTE, Highlight, build_highlights
 from crash_import.paths import data_dir
 from crash_import.site_binary import read_totals, write_crashes
 from crash_import.site_names import write_names
@@ -68,7 +69,7 @@ def main() -> None:
         # An explicit output path must not write into a kept Edition.
         if out.resolve().is_relative_to(editions.resolve()):
             raise ImportStopped(f"Choose an output folder outside {editions}.")
-        build_site_data(kept, out)
+        build_site_data(kept, out, HIGHLIGHTS)
     except (ImportStopped, OSError) as stopped:
         sys.exit(f"Site data build stopped. {stopped}")
 
@@ -77,7 +78,7 @@ def main() -> None:
         print(f"{out / file} ({(out / file).stat().st_size:,} bytes)")
 
 
-def build_site_data(kept: Path, out: Path) -> None:
+def build_site_data(kept: Path, out: Path, highlights: tuple[Highlight, ...]) -> None:
     """Read and check an Edition, then publish the files after the checks pass."""
     if not kept.is_dir():
         raise ImportStopped(f"No kept Edition at {kept}.")
@@ -126,6 +127,8 @@ def build_site_data(kept: Path, out: Path) -> None:
             raise ImportStopped(
                 f"Crash file totals {totals} don't match the rows {expected_totals}."
             )
+        summary["highlights"] = build_highlights(highlights, rows)
+        summary["highlightsNote"] = NOTE
         (stage / SUMMARY).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
         for file in (CRASHES, SUMMARY, NAMES):
             os.replace(stage / file, out / file)
