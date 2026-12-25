@@ -18,7 +18,7 @@ On a clean, up to date `main`, after `npm ci`, with the data [built](site-data.m
 npm run publish-site
 ```
 
-It stops unless `main` is checked out, clean and the same as `origin/main`, and the data is in the shared folder. Then it builds, says which commit, Edition, files and map address it is about to publish, and asks. Only `y` or `yes` publishes.
+It stops unless `main` is checked out, clean and the same as `origin/main`, the data is in the shared folder, and the background map is uploaded and readable by the site. Then it builds, lists the files, says which commit, Edition, data folder and map address it is about to publish, and asks. Only `y` or `yes` publishes.
 
 It runs a pinned `npx wrangler`, so nothing is installed in the repo. To move to a newer one, change `WRANGLER` in [scripts/publish-site.ts](../scripts/publish-site.ts) and the commands on this page.
 
@@ -77,16 +77,18 @@ Once, in this order. Cloudflare's dashboard moves things around, so follow the l
 ```
 
 - [ ] Add a [Cache Rule](https://developers.cloudflare.com/cache/how-to/cache-rules/create-dashboard/) for the zone, matching `(http.host eq "tiles.logankuzyk.com" and ends_with(http.request.uri.path, ".pmtiles"))`. Choose **Eligible for cache**, and turn on [**Origin Range Requests**](https://developers.cloudflare.com/cache/how-to/cache-rules/settings/#origin-range-requests). Leave the TTLs following the file's own `Cache-Control`, which the upload sets to a year.
+- [ ] Add a [response header rule](https://developers.cloudflare.com/rules/transform/response-header-modification/) for `http.host eq "tiles.logankuzyk.com"` that **sets** `Access-Control-Allow-Origin` to `https://crashes.logankuzyk.com`. R2 only adds that header when a request names its origin, so without this rule a crawler could leave a copy in the cache that every browser then refuses, and nobody would see the map.
 - [ ] Under Caching, [turn on Tiered Cache](https://developers.cloudflare.com/cache/how-to/tiered-cache/#enable-tiered-cache) with the **Smart** topology.
-- [ ] Check [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/) (Security, Settings, Bot traffic). It sets a cookie and can challenge visitors, and the site's policy blocks the script it may add. It covers the whole zone, so turning it off affects your other sites there.
+- [ ] Turn off [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/) (Security, Settings, Bot traffic). It sets a cookie, and it can challenge the map's requests, which a browser can't answer, so the map wouldn't show. It covers the whole zone and can't skip one address, so this affects your other sites there.
 - [ ] Make the [keys](#keys) and [upload the map](#upload-a-new-background-map).
-- [ ] Ask for a range twice, as the site would:
+- [ ] Ask for a range without an origin, as a crawler would, then twice as the site would:
 
 ```bash
+curl -s -D - -o /dev/null -H 'Range: bytes=0-16383' https://tiles.logankuzyk.com/bc-20261224.pmtiles
 curl -s -D - -o /dev/null -H 'Origin: https://crashes.logankuzyk.com' -H 'Range: bytes=0-16383' https://tiles.logankuzyk.com/bc-20261224.pmtiles
 ```
 
-Expect `206`, `access-control-allow-origin: https://crashes.logankuzyk.com`, `content-range`, and by the second try `cf-cache-status: HIT`. If you change the CORS policy later, [purge the cache](https://developers.cloudflare.com/cache/how-to/purge-cache/) for `tiles.logankuzyk.com`.
+Expect `206`, `access-control-allow-origin: https://crashes.logankuzyk.com` and `content-range` every time, and by the last try `cf-cache-status: HIT`. If you change the CORS policy later, [purge the cache](https://developers.cloudflare.com/cache/how-to/purge-cache/) for `tiles.logankuzyk.com`.
 
 ### The site
 

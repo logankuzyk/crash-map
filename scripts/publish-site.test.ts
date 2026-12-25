@@ -17,6 +17,7 @@ let calls: { args: string[]; command: string; env?: NodeJS.ProcessEnv }[]
 let said: string[]
 let answer: string
 let built: Record<string, number>
+let map: string
 
 beforeEach(async () => {
   folder = await mkdtemp(join(tmpdir(), 'crash-map-publish-'))
@@ -27,6 +28,7 @@ beforeEach(async () => {
   calls = []
   said = []
   answer = 'yes'
+  map = 'HTTP/2 200\r\naccess-control-allow-origin: https://crashes.example\r\n'
   built = { _headers: 10, 'assets/app.js': 2000, 'index.html': 1000 }
 
   await mkdir(join(dataDir, 'site'), { recursive: true })
@@ -65,6 +67,7 @@ function configure(changes: object) {
 /** Real git; a build that writes `built`; nothing else runs. */
 const fake: Run = (command, args, options) => {
   if (command === 'git') return run(command, args, options)
+  if (command === 'curl') return map
   calls.push({ args, command, env: options.env })
   if (command === 'npm') {
     for (const [file, bytes] of Object.entries(built)) {
@@ -104,6 +107,8 @@ test('builds from the real data, says what it will publish, and publishes on yes
   expect(summary).toContain('2021-2025_2026-05-26')
   expect(summary).toContain('2 files, 3 kB')
   expect(summary).toContain(MAP)
+  expect(summary).toContain(dataDir)
+  expect(summary).toContain('assets/app.js')
   expect(deployed()).toHaveLength(1)
   expect(deployed()[0]!.args.slice(0, 3)).toEqual(['--yes', WRANGLER, 'deploy'])
   expect(WRANGLER).toMatch(/^wrangler@\d+\.\d+\.\d+$/)
@@ -139,6 +144,30 @@ test('stops when a file is untracked', async () => {
   await writeFile(join(root, 'new.txt'), 'x')
 
   await refuses(/not clean/)
+})
+
+test('stops when an ignored file could be published with the site', async () => {
+  await mkdir(join(root, 'site/public'), { recursive: true })
+  await writeFile(join(root, '.gitignore'), 'dist/\n*.csv\n')
+  commit('ignore')
+  git(root, 'push', 'origin', 'HEAD:main')
+  await writeFile(join(root, 'site/public/raw.csv'), 'x')
+
+  await refuses(/site\/public/)
+})
+
+test.each([
+  ['isn’t there', 'HTTP/2 404\r\n', /no map at/],
+  ['can’t be read by the site', 'HTTP/2 200\r\n', /doesn’t let/],
+  [
+    'is open to another site only',
+    'HTTP/2 200\r\naccess-control-allow-origin: https://other.example\r\n',
+    /doesn’t let/,
+  ],
+])('stops when the map %s', async (_, response, reason) => {
+  map = response
+
+  await refuses(reason)
 })
 
 test('stops when main is behind origin', async () => {

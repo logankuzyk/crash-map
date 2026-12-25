@@ -19,6 +19,12 @@ export async function publishSite({ ask, env, log, root, run }: Command): Promis
   const branch = git('rev-parse', '--abbrev-ref', 'HEAD')
   if (branch !== 'main') throw new Stop(`Check out main first: this is ${branch}.`)
   if (git('status', '--porcelain')) throw new Stop('The checkout is not clean. See git status.')
+  // The build copies what it finds in site/, so an ignored file there could be published.
+  const ignored = git('status', '--porcelain', '--ignored', '--untracked-files=all', '--', 'site')
+    .split('\n')
+    .filter((line) => line && !line.endsWith('.DS_Store'))
+    .join('\n')
+  if (ignored) throw new Stop(`Move these ignored files out of site/ first:\n${ignored}`)
   git('fetch', 'origin', 'main')
   if (git('rev-parse', 'HEAD') !== git('rev-parse', 'FETCH_HEAD')) {
     throw new Stop('main is not the same as origin’s. Pull, or push through a PR, first.')
@@ -39,6 +45,8 @@ export async function publishSite({ ask, env, log, root, run }: Command): Promis
     edition: string
   }
 
+  checkMap(backgroundMapUrl, siteUrl, (args) => run('curl', args, { capture: true, cwd: root }))
+
   run('npm', ['run', 'build'], {
     cwd: root,
     env: { ...env, BACKGROUND_MAP_URL: backgroundMapUrl },
@@ -57,14 +65,34 @@ export async function publishSite({ ask, env, log, root, run }: Command): Promis
 About to publish to ${siteUrl}
   Commit   ${commit}
   Edition  ${edition}
+  Data     ${dataDir}
   Files    ${files.length} files, ${size(total)}
   Map      ${backgroundMapUrl}
+
+${files.map(({ bytes, name }) => `  ${size(bytes).padStart(8)}  ${name}`).join('\n')}
 `)
   if (!saidYes(await ask('Publish? (y/N) '))) {
     log('Nothing was published.')
     return
   }
   run('npx', ['--yes', WRANGLER, 'deploy', '--message', commit], { cwd: root, env })
+}
+
+/** Stops unless the map is where the site will look, and lets the site read it. */
+function checkMap(map: string, site: string, curl: (args: string[]) => string) {
+  let answer = ''
+  try {
+    answer = curl(['-sS', '--head', '--max-time', '30', '-H', `Origin: ${site}`, map])
+  } catch {
+    throw new Stop(`Couldn’t reach the map at ${map}.`)
+  }
+  if (!/^HTTP\/\S+ 200\b/m.test(answer)) {
+    throw new Stop(`There is no map at ${map}. Run npm run upload-map first.`)
+  }
+  const allowed = /^access-control-allow-origin:\s*(\S+)/im.exec(answer)?.[1]
+  if (allowed !== site && allowed !== '*') {
+    throw new Stop(`${map} doesn’t let ${site} read it. See the CORS steps in docs/publishing.md.`)
+  }
 }
 
 /** What the host will serve. `_headers` is read by it, not served. */
