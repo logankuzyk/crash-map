@@ -20,6 +20,10 @@ Build the tiles behind the Crashes with `uv run build-background-map`. See [docs
 
 When ICBC publishes a new Edition, follow [docs/yearly-update.md](docs/yearly-update.md).
 
+## Publishing
+
+`npm run publish-site` builds `main` from the real data and, once you agree, puts it on Cloudflare. Only Logan runs it; merging alone changes nothing live. See [docs/publishing.md](docs/publishing.md).
+
 ## Words
 
 Every word a visitor can read is in [words.toml](words.toml), grouped by where it appears. Some are for screens that aren't built yet. To change a sentence, edit it there and build the site again. The Highlights and the note under them are built into the data, so after changing those also run `uv run build-site-data`.

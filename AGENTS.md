@@ -5,6 +5,7 @@ Notes for coding agents working on the crash map. Start with [README.md](README.
 ## Working in this repo
 
 - The data import is Python, run with `uv`, in `crash_import/` with tests in `tests/`. The site is Vite, React 19 and TypeScript in `site/`, built to static files in `dist/`, with its pages' words prerendered into the HTML; tests sit beside the code. `uv run build-site-data` makes the files it loads from a kept Edition, and [docs/site-data.md](docs/site-data.md) describes them.
+- `scripts/` holds the publish and map upload commands, TypeScript that Node runs as it is.
 - The site reads its data through the `@data` alias, from `crash-map-data/site` beside the main checkout unless `CRASH_MAP_SITE_DATA` names another folder. Tests, types and CI use the made-up fixture in `site/fixtures/data`; `npm run test:data` checks the counting against the real files, and only runs where they are.
 - `uv run import-crashes` downloads ICBC's workbook, keeps a copy of the Edition and exports `crashes.csv.gz`; [docs/crash-table.md](docs/crash-table.md) describes the columns. Load that export in prototypes instead of downloading again. A row can stand for more than one Crash, so add up `TOTAL_CRASHES` and never count rows.
 - A kept Edition is never changed or replaced, because ICBC overwrites the workbook each year. For a new one, compare the counts with ICBC's page, then record them in `CHECKED_COUNTS`, and the day ICBC recorded the data in `RECORDED_DATES` (both in `crash_import/edition.py`).
@@ -15,7 +16,8 @@ Notes for coding agents working on the crash map. Start with [README.md](README.
 - PR titles follow Conventional Commits (`feat:`, `fix:`, `chore:` …) and match the ticket's name.
 - Branches and PRs: work for a phase lands on its phase branch, `phase/<n>-<name>` (for example `phase/1-first-version`), and reaches `main` only when the phase is done. A build ticket's branch is `bot-<ticket number>-<slug>`, and its PR targets the phase branch (`gh pr create --base phase/<n>-<name>`; `gh` picks `main` otherwise), or its parent's branch when stacked. PRs into a phase branch merge with a merge commit; stacked PRs merge bottom-up, parent before child. PRs into `main` are squashed.
 - Fixes on `main` reach a phase branch through a sync PR, `chore: Merge main into phase/<n>-<name>`, from a branch like `sync/main-into-phase-<n>` that merges `origin/main` into the phase branch; a phase branch is never rebased.
-- `main` and `phase/*` need a PR and green checks. The orchestrator merges into a phase branch once CI is green and a fresh review has nothing open. Only Logan merges into `main`, which is the release.
+- `main` and `phase/*` need a PR and green checks. The orchestrator merges into a phase branch once CI is green and a fresh review has nothing open. Only Logan merges into `main`, which is the release branch.
+- Merging doesn't change the live site, because the crash data isn't in git. Publishing is a separate step (`npm run publish-site`) that only Logan runs: see [docs/publishing.md](docs/publishing.md). Don't log in to Cloudflare, deploy or upload.
 - Stage files by name, never with `git add -A`. No secrets in git.
 - "ICBC" stays out of the site's and repo's names, because the licence excludes ICBC's marks. Credit them on the page instead, and never suggest they endorse this.
 
