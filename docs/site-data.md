@@ -1,0 +1,68 @@
+# Site data
+
+Run `uv run build-site-data` to build `crashes.bin.gz` and `edition.json` in the shared data folder's `site/` directory. The command uses the kept Edition with the latest date in its name. Use `--edition <folder-name>` to choose an Edition and `--out <folder>` to choose the output folder. If the Edition only has its workbook, the build exports a temporary crash table from it.
+
+## `crashes.bin.gz`
+
+Decompress the gzip member before reading the binary. All numbers are little-endian. The header is 16 bytes.
+
+| Byte offset | Type   | Value                         |
+| ----------- | ------ | ----------------------------- |
+| 0           | byte×4 | ASCII `CRSH`                  |
+| 4           | uint32 | Format version, currently `1` |
+| 8           | uint32 | Number of Locations, `L`      |
+| 12          | uint32 | Number of groups, `G`         |
+
+The header is followed by five contiguous arrays with no padding. On little-endian hosts, the arrays can be viewed directly with JavaScript's `Int32Array` and `Uint16Array`. On other hosts use little-endian reads, such as `DataView` with its little-endian argument set to `true`.
+
+| Byte offset     | Type   | Length | Values                               |
+| --------------- | ------ | ------ | ------------------------------------ |
+| `16`            | int32  | `L`    | Longitudes in millionths of a degree |
+| `16 + 4L`       | int32  | `L`    | Latitudes in millionths of a degree  |
+| `16 + 8L`       | uint16 | `L`    | Number of groups at each Location    |
+| `16 + 10L`      | uint16 | `G`    | Packed group codes                   |
+| `16 + 10L + 2G` | uint16 | `G`    | Crash count for each group           |
+
+The uncompressed length is `16 + 10L + 4G`. Divide each coordinate by 1,000,000 to get degrees. Locations are sorted by latitude, then longitude. To visit the groups for Location `i`, start at the sum of group lengths of Locations before `i` and take its group length from each group array. Groups within a Location are sorted by code. Counts are sums of `TOTAL_CRASHES`.
+
+A group holds Crashes sharing a Location and the following attributes. Bit 0 is the least significant bit.
+
+| Bits | Meaning                                                                                                                        |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------ |
+| 0–2  | Year offset from `edition.json`'s `firstYear`                                                                                  |
+| 3–4  | Time of day, index into `overnight, morning, afternoon, evening`. These start at 00:00, 06:00, 12:00 and 18:00 respectively    |
+| 5–7  | Crash type, index into `rear-end, single-vehicle, side-impact, sideswipe, head-on, other, unclear`. Value 7 is unused          |
+| 8    | Set for a Casualty crash                                                                                                       |
+| 9–13 | Involved flags in order `pedestrian, cyclist, motorcycle, heavy-vehicle, animal`, one bit per flag. Any combination can be set |
+| 14   | Set for a Parking crash, where either `PARKING_LOT_FLAG` or `PARKED_VEHICLE_FLAG` is set                                       |
+| 15   | Reserved, always zero in version 1                                                                                             |
+
+The default view sums groups with bit 14 clear. To count Casualty crashes in that view, also require bit 8 to be set. Both ICBC sideswipe configurations map to `sideswipe`. Rear to rear, multiple impacts and overtaking map to `other`. Undetermined and conflicted map to `unclear`.
+
+## `edition.json`
+
+A UTF-8 JSON object describing the same build. Counts are integers. Readers can ignore fields they don't use as the summary grows.
+
+| Field                         | Value                                                                                                          |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `edition`                     | Kept Edition's folder name                                                                                     |
+| `firstYear`, `lastYear`       | First and last year, inclusive                                                                                 |
+| `years`                       | All years in the Edition, in ascending order                                                                   |
+| `recordedDate`                | Day ICBC recorded the data, as `YYYY-MM-DD`                                                                    |
+| `crashes`                     | All Crashes, including Parking crashes                                                                         |
+| `unlocatedCrashes`            | All Unlocated crashes, including Parking crashes                                                               |
+| `locations`                   | Number of distinct Locations in the binary                                                                     |
+| `defaultView.crashes`         | Located crashes excluding Parking crashes                                                                      |
+| `defaultView.casualtyCrashes` | Casualty crashes in the default view                                                                           |
+| `defaultView.crashesByYear`   | Default view totals aligned with `years`                                                                       |
+| `coverage`                    | Array of objects with `region`, `located` and `crashes`. Divide `located` by `crashes` for a region's Coverage |
+
+Coverage lists Lower Mainland, Vancouver Island, Southern Interior and North Central in that order. Both counts exclude Parking crashes. Crashes in ICBC's `UNKNOWN` region are omitted from Coverage.
+
+## Fixture
+
+`site/fixtures/data/` contains invented Crashes. To refresh it after changing the fixture rows or the file format, run:
+
+```bash
+REFRESH_SITE_FIXTURE=1 uv run pytest tests/test_site_data.py -k fixture
+```
