@@ -9,16 +9,50 @@ One crash reported to ICBC, usually through a claim. A row of ICBC's table can s
 _Avoid_: Accident, collision, incident
 
 **Location**:
-A point ICBC pins crashes to: an intersection or a segment of road. Many Crashes share one Location, and ICBC calls its position approximate.
+A point ICBC pins crashes to, nearly always an Intersection or a Block. Many Crashes share one Location, and ICBC calls its position approximate.
 _Avoid_: Hotspot, spot, site, pin
 
+**Intersection**:
+A Location where two or more streets meet, named by those streets.
+_Avoid_: Corner, junction
+
+**Block**:
+A Location on a stretch of one street, named by its range of house numbers.
+_Avoid_: Mid-block, segment
+
+**Municipality**:
+The city, town or community ICBC records for a Crash.
+_Avoid_: City, area, neighbourhood
+
+**Place**:
+Something search can find: an Intersection, a Block, a street or a Municipality. Only Intersections and Blocks are Locations with their own details.
+_Avoid_: Address (a visitor types one, but search finds its Block), result
+
 **Casualty crash**:
-A Crash in which someone was injured or killed. The data doesn't separate deaths from injuries. Every other Crash is property damage only.
+A Crash in which someone was injured or killed. The data doesn't separate deaths from injuries. Every other Crash is property damage only. The site's label is "Injury or death only".
 _Avoid_: Serious crash, injury crash, fatal crash
 
 **Parking lot crash**:
-A Crash with ICBC's parking lot flag. ICBC describes the flag as "in a parking lot or with a parked vehicle", but many Crashes with a parked vehicle don't have it, so it doesn't cover every one of those. Whether a parked vehicle was involved is a separate flag.
+A Crash with ICBC's parking lot flag. ICBC describes the flag as covering parked vehicles too, but 43% of the crashes with a parked vehicle don't have it. Use Parking crash for what the site's switch hides.
 _Avoid_: Off-street crash
+
+**Parking crash**:
+A Crash that ICBC flags as parking lot, parked vehicle or both.
+
+**Involved**:
+Who or what a Crash is flagged with: pedestrian, cyclist, motorcycle, heavy vehicle or animal. A Crash can have several or none.
+_Avoid_: Victim, at fault
+
+**Crash type**:
+One of seven groups made from ICBC's 11 crash configurations: Rear end, Single vehicle, Side impact, Sideswipe, Head on, Other or Unclear.
+_Avoid_: Configuration, cause
+
+**Unclear**:
+The Crash type for crashes ICBC records as undetermined or conflicted.
+_Avoid_: Unknown, other
+
+**Time of day**:
+One of four 6-hour blocks: Overnight, Morning, Afternoon or Evening. Overnight starts at midnight.
 
 **Located crash**:
 A Crash whose row has a latitude and longitude, so it has a Location and can be drawn on the map.
@@ -27,6 +61,17 @@ _Avoid_: Mapped crash, geocoded crash
 **Unlocated crash**:
 A Crash without a latitude and longitude. It is in the totals for its municipality and region but can't be drawn on the map.
 _Avoid_: Missing crash, unknown crash
+
+**Coverage**:
+The share of an area's Crashes that are Located crashes.
+_Avoid_: Accuracy, completeness
+
+**Default view**:
+The Located crashes counted when no filter is chosen and both switches are off. It leaves out Parking crashes.
+
+**Highlight**:
+A finding listed under "Start here" that opens a set view of the map.
+_Avoid_: Hotspot, insight, story
 
 **Edition**:
 One release of ICBC's crash data, covering five years. It is named for those years and the date ICBC made the data file, such as `2021-2025_2026-05-26`, and a copy of each is kept.
