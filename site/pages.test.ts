@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { build } from 'vite'
 import { afterAll, beforeAll, expect, test } from 'vitest'
 
+import { FIXED_NAMES } from './headers'
 import { fill } from './src/words-shape'
 
 const { about, not_found, site } = words
@@ -57,6 +58,38 @@ test.each([
   expect(html).toContain(`<h1>${escaped(heading)}</h1>`)
   expect(html).toContain(`<title>${escaped(title)}</title>`)
   expect(html).toContain(`<meta content="${escaped(site.tagline)}" name="description">`)
+})
+
+const SITE = 'https://crashes.logankuzyk.com'
+
+test.each([
+  ['index.html', site.name, `${SITE}/`],
+  ['about.html', about.title, `${SITE}/about`],
+])('%s has the tags link previews read', async (file, title, url) => {
+  const html = await page(file)
+
+  expect(html).toContain(`<link href="${url}" rel="canonical">`)
+  expect(html).toContain(`<meta content="${escaped(title)}" property="og:title">`)
+  expect(html).toContain(`<meta content="${escaped(site.tagline)}" property="og:description">`)
+  expect(html).toContain(`<meta content="${url}" property="og:url">`)
+  expect(html).toContain(`<meta content="${SITE}/link-preview.jpg" property="og:image">`)
+  expect(html).toContain(`<meta content="${escaped(site.preview_alt)}" property="og:image:alt">`)
+  expect(html).toContain('<meta content="summary_large_image" name="twitter:card">')
+  expect(html).toContain('<link rel="icon" href="/icon.svg" type="image/svg+xml" />')
+})
+
+test('the page for a wrong address is kept out of search and previews', async () => {
+  const html = await page('404.html')
+
+  expect(html).toContain('<meta content="noindex" name="robots">')
+  expect(html).not.toContain('og:')
+  expect(html).not.toContain('canonical')
+})
+
+test('the icons and the link preview are in the build', async () => {
+  const files = await readdir(outDir)
+
+  for (const path of FIXED_NAMES) expect(files).toContain(path.slice(1))
 })
 
 test('the front page says what the map shows', async () => {

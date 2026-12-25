@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { headersFile } from './headers'
+import { FIXED_NAMES, headersFile } from './headers'
 
 /** The headers under one path of a `_headers` file. */
 function rules(file: string, path: string): Record<string, string> {
@@ -50,10 +50,18 @@ test('keeps each hashed file forever and leaves pages to be checked each time', 
   expect(file).not.toContain('/assets/*')
 })
 
-test('fails the build rather than lose rules past Cloudflare’s limit', () => {
-  const assets = Array.from({ length: 100 }, (_, i) => `assets/${i}.js`)
+test('lets browsers keep the icons and link preview for a day', () => {
+  const file = headersFile('/background-map/bc.pmtiles', [])
 
-  expect(() => headersFile('/background-map/bc.pmtiles', assets)).toThrow(/100 assets/)
+  for (const path of FIXED_NAMES) {
+    expect(rules(file, path)).toEqual({ 'Cache-Control': 'public, max-age=86400' })
+  }
+})
+
+test('fails the build rather than lose rules past Cloudflare’s limit', () => {
+  const assets = Array.from({ length: 96 }, (_, i) => `assets/${i}.js`)
+
+  expect(() => headersFile('/background-map/bc.pmtiles', assets)).toThrow(/96 assets/)
 })
 
 test('asks browsers to be careful, and still lets the site ask where you are', () => {
