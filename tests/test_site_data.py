@@ -353,6 +353,8 @@ def test_build_output_is_independent_of_the_crash_table_order(
         "No 5 Rd",
         "McCallum Rd",
         "D'Arcy",
+        "BC Parliament Grounds",
+        "UBC",
         "Lax Kw'alaams",
         "Hudson's Hope",
         "100 Mile House",

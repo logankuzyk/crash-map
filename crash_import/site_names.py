@@ -16,8 +16,8 @@ ORDINAL = re.compile(r"[0-9]+(?:ST|ND|RD|TH)")
 PREFIXED = re.compile(r"(MC|D['’])([^\W\d_]{3,})")
 # Directions, initials and abbreviations found in ICBC's names.
 UPPERCASE = re.compile(
-    r"N|NE|E|SE|S|SW|W|NW|AC|"
-    r"|C|CFS|CN|CPR|DC|FSR|HOV|II|IR|JL|JN|KLO|KVR|PG|PNG|RR|RW|UBC|WAC|WR"
+    r"N|NE|E|SE|S|SW|W|NW"
+    r"|AC|BC|CFS|CN|CPR|DC|FSR|HOV|II|IR|JL|JN|KLO|KVR|PG|PNG|RR|RW|UBC|WAC|WR"
 )
 
 
