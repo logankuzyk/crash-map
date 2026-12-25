@@ -71,6 +71,11 @@ export function nameWords(text: string): string[] {
 
 export function streetWords(words: string[]): string[] {
   if (words.length < 2) return words
+  const initials = words.slice(0, 3)
+  if (initials.length === 3 && initials.every((word) => /^[a-z]$/.test(word))) {
+    words = [initials.join(''), ...words.slice(3)]
+    if (words.length === 1) return words
+  }
 
   const first = words[0]!
   const last = words.length - 1
@@ -86,6 +91,7 @@ export function streetWords(words: string[]): string[] {
   const result = words.slice()
   if (type) result[typeAt] = `:${type}`
   if (first === 'st' && typeAt !== 0) result[0] = 'saint'
+  if (first === 'number' && /^\d+$/.test(words[1]!)) result[0] = 'no'
   // In East Ave, East is the street name. In East 28th Ave, it is a direction.
   if (compass && words.length - Math.abs(compass.step) > Number(!!type)) {
     if (compass.step === -2) result.splice(directionAt - 1, 2, `:${compass.value}`)

@@ -136,6 +136,7 @@ test.each(['Turning Lane', 'Kite Lane Offramp'])('does not offer %s as a street'
 test('keeps blank text and postal codes distinct from a no match', () => {
   expect(searchPlaces(index, '  ')).toEqual({ kind: 'empty' })
   expect(searchPlaces(index, 'V5K 0A1')).toEqual({ kind: 'postal-code' })
+  expect(searchPlaces(index, '  v6b  ')).toEqual({ kind: 'postal-code' })
   expect(searchPlaces(index, 'unfindable place')).toEqual({
     kind: 'no-match',
     message:
@@ -331,6 +332,33 @@ test('ranks text quality first, then the view, then Crashes including Parking cr
     { streets: ['Dunhama Ave'] },
     { streets: ['Durham Ave'] },
   ])
+})
+
+test('ranks a matching street in the view before an unqualified spelling farther away', () => {
+  const variants = blocks([
+    ['Georgia St', 'Near Town', 49, 3],
+    ['W Georgia St', 'Far Town', 51, 12],
+  ])
+  expect(firstPlace(variants, 'Georgia St')).toMatchObject({ streets: ['W Georgia St'] })
+  const result = searchPlaces(variants, 'Georgia', [-124, 50.5, -122, 51.5])
+  expect(result.kind === 'matches' && result.places[0]).toMatchObject({ streets: ['W Georgia St'] })
+})
+
+test('does not take a street beside a joining word as a Municipality', () => {
+  const places = blocks([
+    ['Main St', 'Robson', 49, 12],
+    ['Robson St', 'Near Town', 49, 1],
+  ])
+  for (const joiner of ['and', '&', 'at', '/']) {
+    expect(searchPlaces(places, 'Robson ' + joiner + ' Main')).toMatchObject({ kind: 'no-match' })
+    expect(searchPlaces(places, 'Main ' + joiner + ' Robson')).toMatchObject({ kind: 'no-match' })
+  }
+})
+
+test('only treats bare digits as a house number', () => {
+  const numbered = blocks([['Main St', 'Near Town', 49, 12]])
+  expect(firstPlace(numbered, '56th main')).toMatchObject({ kind: 'no-match' })
+  expect(firstPlace(numbered, 'fifth main')).toMatchObject({ kind: 'no-match' })
 })
 
 test('keeps suggestions to eight Places', () => {

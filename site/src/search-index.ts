@@ -32,11 +32,20 @@ export interface Street extends Extent {
   streetId: number
 }
 
+// Other names for streets ICBC records under these labels.
+const STREET_ALIASES = new Map([
+  ['120 St', 'Scott Rd'],
+  ['Harvey Ave', 'Hwy 97'],
+  ['Patricia Bay Hwy', 'Pat Bay Hwy'],
+  ['Trans-Canada Hwy', 'Hwy 1'],
+])
+
 export function buildSearchIndex(crashes: Crashes, names: Names): SearchIndex {
   const searchable = names.streets.map(isStreet)
   const streetNames = names.streets.map((name): SearchIndex['streetNames'][number] => {
     const words = streetWords(nameWords(name))
-    return name === 'Trans-Canada Hwy' ? [words, [':hwy', '1']] : [words]
+    const alias = STREET_ALIASES.get(name)
+    return alias ? [words, streetWords(nameWords(alias))] : [words]
   })
   const municipalityWords = names.municipalities.map(nameWords)
   const words = new Set<string>()

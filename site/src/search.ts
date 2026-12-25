@@ -28,6 +28,8 @@ export type PlaceSearch =
 
 const SUGGESTIONS = 8
 const NO_MATCH = Infinity
+// Extra street types and directions are kept below one unit of match quality.
+const QUALITY_UNIT = 100
 const NO_PLACE: PlaceSearch = {
   kind: 'no-match',
   message:
@@ -37,7 +39,9 @@ const NO_PLACE: PlaceSearch = {
 export function searchPlaces(index: SearchIndex, text: string, view?: Bounds | Point): PlaceSearch {
   const words = nameWords(text)
   if (!words.length) return { kind: 'empty' }
-  if (/\b[a-z]\d[a-z][ -]?\d[a-z]\d\b/i.test(text)) return { kind: 'postal-code' }
+  if (/\b[a-z]\d[a-z][ -]?\d[a-z]\d\b/i.test(text) || /^\s*[a-z]\d[a-z]\s*$/i.test(text)) {
+    return { kind: 'postal-code' }
+  }
 
   const costs: WordCosts = new Map()
   const comma = text.lastIndexOf(',')
@@ -53,7 +57,7 @@ export function searchPlaces(index: SearchIndex, text: string, view?: Bounds | P
 
   const qualifier = municipalityAtEdge(index, text, words, 'end')
   if (qualifier)
-    return findQualifiedPlaces(index, qualifier.text, qualifier.municipalities, costs, view)
+    return findQualifiedPlaces(index, qualifier.text, qualifier.municipalities, costs, view, text)
 
   const found = findPlaces(index, text, undefined, costs, view)
   if (found.kind === 'matches') return found
@@ -73,9 +77,14 @@ function findQualifiedPlaces(
   municipalities: Set<number> | undefined,
   costs: WordCosts,
   view: Bounds | Point | undefined,
+  unqualifiedText?: string,
 ): PlaceSearch {
   const found = findPlaces(index, text, municipalities, costs, view)
   if (!municipalities || found.kind === 'matches') return found
+  if (unqualifiedText) {
+    const wholeText = findPlaces(index, unqualifiedText, undefined, costs, view)
+    if (wholeText.kind === 'matches') return wholeText
+  }
 
   const nearby: Bounds[] = []
   for (const id of municipalities) {
@@ -113,7 +122,8 @@ function findPlaces(
             streetScores(index, words.slice(i + 1), unfinished, costs),
           ])
 
-  const houseNumber = /^\d+$/.test(words[0]!) && words.length > 1 ? Number(words[0]) : undefined
+  const number = arms.length === 1 && words.length > 1 ? /^\s*(\d+)(?=\s)/.exec(text) : null
+  const houseNumber = number ? Number(number[1]) : undefined
   const addresses =
     houseNumber === undefined ? undefined : streetScores(index, words.slice(1), unfinished, costs)
 
@@ -122,9 +132,12 @@ function findPlaces(
 
   if (!municipalities) {
     const score = nameMatcher(index, words, unfinished, costs)
+    const typed = words.join(' ')
+    const hasPrefix = (typed.match(/\p{L}/gu)?.length ?? 0) >= 4
     for (const [id, municipality] of index.municipalities.entries()) {
       if (!municipality) continue
-      const cost = score(index.municipalityWords[id]!)
+      const name = index.municipalityWords[id]!
+      const cost = hasPrefix && name.join(' ').startsWith(typed) ? 0 : score(name)
       if (cost < NO_MATCH) {
         ranked.push({
           bounds: municipality.bounds,
@@ -140,13 +153,16 @@ function findPlaces(
     }
   }
 
-  const namedStreets = new Set<number>()
+  const namedStreets = new Map<number, Set<number>>()
   for (const location of index.namedLocations) {
-    if (!allowed(index.names.municipalityId[location]!)) continue
+    const municipality = index.names.municipalityId[location]!
+    if (!allowed(municipality)) continue
     const id = index.names.streetIds[location]![0]!
     const score = direct[id]!
     if (score < NO_MATCH) {
-      namedStreets.add(id)
+      const inMunicipalities = namedStreets.get(id) ?? new Set<number>()
+      inMunicipalities.add(municipality)
+      namedStreets.set(id, inMunicipalities)
       ranked.push(atLocation(index, location, score, () => locationPlace(index, location, 'named')))
     }
   }
@@ -156,10 +172,12 @@ function findPlaces(
     const score = direct[street.streetId]!
     const address = addresses?.[street.streetId] ?? NO_MATCH
     if (score < NO_MATCH && index.searchableStreets[street.streetId]) {
-      // When the same name opens a named Location, show that before fitting the street.
-      ranked.push(fitStreet(index, street, score + Number(namedStreets.has(street.streetId))))
+      // With a view, favor opening a named Location over fitting the same street nearby.
+      const named = namedStreets.get(street.streetId)
+      const alsoNamed = view ? named?.has(street.municipalityId) : !!named
+      ranked.push({ ...fitStreet(index, street, score), alsoNamed })
     }
-    if (address < NO_MATCH && score !== 0) {
+    if (address < NO_MATCH && score >= QUALITY_UNIT) {
       const block = findBlock(index, street, houseNumber!, address)
       if (block) ranked.push(block)
     }
@@ -175,7 +193,7 @@ function findPlaces(
     if (arms.length === 1) {
       // A street match is more specific than an Intersection with only one of its arms typed.
       for (const id of ids) {
-        if (index.searchableStreets[id]) score = Math.min(score, direct[id]! + 10)
+        if (index.searchableStreets[id]) score = Math.min(score, direct[id]! + 10 * QUALITY_UNIT)
       }
     }
     if (score < NO_MATCH) {
@@ -249,18 +267,21 @@ function municipalityAtEdge(
   }
   if (municipalities.size) {
     const tokens = [...text.matchAll(/[\p{L}\d][\p{L}\p{M}\d'’ʼʻ]*/gu)]
-    return {
-      municipalities,
-      text:
-        edge === 'end'
-          ? text.slice(0, tokens[words.length - length]!.index)
-          : text.slice(tokens[length]!.index),
+    if (edge === 'end') {
+      const rest = text.slice(0, tokens[words.length - length]!.index)
+      if (/(?:[&/]|\b(?:and|at))\s*$/i.test(rest)) return
+      return { municipalities, text: rest }
     }
+    const lastWord = tokens[length - 1]!
+    const rest = text.slice(lastWord.index + lastWord[0].length)
+    if (/^\s*(?:[&/]|\b(?:and|at)\b)/i.test(rest)) return
+    return { municipalities, text: text.slice(tokens[length]!.index) }
   }
 }
 
 interface Ranked {
   alsoFit?: () => Place
+  alsoNamed?: boolean
   bounds: Bounds
   crashes: number
   place: () => Place
@@ -269,8 +290,11 @@ interface Ranked {
 
 function suggestions(ranked: Ranked[], view?: Bounds | Point, nearby?: Bounds[]): PlaceSearch {
   if (!ranked.length) return NO_PLACE
+  const centre: Point | undefined =
+    view?.length === 4 ? [(view[0] + view[2]) / 2, (view[1] + view[3]) / 2] : undefined
   const ordered = ranked.map((candidate) => ({
     ...candidate,
+    centreDistance: distanceTo(candidate.bounds, centre),
     distance: distanceTo(candidate.bounds, view),
     municipalityDistance: nearby?.length
       ? Math.min(...nearby.map((bounds) => distanceTo(candidate.bounds, bounds)))
@@ -279,9 +303,13 @@ function suggestions(ranked: Ranked[], view?: Bounds | Point, nearby?: Bounds[])
   ordered.sort(
     (a, b) =>
       a.municipalityDistance - b.municipalityDistance ||
-      a.score - b.score ||
+      Math.floor(a.score / QUALITY_UNIT) - Math.floor(b.score / QUALITY_UNIT) ||
       a.distance - b.distance ||
-      b.crashes - a.crashes,
+      Number(!!a.alsoNamed) - Number(!!b.alsoNamed) ||
+      a.centreDistance - b.centreDistance ||
+      (view ? a.score - b.score : 0) ||
+      b.crashes - a.crashes ||
+      a.score - b.score,
   )
   const places: Place[] = []
   for (const { alsoFit, place } of ordered) {
@@ -355,7 +383,7 @@ function findBlock(
   }
 
   if (!index.searchableStreets[street.streetId]) return
-  const wholeStreet = fitStreet(index, street, score + 2, 'whole-street')
+  const wholeStreet = fitStreet(index, street, score + 2 * QUALITY_UNIT, 'whole-street')
   if (street.blocks.length < 2) return wholeStreet
   if (before === undefined || after === undefined) {
     // Extend the line through the two closest Block midpoints on the known side.
@@ -401,7 +429,9 @@ function findBlock(
   if (nearest === undefined) return wholeStreet
   const location = nearest
   return {
-    ...atLocation(index, location, score + 1, () => blockPlace(index, location, 'nearest')),
+    ...atLocation(index, location, score + QUALITY_UNIT, () =>
+      blockPlace(index, location, 'nearest'),
+    ),
     alsoFit: wholeStreet.place,
   }
 }
@@ -549,13 +579,19 @@ function nameMatcher(
   // A word in a name can only account for one of the visitor's words.
   const used: boolean[] = []
   function match(name: string[], i: number): number {
-    if (i === matches.length) return name.length - matches.length
+    if (i === matches.length) {
+      let extra = 0
+      for (const [j, word] of name.entries()) {
+        if (!used[j]) extra += word.startsWith(':') ? 1 : QUALITY_UNIT
+      }
+      return extra
+    }
     let best = NO_MATCH
     for (let j = 0; j < name.length; j++) {
       const cost = matches[i]!.get(name[j]!)
       if (cost === undefined || used[j]) continue
       used[j] = true
-      best = Math.min(best, cost + match(name, i + 1))
+      best = Math.min(best, cost * QUALITY_UNIT + match(name, i + 1))
       used[j] = false
     }
     return best

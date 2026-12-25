@@ -11,7 +11,7 @@ import { DEFAULT_FILTERS, type FilterState } from './filters'
 import { readView, writeView } from './links'
 import { readNames } from './names'
 import { searchPlaces } from './search'
-import { buildSearchIndex, type Point } from './search-index'
+import { type Bounds, buildSearchIndex, type Point } from './search-index'
 
 let crashes: Crashes
 let count: (filters: FilterState) => Count
@@ -119,6 +119,8 @@ test('finds Places in the real data', async () => {
   const indexing = performance.now() - start
   const vancouver: Point = [-123.12, 49.28]
   const nanaimo: Point = [-123.94, 49.17]
+  const vancouverView: Bounds = [-123.25, 49.2, -123.02, 49.3]
+  const georgia = { kind: 'street', municipality: 'Vancouver', streets: ['W Georgia St'] }
   const main = {
     kind: 'intersection',
     municipality: 'Vancouver',
@@ -259,16 +261,121 @@ test('finds Places in the real data', async () => {
       place: { kind: 'street', municipality: 'Vancouver', streets: ['Commercial Dr'] },
       query: 'comercial drive',
     },
+    {
+      place: {
+        address: 'exact',
+        block: [800, 899, 'all'],
+        kind: 'block',
+        municipality: 'Vancouver',
+        streets: ['Robson St'],
+      },
+      query: '800 robson',
+      view: vancouverView,
+    },
+    {
+      place: {
+        address: 'exact',
+        block: [1200, 1299, 'all'],
+        kind: 'block',
+        municipality: 'Vancouver',
+        streets: ['Victoria Dr'],
+      },
+      query: '1200 victoria',
+      view: vancouverView,
+    },
+    {
+      place: {
+        address: 'whole-street',
+        kind: 'street',
+        municipality: 'Vancouver',
+        streets: ['Burnaby St'],
+      },
+      query: '500 burnaby st',
+      view: vancouverView,
+    },
+    {
+      place: { kind: 'named', municipality: 'Vancouver', streets: ['Cambie St Bridge'] },
+      query: 'cambie bridge',
+      view: vancouverView,
+    },
+    { outcome: 'no-match', query: 'robson and main', view: vancouverView },
+    { outcome: 'no-match', query: 'main and richmond', view: vancouverView },
+    { place: georgia, query: 'georgia st', view: vancouverView },
+    { place: georgia, query: 'georgia st' },
+    {
+      place: { kind: 'street', municipality: 'Vancouver', streets: ['W Broadway'] },
+      query: 'broadway',
+      view: vancouverView,
+    },
+    {
+      place: { kind: 'street', municipality: 'Vancouver', streets: ['SW Marine Dr'] },
+      query: 'marine dr',
+      view: vancouverView,
+    },
+    {
+      place: { kind: 'street', municipality: 'Richmond', streets: ['Hwy 99'] },
+      query: 'highway 99',
+      view: vancouverView,
+    },
+    {
+      place: { kind: 'municipality', municipality: 'North Vancouver' },
+      query: 'north van',
+      view: vancouverView,
+    },
+    {
+      place: { kind: 'municipality', municipality: 'New Westminster' },
+      query: 'new west',
+      view: vancouverView,
+    },
+    {
+      place: { kind: 'street', municipality: 'Richmond', streets: ['No 3 Rd'] },
+      query: 'number 3 road',
+      view: vancouverView,
+    },
+    {
+      place: {
+        kind: 'intersection',
+        municipality: 'Vancouver',
+        streets: ['Granville St', 'W 41st Ave'],
+      },
+      query: '41st and granville',
+      view: vancouverView,
+    },
+    { outcome: 'postal-code', query: 'v6b', view: vancouverView },
+    {
+      place: { kind: 'intersection', municipality: 'Delta', streets: ['120 St', '88 Ave'] },
+      query: 'scott road and 88',
+      view: [-122.93, 49.05, -122.67, 49.22] as Bounds,
+    },
+    {
+      place: { kind: 'street', municipality: 'Saanich', streets: ['Patricia Bay Hwy'] },
+      query: 'pat bay highway',
+      view: [-123.43, 48.4, -123.3, 48.49] as Bounds,
+    },
+    {
+      place: { kind: 'intersection', municipality: 'Kelowna', streets: ['Gordon Dr', 'KLO Rd'] },
+      query: 'gordon and k l o',
+      view: [-119.55, 49.83, -119.36, 49.96] as Bounds,
+    },
+    {
+      place: {
+        kind: 'intersection',
+        municipality: 'Kelowna',
+        streets: ['Cooper Rd', 'Harvey Ave'],
+      },
+      query: 'highway 97 and cooper',
+      view: [-119.55, 49.83, -119.36, 49.96] as Bounds,
+    },
     { outcome: 'postal-code', query: 'V5K 0A1' },
     { outcome: 'no-match', query: 'zzqxxy nonexistent place' },
   ]
 
-  const results = cases.map(({ place, query, view }) => {
+  const results = cases.map(({ query, view }) => {
     const start = performance.now()
     const result = searchPlaces(index, query, view)
     const ms = performance.now() - start
     const top = result.kind === 'matches' ? result.places[0] : undefined
-    const streets = top && 'streets' in top ? (place?.streets ?? top.streets).join(' & ') : ''
+    const streets = top && 'streets' in top ? top.streets.join(' & ') : ''
     const block = top?.kind === 'block' ? `, ${top.block[0]} to ${top.block[1]}` : ''
     const address = top?.kind === 'block' && top.address === 'nearest' ? 'Nearest Block: ' : ''
     const wholeStreet =
@@ -285,6 +392,11 @@ test('finds Places in the real data', async () => {
     }
   })
 
+  const ordinal = results[cases.findIndex(({ query }) => query === '41st and granville')]!.result
+  expect(
+    ordinal.kind === 'matches' && ordinal.places.every(({ kind }) => kind === 'intersection'),
+  ).toBe(true)
+
   const times = results.map(({ ms }) => ms).sort((a, b) => a - b)
   console.log(
     `Indexed ${crashes.latitudes.length} Locations in ${indexing.toFixed(2)} ms. ` +
@@ -295,7 +407,12 @@ test('finds Places in the real data', async () => {
       ms: results[i]!.ms.toFixed(2),
       place: results[i]!.label,
       query,
-      view: view === vancouver ? 'Vancouver' : view === nanaimo ? 'Nanaimo' : '',
+      view:
+        view === vancouver || view === vancouverView
+          ? 'Vancouver'
+          : view === nanaimo
+            ? 'Nanaimo'
+            : '',
     })),
   )
 
