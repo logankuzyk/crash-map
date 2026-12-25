@@ -137,7 +137,10 @@ function findPlaces(
     for (const [id, municipality] of index.municipalities.entries()) {
       if (!municipality) continue
       const name = index.municipalityWords[id]!
-      const cost = hasPrefix && name.join(' ').startsWith(typed) ? 0 : score(name)
+      const full = name.join(' ')
+      // Typed in full, the Municipality comes before nearby streets named after it.
+      const cost =
+        full === typed ? -QUALITY_UNIT : hasPrefix && full.startsWith(typed) ? 0 : score(name)
       if (cost < NO_MATCH) {
         ranked.push({
           bounds: municipality.bounds,

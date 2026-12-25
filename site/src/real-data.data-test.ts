@@ -318,6 +318,16 @@ test('finds Places in the real data', async () => {
       view: vancouverView,
     },
     {
+      place: { kind: 'municipality', municipality: 'Whistler' },
+      query: 'whistler',
+      view: vancouverView,
+    },
+    {
+      place: { kind: 'municipality', municipality: 'Victoria' },
+      query: 'victoria',
+      view: vancouverView,
+    },
+    {
       place: { kind: 'municipality', municipality: 'North Vancouver' },
       query: 'north van',
       view: vancouverView,
