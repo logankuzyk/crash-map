@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 
-import { createCounter } from './count'
+import { countByMonth, createCounter } from './count'
 import type { Crashes } from './crashes'
 import { DEFAULT_FILTERS, type FilterState, sameFilters } from './filters'
 
@@ -17,7 +17,7 @@ const PARKING = 1 << 14
 // Each count is a different power of two, so a total says exactly which groups were counted.
 const crashes = made(
   [
-    [group({}), 1],
+    [group({}), 1, 11],
     [group({ flags: PEDESTRIAN, time: 1, type: 1, year: 1 }), 2],
     [group({ flags: CYCLIST | CASUALTY, time: 2, type: 2 }), 4],
     [group({ flags: PEDESTRIAN | CYCLIST, time: 3, type: 3, year: 1 }), 8],
@@ -78,6 +78,41 @@ test('a recount reuses the array and starts from nothing', () => {
   expect([...second.perLocation]).toEqual([5, 48, 0])
 })
 
+test.each<[Partial<FilterState>, number[][]]>([
+  [
+    {},
+    [
+      [4, ...Array(10).fill(0), 1],
+      [10, ...Array(11).fill(0)],
+    ],
+  ],
+  [
+    { casualtyOnly: true, involved: ['cyclist'], times: ['afternoon'], types: ['side-impact'] },
+    [[4, ...Array(11).fill(0)], Array(12).fill(0)],
+  ],
+  [{ casualtyOnly: true, includeParking: true }, [[4, ...Array(11).fill(0)], Array(12).fill(0)]],
+])('counts months for the chosen Locations with filters %j', (chosen, expected) => {
+  const { byMonth, byYear } = countByMonth(crashes, YEARS, new Set([0, 2]), {
+    ...DEFAULT_FILTERS,
+    ...chosen,
+    years: [2025],
+  })
+
+  expect(byMonth.map((months) => [...months])).toEqual(expected)
+  expect([...byYear]).toEqual(expected.map((months) => months.reduce((sum, n) => sum + n, 0)))
+})
+
+test('counts Parking crashes in the chosen Locations when included', () => {
+  const { byYear } = countByMonth(crashes, YEARS, new Set([1]), {
+    ...DEFAULT_FILTERS,
+    casualtyOnly: true,
+    includeParking: true,
+    years: [2024],
+  })
+
+  expect([...byYear]).toEqual([0, 256])
+})
+
 test('filters are the same whatever order their choices were made in', () => {
   const one: FilterState = {
     ...DEFAULT_FILTERS,
@@ -96,7 +131,7 @@ function group({ flags = 0, time = 0, type = 0, year = 0 }): number {
   return year | (time << 3) | (type << 5) | flags
 }
 
-function made(...locations: [code: number, count: number][][]): Crashes {
+function made(...locations: [code: number, count: number, month?: number][][]): Crashes {
   const groups = locations.flat()
   let end = 0
   return {
@@ -105,5 +140,6 @@ function made(...locations: [code: number, count: number][][]): Crashes {
     firstGroup: Uint32Array.from([0, ...locations.map((at) => (end += at.length))]),
     latitudes: new Int32Array(locations.length),
     longitudes: new Int32Array(locations.length),
+    months: Uint8Array.from(groups, ([, , month = 0]) => month),
   }
 }
