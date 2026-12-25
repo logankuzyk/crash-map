@@ -1,3 +1,5 @@
+import words from '@words'
+
 import type { BlockRange } from './names'
 import type { Bounds, Point, SearchIndex, Street } from './search-index'
 import {
@@ -37,11 +39,7 @@ const SUGGESTIONS = 8
 const NO_MATCH = Infinity
 // Extra street types and directions are kept below one unit of match quality.
 const QUALITY_UNIT = 100
-const NO_PLACE: PlaceSearch = {
-  kind: 'no-match',
-  message:
-    "No match. Either no mapped crashes were reported there, or it's spelled differently. Try a nearby intersection.",
-}
+const NO_PLACE: PlaceSearch = { kind: 'no-match', message: words.search.no_match }
 
 export function searchPlaces(
   index: SearchIndex,

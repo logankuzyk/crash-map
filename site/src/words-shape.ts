@@ -1,0 +1,162 @@
+// Every message words.toml must have, with what the site fills into each.
+// `[link]` stands for one `[words](https://…)` link.
+
+const PLAIN = [] as const
+const paragraph = { lead: PLAIN, text: PLAIN }
+const highlight = { line: ['crashes'], title: PLAIN } as const
+const share = { line: ['crashes', 'whole'], title: PLAIN } as const
+
+const SHAPE = {
+  about: {
+    credits: {
+      author: ['[link]', '[link]'],
+      background_map: ['[link]'],
+      disclaimer: PLAIN,
+      heading: PLAIN,
+      licence: ['[link]'],
+    },
+    heading: PLAIN,
+    missing: {
+      coverage: {
+        after: PLAIN,
+        no_share: PLAIN,
+        region_column: PLAIN,
+        share_column: PLAIN,
+        text: PLAIN,
+      },
+      heading: PLAIN,
+      no_location: { lead: PLAIN, text: ['crashes', 'unlocated', 'share'] },
+      parking: paragraph,
+    },
+    reading: {
+      approximate: paragraph,
+      changes: paragraph,
+      danger: paragraph,
+      heading: PLAIN,
+      pandemic: { lead: PLAIN, text: ['share', 'last_year'] },
+      severity: paragraph,
+    },
+    source: { heading: PLAIN, text: ['[link]', 'first_year', 'last_year', 'date'] },
+    title: PLAIN,
+  },
+  errors: {
+    background_map: PLAIN,
+    crashes: PLAIN,
+    no_webgl: PLAIN,
+    place_names: PLAIN,
+    retry: PLAIN,
+  },
+  filters: {
+    casualty_only: PLAIN,
+    include_parking: PLAIN,
+    involved: PLAIN,
+    involvement: {
+      animal: PLAIN,
+      cyclist: PLAIN,
+      'heavy-vehicle': PLAIN,
+      motorcycle: PLAIN,
+      pedestrian: PLAIN,
+    },
+    reset: PLAIN,
+    time: {
+      afternoon: { hours: PLAIN, name: PLAIN },
+      evening: { hours: PLAIN, name: PLAIN },
+      morning: { hours: PLAIN, name: PLAIN },
+      overnight: { hours: PLAIN, name: PLAIN },
+    },
+    times: PLAIN,
+    type: {
+      'head-on': PLAIN,
+      other: PLAIN,
+      'rear-end': PLAIN,
+      'side-impact': PLAIN,
+      sideswipe: PLAIN,
+      'single-vehicle': PLAIN,
+      'single-vehicle-note': PLAIN,
+      unclear: PLAIN,
+    },
+    types: PLAIN,
+    years: PLAIN,
+  },
+  highlights: {
+    'animal-crashes-at-night': share,
+    'cyclist-crashes': highlight,
+    'most-crashes-bc': highlight,
+    'most-crashes-vancouver': highlight,
+    'most-pedestrian-crashes': highlight,
+    note: PLAIN,
+    'overnight-single-vehicle': { line: ['crashes', 'whole'], title: ['percent'] },
+  },
+  loading: { crashes: PLAIN },
+  location: { failed: PLAIN, outside_bc: PLAIN },
+  not_found: { link: PLAIN, text: PLAIN, title: PLAIN },
+  search: { exclusion: PLAIN, no_match: PLAIN, outside_city: ['city'], postal_code: PLAIN },
+  site: { name: PLAIN, tagline: PLAIN },
+} as const
+
+export type Words = WordsOf<typeof SHAPE>
+
+type WordsOf<T> = {
+  readonly [K in keyof T]: T[K] extends readonly string[] ? string : WordsOf<T[K]>
+}
+
+interface Shape {
+  readonly [key: string]: readonly string[] | Shape
+}
+
+export const LINK = /\[([^[\]]+)\]\((https:\/\/[^\s()]+)\)/g
+
+/** The words, or every mistake in them at once. */
+export function checkWords(words: unknown): Words {
+  const mistakes = check(words, SHAPE, '')
+  if (mistakes.length) throw new Error(`words.toml needs fixing:\n  ${mistakes.join('\n  ')}`)
+  return words as Words
+}
+
+/** Puts each value where its `{name}` is. */
+export function fill(text: string, values: Record<string, number | string>): string {
+  return text.replace(/\{(\w+)\}/g, (_, name: string) => {
+    const value = values[name]
+    if (value === undefined) throw new Error(`Nothing to put in {${name}}: ${text}`)
+    return String(value)
+  })
+}
+
+function check(value: unknown, shape: Shape, path: string): string[] {
+  if (typeof value !== 'object' || value === null) return [`[${path}] is missing.`]
+  const found = value as Record<string, unknown>
+  const mistakes = Object.keys(found)
+    .filter((key) => !Object.hasOwn(shape, key))
+    .map((key) => `${join(path, key)} isn’t a message the site has.`)
+
+  for (const [key, expected] of Object.entries(shape)) {
+    const name = join(path, key)
+    if (Array.isArray(expected)) {
+      mistakes.push(...checkText(found[key], expected, name))
+    } else {
+      mistakes.push(...check(found[key], expected as Shape, name))
+    }
+  }
+  return mistakes
+}
+
+function checkText(text: unknown, expected: readonly string[], name: string): string[] {
+  if (typeof text !== 'string' || !text.trim()) return [`${name} is missing.`]
+  const links = [...text.matchAll(LINK)].length
+  const rest = text.replace(LINK, '$1 $2')
+  const used = [...rest.matchAll(/\{(\w+)\}/g)].map((match) => match[1]!)
+  const wanted = expected.filter((item) => item !== '[link]')
+  const mistakes = [
+    ...used.filter((item) => !wanted.includes(item)).map((item) => `can’t fill in {${item}}.`),
+    ...wanted.filter((item) => !used.includes(item)).map((item) => `has lost its {${item}}.`),
+  ]
+  if (/[{}]/.test(rest.replace(/\{\w+\}/g, ''))) mistakes.push('has a stray { or }.')
+  if (links !== expected.length - wanted.length || /[[\]]/.test(rest)) {
+    mistakes.push(`needs ${expected.length - wanted.length} [words](https://…) link(s).`)
+  }
+  return mistakes.map((mistake) => `${name} ${mistake}`)
+}
+
+function join(path: string, key: string): string {
+  return path ? `${path}.${key}` : key
+}

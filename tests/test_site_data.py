@@ -8,8 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from crash_import import site_data
 from crash_import.crash_table import COLUMNS
 from crash_import.errors import ImportStopped
+from crash_import.highlights import HIGHLIGHTS as REAL_HIGHLIGHTS
 from crash_import.highlights import Area, Filters, Highlight, Spot
 from crash_import.site_data import build_site_data
 
@@ -159,6 +161,12 @@ def write_export(kept: Path, rows: list[dict[str, str | int]]) -> None:
 def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     kept = kept_edition(tmp_path, monkeypatch)
     out = tmp_path / "site"
+    # The fixture keeps its own note, so rewording the real one doesn't change it.
+    note = (
+        "Counts only crashes on the map, without parking lots or parked vehicles. "
+        "More crashes doesn't mean more dangerous."
+    )
+    monkeypatch.setattr(site_data, "NOTE", note)
 
     build(kept, out)
 
@@ -235,10 +243,7 @@ def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
                 },
             },
         ],
-        "highlightsNote": (
-            "Counts only crashes on the map, without parking lots or parked vehicles. "
-            "More crashes doesn't mean more dangerous."
-        ),
+        "highlightsNote": note,
     }
     packed = (out / "crashes.bin.gz").read_bytes()
     assert packed[4:8] == bytes(4)  # gzip mtime
@@ -421,7 +426,6 @@ def test_command_selects_the_newest_file_date_and_accepts_overrides(
 ) -> None:
     import sys
 
-    from crash_import import site_data
     from crash_import.edition import RECORDED_DATES
 
     monkeypatch.setattr(site_data, "HIGHLIGHTS", HIGHLIGHTS)
@@ -592,3 +596,21 @@ def test_stops_when_an_area_has_no_locations(
 
     with pytest.raises(ImportStopped, match="no Locations in ELDER"):
         build(kept, tmp_path / "site", (moved,))
+
+
+@pytest.mark.parametrize("highlight", REAL_HIGHLIGHTS, ids=lambda h: h.id)
+def test_highlight_words_only_ask_for_numbers_the_build_counts(highlight: Highlight) -> None:
+    numbers = {"crashes": 1} | ({"whole": 1, "percent": 1} if highlight.whole else {})
+    for words in (highlight.title, highlight.line):
+        words.format(**numbers)
+
+
+@pytest.mark.parametrize("name", ["crashs", "whole"])
+def test_stops_at_a_placeholder_the_highlight_does_not_have(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    kept = kept_edition(tmp_path, monkeypatch)
+    mistyped = replace(HIGHLIGHTS[1], line=f"{{{name}}} crashes", whole=None)
+
+    with pytest.raises(ImportStopped, match=f"mistyped .*{name}"):
+        build(kept, tmp_path / "site", (mistyped,))

@@ -1,8 +1,10 @@
+import words from '@words'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
 
 import fixture from '../fixtures/data/edition.json'
 import { About } from './about'
+import { fill } from './words-shape'
 
 const edition = {
   ...fixture,
@@ -13,23 +15,23 @@ const edition = {
 }
 
 test('compares the default view in 2021 with the last year of the Edition', () => {
-  const html = renderToStaticMarkup(<About edition={edition} tagline="About the map" />)
+  const html = renderToStaticMarkup(<About edition={edition} words={words} />)
 
-  expect(html).toContain('The opening view has 22% fewer crashes in 2021 than in 2023.')
+  expect(html).toContain(fill(words.about.reading.pandemic.text, { last_year: 2023, share: '22%' }))
 })
 
 test('skips the comparison when the Edition does not include 2021', () => {
-  const html = renderToStaticMarkup(<About edition={fixture} tagline="About the map" />)
+  const html = renderToStaticMarkup(<About edition={fixture} words={words} />)
 
-  expect(html).not.toContain('2021')
+  expect(html).not.toContain(words.about.reading.pandemic.lead)
 })
 
 test('skips the comparison when 2021 is the last year', () => {
   const html = renderToStaticMarkup(
-    <About edition={{ ...edition, lastYear: 2021, years: [2021] }} tagline="About the map" />,
+    <About edition={{ ...edition, lastYear: 2021, years: [2021] }} words={words} />,
   )
 
-  expect(html).not.toContain('2021 may be different')
+  expect(html).not.toContain(words.about.reading.pandemic.lead)
 })
 
 test.each([7, 6])('rejects a last-year count of %s when 2021 had 7 crashes', (lastYearCount) => {
@@ -40,7 +42,7 @@ test.each([7, 6])('rejects a last-year count of %s when 2021 had 7 crashes', (la
           ...edition,
           defaultView: { ...edition.defaultView, crashesByYear: [7, 11, lastYearCount] },
         }}
-        tagline="About the map"
+        words={words}
       />,
     ),
   ).toThrow('2021 must have fewer default-view crashes than 2023')

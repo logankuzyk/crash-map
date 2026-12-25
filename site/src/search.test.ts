@@ -1,3 +1,4 @@
+import words from '@words'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from 'vitest'
 
@@ -139,8 +140,7 @@ test('keeps blank text and postal codes distinct from a no match', () => {
   expect(searchPlaces(index, '  v6b  ')).toEqual({ kind: 'postal-code' })
   expect(searchPlaces(index, 'unfindable place')).toEqual({
     kind: 'no-match',
-    message:
-      "No match. Either no mapped crashes were reported there, or it's spelled differently. Try a nearby intersection.",
+    message: words.search.no_match,
   })
 })
 
