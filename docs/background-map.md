@@ -73,3 +73,8 @@ pyproj (`uv run --no-project --with shapely --with pyproj python`):
 3. Project back to WGS 84, orient exterior rings counterclockwise and round
    coordinates to five decimal places. Check that the resulting MultiPolygon
    is valid and still covers the source geometry in BC Albers.
+
+The site also reads this file, to tell whether "Use my location" found someone
+in BC (`site/src/map/bc.ts`). It takes the 4 km buffer back off, and cuts the
+United States off with a short line along the 49th parallel and through the
+straits, so the border is right to about a kilometre.
