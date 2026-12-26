@@ -79,15 +79,22 @@ export function MapPage({ words }: { words: Words['map'] }) {
   const initial = useEffectEvent(() => ({ covered, filters }))
   const { title } = words
   const [active, setActive] = useState<SearchData>()
-  const [chosen, setChosen] = useState<{ text: string; value: string }>()
+  const [chosen, setChosen] = useState<string>()
   const pending = useRef<SearchRow['target']>(undefined)
   function choose(text: string, row?: SearchRow) {
-    setChosen(row && { text, value: row.value })
+    setChosen(row && text)
     if (!row) setFilters(DEFAULT_FILTERS)
     else if (row.filters) setFilters(row.filters)
+    // The map fits a Place above the folded sheet.
+    if (row?.target) resize(0)
     if (active) active.map.showSearch(targetFor(row?.target, active.crashes))
     else pending.current = row?.target
   }
+  const giveUp = useEffectEvent(() => {
+    if (!pending.current) return
+    pending.current = undefined
+    setChosen(undefined)
+  })
   function changeFilters(patch: Partial<FilterState>) {
     setChosen(undefined)
     setFilters((current) => ({ ...current, ...patch }))
@@ -128,6 +135,9 @@ export function MapPage({ words }: { words: Words['map'] }) {
       setMoving(true)
     })
     crashMap.map.on('moveend', () => setMoving(false))
+    // Using the map before the crashes arrive gives up the search that waits for them.
+    crashMap.map.on('mousedown', giveUp)
+    crashMap.map.on('touchstart', giveUp)
     let removed = false
     void Promise.all([loadCrashes(crashUrl), import('./map/overlay')])
       .then(([crashes, { addLights }]) => {

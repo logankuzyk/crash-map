@@ -39,7 +39,8 @@ function Prompt() {
 }
 
 interface SearchProps {
-  chosen?: { text: string; value: string }
+  /** What the box says while its search still holds. */
+  chosen?: string
   data?: SearchData
   onChoose: (text: string, row?: SearchRow) => void
   phone: boolean
@@ -49,7 +50,7 @@ export function SearchBox({ chosen, data, onChoose, phone }: SearchProps) {
   const input = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<string>()
-  const query = draft ?? chosen?.text ?? ''
+  const query = draft ?? chosen ?? ''
   const { failed, find, results, retry: tryAgain, used, waiting } = useSearch(data)
   const empty = !query.trim()
   const loading = !empty && !failed && waiting
@@ -122,7 +123,8 @@ export function SearchBox({ chosen, data, onChoose, phone }: SearchProps) {
         open={open}
         query={query}
         status={loading ? 'loading' : 'idle'}
-        value={draft === undefined ? (chosen?.value ?? null) : null}
+        // Nothing stays selected, so choosing the same result again goes back to it.
+        value={null}
       >
         <ComboboxInput
           aria-label={search.prompt}
