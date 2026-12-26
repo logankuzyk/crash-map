@@ -1,0 +1,129 @@
+// The main journeys, to show the site as a whole still works. The rules have unit tests.
+import AxeBuilder from '@axe-core/playwright'
+import { test as base, expect, type Page } from '@playwright/test'
+
+import { fill } from '../src/words-shape.ts'
+import { readWords } from '../words-file.ts'
+
+const words = readWords()
+const { filters, map, search } = words
+
+// A Location in the made-up fixture.
+const place = { at: '49.123451,-123.234561', name: 'SE 28th Ave and Kite Lane' }
+
+/** Fails a test on any console error, uncaught error or request to another site. */
+const test = base.extend<{ errors: string[] }>({
+  errors: [
+    async ({ baseURL, page }, use) => {
+      const errors: string[] = []
+      page.on('console', (message) => {
+        if (message.type() !== 'error') return
+        const text = `${message.text()} ${message.location().url}`
+        // There is no background map file here, and the site does without one.
+        // The second is how its reader says so, with no address.
+        if (!/bc\.pmtiles|Bad response code: 404/.test(text)) errors.push(text)
+      })
+      page.on('pageerror', (error) => errors.push(String(error)))
+      await page.route(
+        (url) => url.origin !== new URL(baseURL!).origin,
+        (route) => {
+          errors.push(`Request to ${route.request().url()}`)
+          return route.abort()
+        },
+      )
+      await use(errors)
+      expect(errors).toEqual([])
+    },
+    { auto: true },
+  ],
+})
+
+/** The text on screen, not the copy a screen reader is told. */
+function shown(page: Page, text: RegExp | string) {
+  return page.getByText(text).and(page.locator(':not([aria-live])')).first()
+}
+
+/** The count of Crashes in view, which appears once they have loaded. How many are in view
+ * depends on the window's shape. */
+function loaded(page: Page) {
+  const message = fill(map.count, { count: 'N', first_year: 2024, last_year: 2025 })
+  return shown(page, new RegExp(message.replace('N', '\\d+')))
+}
+
+async function expectAccessible(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).analyze()
+  expect(violations.map(({ help, id, nodes }) => ({ at: nodes[0]!.target, help, id }))).toEqual([])
+}
+
+test('opens the map, filters it and resets', async ({ isMobile, page }) => {
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  await expectAccessible(page)
+
+  if (isMobile) await page.getByRole('button', { exact: true, name: filters.button }).click()
+  const pedestrian = page.getByRole('button', { exact: true, name: filters.involvement.pedestrian })
+  await pedestrian.click()
+  await expect(pedestrian).toHaveAttribute('aria-pressed', 'true')
+  await expect(shown(page, fill(map.across, { count: 6 }))).toBeVisible()
+  await expect(page).toHaveURL(/involved=pedestrian/)
+
+  await page.getByRole('button', { name: filters.reset }).click()
+  await expect(pedestrian).toHaveAttribute('aria-pressed', 'false')
+  await expect(page).not.toHaveURL(/involved/)
+})
+
+test('searches for a Location, then closes it', async ({ page }) => {
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  await page.getByRole('combobox', { name: search.prompt }).fill('Kite Lane')
+  await page.getByRole('option', { name: place.name }).click()
+
+  const heading = page.getByRole('heading', { name: place.name })
+  await expect(heading).toBeVisible()
+  await page.getByRole('button', { exact: true, name: map.details.close }).click()
+  await expect(heading).toBeHidden()
+})
+
+test('opens a link, and picks its Location on the map', async ({ isMobile, page }) => {
+  await page.goto(`/?involved=pedestrian&at=${place.at},16&flat=1&place=${place.at}`)
+  const heading = page.getByRole('heading', { name: place.name })
+  await expect(heading).toBeVisible()
+  // The link's filter is on, and a phone's sheet is up to show both.
+  await expect(
+    page.getByRole('button', { exact: true, name: filters.involvement.pedestrian }),
+  ).toHaveAttribute('aria-pressed', 'true')
+
+  await page.keyboard.press('Escape')
+  await expect(heading).toBeHidden()
+
+  // The link put the Location in the middle of what the menu leaves.
+  await page.goto(`/?at=${place.at},16&flat=1`)
+  await expect(loaded(page)).toBeVisible()
+  const { height, width } = page.viewportSize()!
+  const sheet = isMobile && (await page.getByRole('dialog', { name: map.sheet }).boundingBox())
+  await page.mouse.click(sheet ? width / 2 : (width + 360) / 2, sheet ? sheet.y / 2 : height / 2)
+  await expect(heading).toBeVisible()
+})
+
+test('goes to About and back', async ({ page }) => {
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  await page.getByRole('link', { exact: true, name: map.about }).click()
+  await expect(page.getByRole('heading', { name: words.about.heading })).toBeVisible()
+  await expectAccessible(page)
+
+  await page.goBack()
+  await expect(loaded(page)).toBeVisible()
+})
+
+test('shows the not-found page for a wrong address', async ({ errors, page }) => {
+  const response = await page.goto('/nothing-here')
+  expect(response!.status()).toBe(404)
+  await expect(page.getByRole('heading', { name: words.not_found.title })).toBeVisible()
+  await expectAccessible(page)
+  // The browser reports the 404 itself as a console error.
+  expect(errors.splice(0)).toHaveLength(1)
+
+  await page.getByRole('main').getByRole('link').click()
+  await expect(loaded(page)).toBeVisible()
+})

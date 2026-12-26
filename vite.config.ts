@@ -8,6 +8,7 @@ import { readPublishing } from './scripts/publishing.ts'
 import { backgroundMap, backgroundMapUrl } from './site/background-map.ts'
 import { siteDataDir } from './site/data-dir.ts'
 import { headers } from './site/headers.ts'
+import { hosted } from './site/preview.ts'
 import type { Edition } from './site/src/about.tsx'
 import { createPages } from './site/src/pages.tsx'
 import { readWords, words, WORDS_FILE } from './site/words-file.ts'
@@ -40,6 +41,7 @@ export default defineConfig(({ isPreview, mode }) => {
     plugins: [
       backgroundMap(),
       headers(backgroundMapUrl()),
+      hosted(),
       ...(isPreview ? [] : [words(), prerender(dataDir)]),
     ],
     // For the loader: Vite's dev and preview servers send a `.gz` file with

@@ -68,3 +68,5 @@ jobs:
       - run: npm run build
         env:
           CRASH_MAP_SITE_DATA: site/fixtures/data
+      # Builds the fixture again and drives it in the runner's own Chrome.
+      - run: npm run test:browser
