@@ -129,7 +129,12 @@ export class CrashMap {
       style: backgroundStyle(tiles),
     })
     this.view = followZoom(this.map, view)
-    this.position = followPosition(this.map, view?.fromVisitor)
+    this.position = followPosition(
+      this.map,
+      view?.fromVisitor && view.here
+        ? { latitude: view.here.at[1], longitude: view.here.at[0] }
+        : undefined,
+    )
     if (view?.here) this.mark(view.here.at, view.here.label)
     if (view) this.opening.abort()
     this.map.on('webglcontextrestored', () => options.onLost?.(this.save()))
@@ -170,6 +175,18 @@ export class CrashMap {
     clearTimeout(this.settleTimer)
     if (shown === this.map) shown = undefined
     this.map.remove()
+  }
+
+  /** Moves a tapped Location out from under the half-open sheet its details bring up. */
+  reveal(location: number) {
+    const sheet = this.sheet()
+    if (!sheet || !this.crashes) return
+    const { positions } = this.crashes.points
+    const { y } = this.map.project([positions[location * 2]!, positions[location * 2 + 1]!])
+    const { clientHeight } = this.map.getContainer()
+    if (y < clientHeight - sheet - 40) return
+    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500
+    this.map.panBy([0, y - (clientHeight - sheet) * 0.7], { duration }, { search: true })
   }
 
   save(): SavedView {
@@ -250,7 +267,7 @@ export class CrashMap {
   showPosition({ latitude, longitude }: Position, label: string) {
     this.skip()
     this.mark([longitude, latitude], label)
-    this.position.cameFromVisitor()
+    this.position.cameFromVisitor({ latitude, longitude })
     this.flyToStreet([longitude, latitude])
   }
 
@@ -270,13 +287,15 @@ export class CrashMap {
     } else {
       const { positions } = this.crashes.points
       const i = target.location * 2
-      this.flyToStreet([positions[i]!, positions[i + 1]!], source)
+      // Its details bring a phone's sheet up to half the screen.
+      this.flyToStreet([positions[i]!, positions[i + 1]!], source, this.sheet())
     }
   }
 
-  private flyToStreet(center: [number, number], data?: object) {
+  private flyToStreet(center: [number, number], data?: object, sheet = 0) {
     const { bottom, left, right, top } = this.padding()
-    const offset: [number, number] = [(left - right) / 2, (top - bottom) / 2]
+    const covered = Math.max(bottom, sheet + 10)
+    const offset: [number, number] = [(left - right) / 2, (top - covered) / 2]
     this.map.flyTo({ ...flight(), center, offset, zoom: 15.5 }, data)
   }
 
@@ -331,6 +350,11 @@ export class CrashMap {
       const counts = this.crashes!.counts
       this.rescale(scaleTop(Uint32Array.from(view.locations, (i) => counts[i]!)))
     }, COUNT_INTERVAL)
+  }
+
+  /** How much a phone's half-open sheet covers. A desktop's menu leaves the bottom clear. */
+  private sheet() {
+    return this.covered.bottom ? this.map.getContainer().clientHeight / 2 : 0
   }
 
   private skip = () => {

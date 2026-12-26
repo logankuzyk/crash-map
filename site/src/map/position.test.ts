@@ -41,10 +41,14 @@ test('a position outside BC is not shown', async () => {
   expect(await findPosition(at(47.6, -122.33))).toBe('outside')
 })
 
+const VISITOR = { latitude: 49.28, longitude: -123.12 }
+
 function fakeMap() {
   let start: (event: object) => void = () => {}
+  const center = { lat: 49.28, lng: -123.12 }
   return {
-    getCenter: () => ({ lat: 49.28, lng: -123.12 }),
+    center,
+    getCenter: () => center,
     getZoom: () => 15.5,
     move: (event: object) => start(event),
     on: (_: 'movestart', listener: (event: object) => void) => (start = listener),
@@ -59,19 +63,35 @@ test('the link holds no position from the button until the visitor moves the map
   const position = followPosition(map)
   expect(link(position.link())).toContain('at=')
 
-  position.cameFromVisitor()
+  position.cameFromVisitor(VISITOR)
   // The button's own flight, a tilt or the compass.
   map.move({})
   expect(position.link()).toBeUndefined()
   expect(link(position.link())).toBe('')
 
+  // Zooming leaves the visitor in the middle.
   map.move({ originalEvent: new Event('wheel') })
-  expect(link(position.link())).toBe('?at=49.28,-123.12,15.5')
+  expect(position.link()).toBeUndefined()
+
+  map.center.lat = 49.29
+  expect(link(position.link())).toBe('?at=49.29,-123.12,15.5')
+  // Coming back later is their own choice.
+  map.center.lat = 49.28
+  expect(position.link()).toBeDefined()
+})
+
+test('the flight to the visitor gives nothing away on its way there', () => {
+  const map = fakeMap()
+  const position = followPosition(map)
+  map.center.lat = 50
+  position.cameFromVisitor(VISITOR)
+  map.move({})
+  expect(position.link()).toBeUndefined()
 })
 
 test('choosing a search result moves off the visitor’s position', () => {
   const map = fakeMap()
-  const position = followPosition(map, true)
+  const position = followPosition(map, VISITOR)
   expect(position.link()).toBeUndefined()
   map.move({ search: true })
   expect(position.link()).toBeDefined()

@@ -127,6 +127,7 @@ export function Menu({
   const filterArea = useId()
   const countRef = useRef<HTMLParagraphElement>(null)
   const filterButton = useRef<HTMLButtonElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
   const controls = <FilterControls filters={filters} onChange={onFilterChange} />
   const shown = location ? location.count.total : total
   const line = location
@@ -134,11 +135,16 @@ export function Menu({
     : total === undefined
       ? ''
       : countLine(total, filtered)
-  const heard = location ? heardLine(line, location.name) : line
+  // A Location waits for its name, so its count is heard once.
+  const heard = !location
+    ? line
+    : location.failed
+      ? `${errors.place_names} ${line}`
+      : location.name && heardLine(line, location.name)
   const [announcement, announce] = useState('')
   useEffect(() => {
     // A Location's count doesn't change as the map moves.
-    if (moving && !location) return
+    if ((moving && !location) || heard === undefined) return
     const timer = setTimeout(() => announce(heard), 250)
     return () => clearTimeout(timer)
   }, [heard, location, moving])
@@ -159,29 +165,36 @@ export function Menu({
   const place = location && (
     <Leaving className="place" to={toCount}>
       {location.failed ? (
-        <p className="place-failed">
+        <Leaving className="place-failed" to={() => closeButton.current}>
           {errors.place_names} <Button onClick={location.retry}>{errors.retry}</Button>
-        </p>
+        </Leaving>
       ) : (
         <>
           <h2>{location.name?.name ?? map.details.loading}</h2>
           {location.name && <p>{location.name.municipality}</p>}
         </>
       )}
-      <Button aria-label={map.details.close} className="close" onClick={location.close}>
+      <Button
+        aria-label={map.details.close}
+        className="close"
+        onClick={location.close}
+        ref={closeButton}
+      >
         <span aria-hidden="true">×</span>
       </Button>
     </Leaving>
   )
   const counts = location ? location.count.graph : filtered ? graphCounts : undefined
   const graph = counts && onPeriodChange && (
-    <CrashGraph
-      counts={counts}
-      onPeriodChange={onPeriodChange}
-      period={period}
-      selectedYears={filters.years}
-      years={years}
-    />
+    <Leaving to={toCount}>
+      <CrashGraph
+        counts={counts}
+        onPeriodChange={onPeriodChange}
+        period={period}
+        selectedYears={filters.years}
+        years={years}
+      />
+    </Leaving>
   )
   const hidden = location?.count.hidden
   const details = location ? (

@@ -41,23 +41,41 @@ interface MovingMap {
   on: (type: 'movestart', listener: (event: object) => void) => unknown
 }
 
-/** Keeps the map's position out of links while it shows where the visitor is. */
-export function followPosition(map: MovingMap, fromVisitor = false) {
-  let hidden = fromVisitor
+/** How far the middle of the map must be from the visitor before a link may hold it, in metres.
+ * Zooming moves the map too, but leaves the visitor in the middle. */
+const AWAY = 500
+
+/** Keeps the map's position out of links while it shows where the visitor is. `visitor` is where
+ * they are, when the map opens again on them. */
+export function followPosition(map: MovingMap, visitor?: Position) {
+  let near = visitor
+  let moved = false
   map.on('movestart', (event) => {
     // Only the visitor's own moves and searches take the map somewhere else.
-    if ('originalEvent' in event && event.originalEvent) hidden = false
-    if ('search' in event) hidden = false
+    if ('originalEvent' in event && event.originalEvent) moved = true
+    if ('search' in event) near = undefined
   })
+  const hidden = () => {
+    if (near && moved && metres(near, map.getCenter()) > AWAY) near = undefined
+    return near !== undefined
+  }
   return {
     /** Call as the map is moved to the visitor. */
-    cameFromVisitor: () => void (hidden = true),
-    hidden: () => hidden,
+    cameFromVisitor(visitor: Position) {
+      near = visitor
+      moved = false
+    },
+    hidden,
     /** The map's position for a link, unless it would give away the visitor's. */
     link() {
-      if (hidden) return undefined
+      if (hidden()) return undefined
       const { lat, lng } = map.getCenter()
       return { latitude: lat, longitude: lng, zoom: map.getZoom() }
     },
   }
+}
+
+function metres({ latitude, longitude }: Position, { lat, lng }: { lat: number; lng: number }) {
+  const east = (lng - longitude) * Math.cos((latitude * Math.PI) / 180)
+  return Math.hypot(east, lat - latitude) * 111_320
 }
