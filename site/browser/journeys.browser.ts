@@ -162,12 +162,18 @@ test('keeps the map still when the panel folds before the crashes arrive', async
   // The map has opened, with the panel still wide.
   await expect(page.getByRole('button', { name: words.location.use })).toBeVisible()
   await page.getByRole('button', { name: map.fold }).click()
+  await expect(page.locator('.panel')).toHaveCSS('width', '300px')
+  // Folded, its width doesn't follow the window's. Only the window's own middle moves.
+  await page.setViewportSize({ height: 860, width: 1200 })
+  await expect(page.locator('.maplibregl-canvas')).toHaveCSS('width', '1200px')
+  await page.getByRole('button', { name: map.open }).click()
+  await expect(page.locator('.panel')).toHaveCSS('width', '400px')
   await expect(loaded(page)).toBeHidden()
   arrive()
   await expect(loaded(page)).toBeVisible()
   // The count comes just before the lights do.
   await expect(async () => {
-    await page.mouse.click((1920 + 656) / 2, 430)
+    await page.mouse.click((1920 + 656) / 2 - (1920 - 1200) / 2, 430)
     await expect(page.getByRole('heading', { name: place.name })).toBeVisible({ timeout: 500 })
   }).toPass({ timeout: 5000 })
 })

@@ -288,7 +288,8 @@ export function MapPage({ words }: { words: Words['map'] }) {
     setProblem(undefined)
     reopen()
   }
-  useEffect(() => active?.map.setCovered(covered), [active, covered])
+  // From when the map opens, so it doesn't miss a fold while the crashes load.
+  useEffect(() => controlled?.setCovered(covered), [controlled, covered])
   useEffect(() => recount.current?.(filters), [filters])
   useAddress(active, filters, location, covered)
   const askName = useEffectEvent((location: number) => search.name(location))
