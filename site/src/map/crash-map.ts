@@ -289,8 +289,9 @@ export class CrashMap {
    * Pass the folded sheet's edges on a phone, even while the sheet is open. Folding the panel
    * leaves the map where it is; a new window size keeps the same ground in the middle.
    */
-  setCovered(covered: CoveredEdges = {}, folding = false) {
-    const previous = this.covered.left
+  setCovered(covered: CoveredEdges = {}) {
+    const { folded, left: previous } = this.covered
+    const folding = folded !== covered.folded
     this.covered = covered
     // What the menu covers is only known for sure once it has its words and counts.
     if (this.linked) this.place()

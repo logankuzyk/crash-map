@@ -146,6 +146,32 @@ test('opens a link, and picks its Location on the map', async ({ isMobile, page 
   await expect(heading).toBeVisible()
 })
 
+test('keeps the map still when the panel folds before the crashes arrive', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile)
+  await page.setViewportSize({ height: 860, width: 1920 })
+  let arrive = () => {}
+  const held = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route(/crashes.*\.gz/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(`/?at=${place.at},16&flat=1`)
+  // The map has opened, with the panel still wide.
+  await expect(page.getByRole('button', { name: words.location.use })).toBeVisible()
+  await page.getByRole('button', { name: map.fold }).click()
+  await expect(loaded(page)).toBeHidden()
+  arrive()
+  await expect(loaded(page)).toBeVisible()
+  // The count comes just before the lights do.
+  await expect(async () => {
+    await page.mouse.click((1920 + 656) / 2, 430)
+    await expect(page.getByRole('heading', { name: place.name })).toBeVisible({ timeout: 500 })
+  }).toPass({ timeout: 5000 })
+})
+
 test('goes to About and back', async ({ page }) => {
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()

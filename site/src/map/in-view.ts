@@ -1,6 +1,7 @@
 import { type Map, MercatorCoordinate, type PaddingOptions } from 'maplibre-gl'
 
-export type CoveredEdges = Readonly<Partial<PaddingOptions>>
+/** `folded` is for a desktop's panel. */
+export type CoveredEdges = Readonly<Partial<PaddingOptions> & { folded?: boolean }>
 
 export interface InView {
   /** Indices in the Edition, including Locations with no Crashes under the current filters. */
