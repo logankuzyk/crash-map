@@ -1,6 +1,14 @@
 import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import words from '@words'
-import { type KeyboardEvent, type PointerEvent, useId, useMemo, useRef, useState } from 'react'
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 
 import type { countByMonth } from './count'
 import { fill } from './words-shape'
@@ -88,9 +96,26 @@ function Bars({
   const [focused, focus] = useState<number>()
   const [tabStop, setTabStop] = useState(0)
   const [picked, setPicked] = useState<number>()
+  // A year's bar and a month's are different bars, so a switch keeps only the keyboard's place.
+  const [shown, show] = useState(monthly)
+  if (shown !== monthly) {
+    const moved = (index: number) => (monthly ? index * 12 : Math.floor(index / 12))
+    show(monthly)
+    point(undefined)
+    setPicked(undefined)
+    setTabStop(moved(tabStop))
+    if (focused !== undefined) focus(moved(focused))
+  }
   const selected = pointed ?? focused ?? picked
   const active = selected !== undefined && selected < values.length ? selected : undefined
   const bars = useRef<HTMLOListElement>(null)
+  useLayoutEffect(() => {
+    // The focused bar went with the old ones.
+    if (focused !== undefined && !bars.current!.contains(document.activeElement)) {
+      bars.current!.querySelectorAll('button')[focused]?.focus()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Only a switch replaces the bars.
+  }, [monthly])
   const text = (index: number) =>
     fill(graph.value, {
       count: number.format(values[index]!),

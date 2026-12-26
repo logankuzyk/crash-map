@@ -547,6 +547,7 @@ html {
   touch-action: pan-y;
 
   li {
+    container-type: inline-size;
     flex: 1;
     min-width: 0;
   }
@@ -599,7 +600,8 @@ html {
   left: 50%;
   bottom: 100%;
   translate: -50% -2px;
-  font: 500 0.72rem/1 var(--font-mono);
+  /* Six characters, as in "12,345", fit a bar's own width however large the text is. */
+  font: 500 min(0.72rem, 24cqi) / 1 var(--font-mono);
   white-space: nowrap;
 }
 
