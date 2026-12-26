@@ -15,15 +15,7 @@ import { ColourKey } from './map/colour-key'
 import { MapControls } from './map/controls'
 import { type CrashMap, type MapProblem, openMap, type SavedView } from './map/crash-map.ts'
 import type { InView } from './map/in-view'
-import {
-  cardEdge,
-  type ChosenLocation,
-  type Height,
-  Menu,
-  panelWidth,
-  phoneQuery,
-  useFoldedHeight,
-} from './menu'
+import { type ChosenLocation, type Height, Menu, phoneQuery, useFoldedHeight } from './menu'
 import { Notice } from './notice'
 import { SearchBox } from './search-box'
 import { type SearchRow, targetFor } from './search-results'
@@ -65,6 +57,11 @@ export function MapNotice({
   )
 }
 
+/** Measured with whether it's folded, so the map can tell a fold from a new window size. */
+function panelEdge(panel: HTMLElement) {
+  return { folded: 'folded' in panel.dataset, left: panel.getBoundingClientRect().right }
+}
+
 export function MapPage({ words }: { words: Words['map'] }) {
   const backgroundMap = import.meta.env.BACKGROUND_MAP_URL
   const phone = useSyncExternalStore(
@@ -75,12 +72,23 @@ export function MapPage({ words }: { words: Words['map'] }) {
   const [folded, fold] = useState(false)
   const [height, resize] = useState<Height>(0)
   const { measure, pixels: foldedHeight } = useFoldedHeight()
+  const panel = useRef<HTMLElement>(null)
+  const [edge, setEdge] = useState({ folded: false, left: 0 })
+  useEffect(() => {
+    const element = panel.current
+    if (!element) return
+    const update = () => {
+      const next = panelEdge(element)
+      setEdge((edge) => (edge.left === next.left && edge.folded === next.folded ? edge : next))
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    update()
+    return () => observer.disconnect()
+  }, [phone])
   const covered = useMemo(
-    () =>
-      phone
-        ? { bottom: foldedHeight, left: 0 }
-        : { bottom: 0, left: folded ? cardEdge : panelWidth },
-    [phone, folded, foldedHeight],
+    () => (phone ? { bottom: foldedHeight, left: 0 } : { bottom: 0, ...edge }),
+    [phone, edge, foldedHeight],
   )
   // What the address asked for as the page opened.
   const [link] = useState(() => readAddress(years))
@@ -160,7 +168,8 @@ export function MapPage({ words }: { words: Words['map'] }) {
   useEffect(() => {
     const crashMap = openMap(container.current!, {
       backgroundMap,
-      covered: initial().covered,
+      // The first fit runs before the panel's ResizeObserver.
+      covered: panel.current ? panelEdge(panel.current) : initial().covered,
       link,
       onInView: (view) => {
         if (crashMap) report(crashMap, view)
@@ -279,7 +288,8 @@ export function MapPage({ words }: { words: Words['map'] }) {
     setProblem(undefined)
     reopen()
   }
-  useEffect(() => active?.map.setCovered(covered), [active, covered])
+  // From when the map opens, so it doesn't miss a fold while the crashes load.
+  useEffect(() => controlled?.setCovered(covered), [controlled, covered])
   useEffect(() => recount.current?.(filters), [filters])
   useAddress(active, filters, location, covered)
   const askName = useEffectEvent((location: number) => search.name(location))
@@ -340,6 +350,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
         onFilterChange={changeFilters}
         onPeriodChange={setPeriod}
         outside={outside}
+        panel={panel}
         period={period}
         phone={phone}
         reset={() => changeFilters(DEFAULT_FILTERS)}

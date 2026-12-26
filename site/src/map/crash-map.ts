@@ -107,6 +107,7 @@ export class CrashMap {
   private linked?: { bearing: number; latitude: number; longitude: number; zoom: number }
   private lookedAt = -Infinity
   private readonly opening = new AbortController()
+  private panelShift = 0
   private readonly position: ReturnType<typeof followPosition>
   private scaleFrame = 0
   private settleTimer = 0
@@ -284,11 +285,22 @@ export class CrashMap {
     this.options.onScale?.(this.top)
   }
 
-  /** Pass the folded sheet's edges on a phone, even while the sheet is open. */
+  /**
+   * Pass the folded sheet's edges on a phone, even while the sheet is open. Folding the panel
+   * leaves the map where it is; a new window size keeps the same ground in the middle.
+   */
   setCovered(covered: CoveredEdges = {}) {
+    const { folded, left: previous } = this.covered
+    const folding = folded !== covered.folded
     this.covered = covered
     // What the menu covers is only known for sure once it has its words and counts.
     if (this.linked) this.place()
+    else if (!folding && previous && covered.left && previous !== covered.left) {
+      // Don't interrupt a flight from search.
+      this.panelShift += (previous - covered.left) / 2
+      if (this.map.isMoving()) this.map.once('moveend', this.shiftMap)
+      else this.shiftMap()
+    } else if (!covered.left) this.panelShift = 0
     if (this.crashes) {
       this.updateInView()
       this.settle()
@@ -454,6 +466,12 @@ export class CrashMap {
   /** How much a phone's half-open sheet covers. A desktop's menu leaves the bottom clear. */
   private sheet() {
     return this.covered.bottom ? this.map.getContainer().clientHeight / 2 : 0
+  }
+
+  private shiftMap = () => {
+    const shift = this.panelShift
+    this.panelShift = 0
+    if (shift) this.map.panBy([shift, 0], { duration: 0 })
   }
 
   private skip = () => {

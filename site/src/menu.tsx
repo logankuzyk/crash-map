@@ -2,7 +2,7 @@ import { firstYear, lastYear, years } from '@data/edition.json'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from '@ui-sdk/react/drawer'
 import words from '@words'
-import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import type { countByMonth } from './count'
 import { CrashGraph, type Period } from './crash-graph'
@@ -40,8 +40,6 @@ export function useFoldedHeight() {
   return { measure, pixels }
 }
 
-export const panelWidth = 360
-export const cardEdge = 316
 export const phoneQuery = '(max-width: 760px), (pointer: coarse) and (max-height: 500px)'
 export type Height = 0 | 0.5 | 0.9
 
@@ -95,6 +93,7 @@ interface MenuProps {
   onFilterChange: (patch: Partial<FilterState>) => void
   onPeriodChange?: (period: Period) => void
   outside: boolean
+  panel?: Ref<HTMLElement>
   period?: Period
   phone: boolean
   reset: () => void
@@ -118,6 +117,7 @@ export function Menu({
   onFilterChange,
   onPeriodChange,
   outside,
+  panel,
   period,
   phone,
   reset,
@@ -323,16 +323,9 @@ export function Menu({
     )
   return (
     <>
-      <aside
-        className="panel"
-        data-folded={folded || undefined}
-        style={{ width: folded ? cardEdge - 16 : panelWidth }}
-      >
+      <aside className="panel" data-folded={folded || undefined} ref={panel}>
         <header>
-          <div>
-            <h1>{site.name}</h1>
-            {!folded && <p>{site.tagline}</p>}
-          </div>
+          <h1>{site.name}</h1>
           <Button
             aria-expanded={!folded}
             aria-label={folded ? map.open : map.fold}
@@ -342,6 +335,7 @@ export function Menu({
           </Button>
         </header>
         {search}
+        {!folded && <p>{site.tagline}</p>}
         {place}
         {count}
         {live}

@@ -55,6 +55,39 @@ async function expectAccessible(page: Page) {
   expect(violations.map(({ help, id, nodes }) => ({ at: nodes[0]!.target, help, id }))).toEqual([])
 }
 
+test('the desktop panel floats clear of the map controls and folds in place', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile)
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  const panel = page.getByRole('complementary')
+  for (const [width, size] of [
+    [761, 360],
+    [1024, 360],
+    [1440, 480],
+    [1920, 640],
+    [2560, 640],
+  ] as const) {
+    await page.setViewportSize({ height: 860, width })
+    await expect.poll(() => panel.boundingBox()).toEqual({ height: 828, width: size, x: 16, y: 16 })
+    await expect(page.locator('.colour-key')).toHaveCSS('left', `${size + 26}px`)
+    for (const selector of ['.attribution', '.map-controls']) {
+      await expect
+        .poll(async () => (await page.locator(selector).boundingBox())?.x)
+        .toBeGreaterThan(size + 16)
+    }
+  }
+  const searchBox = page.getByRole('combobox')
+  const { x, y } = (await searchBox.boundingBox())!
+  await page.getByRole('button', { name: map.fold }).click()
+  await expect(searchBox).toBeVisible()
+  expect(await searchBox.boundingBox()).toMatchObject({ x, y })
+  await page.getByRole('button', { name: map.open }).click()
+  expect(await searchBox.boundingBox()).toMatchObject({ x, y })
+})
+
 test('opens the map, filters it and resets', async ({ isMobile, page }) => {
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()
@@ -99,10 +132,50 @@ test('opens a link, and picks its Location on the map', async ({ isMobile, page 
   // The link put the Location in the middle of what the menu leaves.
   await page.goto(`/?at=${place.at},16&flat=1`)
   await expect(loaded(page)).toBeVisible()
+  if (!isMobile) {
+    await page.setViewportSize({ height: 860, width: 1920 })
+    await expect(page.locator('.maplibregl-canvas')).toHaveCSS('width', '1920px')
+    await expect(page.locator('.colour-key')).toHaveCSS('left', '666px')
+    // Folding uncovers more map. It doesn't move it.
+    await page.getByRole('button', { name: map.fold }).click()
+    await expect(page.locator('.colour-key')).toHaveCSS('left', '326px')
+  }
   const { height, width } = page.viewportSize()!
   const sheet = isMobile && (await page.getByRole('dialog', { name: map.sheet }).boundingBox())
-  await page.mouse.click(sheet ? width / 2 : (width + 360) / 2, sheet ? sheet.y / 2 : height / 2)
+  await page.mouse.click(sheet ? width / 2 : (width + 656) / 2, sheet ? sheet.y / 2 : height / 2)
   await expect(heading).toBeVisible()
+})
+
+test('keeps the map still when the panel folds before the crashes arrive', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile)
+  await page.setViewportSize({ height: 860, width: 1920 })
+  let arrive = () => {}
+  const held = new Promise<void>((resolve) => (arrive = resolve))
+  await page.route(/crashes.*\.gz/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto(`/?at=${place.at},16&flat=1`)
+  // The map has opened, with the panel still wide.
+  await expect(page.getByRole('button', { name: words.location.use })).toBeVisible()
+  await page.getByRole('button', { name: map.fold }).click()
+  await expect(page.locator('.panel')).toHaveCSS('width', '300px')
+  // Folded, its width doesn't follow the window's. Only the window's own middle moves.
+  await page.setViewportSize({ height: 860, width: 1200 })
+  await expect(page.locator('.maplibregl-canvas')).toHaveCSS('width', '1200px')
+  await page.getByRole('button', { name: map.open }).click()
+  await expect(page.locator('.panel')).toHaveCSS('width', '400px')
+  await expect(loaded(page)).toBeHidden()
+  arrive()
+  await expect(loaded(page)).toBeVisible()
+  // The count comes just before the lights do.
+  await expect(async () => {
+    await page.mouse.click((1920 + 656) / 2 - (1920 - 1200) / 2, 430)
+    await expect(page.getByRole('heading', { name: place.name })).toBeVisible({ timeout: 500 })
+  }).toPass({ timeout: 5000 })
 })
 
 test('goes to About and back', async ({ page }) => {
