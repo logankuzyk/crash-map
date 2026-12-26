@@ -91,7 +91,15 @@ const SHAPE = {
     'overnight-single-vehicle': share,
   },
   loading: { crashes: PLAIN },
-  location: { failed: PLAIN, outside_bc: PLAIN },
+  location: {
+    close: PLAIN,
+    failed: PLAIN,
+    here: PLAIN,
+    messages: PLAIN,
+    outside_bc: PLAIN,
+    use: PLAIN,
+    waiting: PLAIN,
+  },
   location_names: {
     and: ['first', 'second'],
     and_three: ['first', 'second', 'third'],

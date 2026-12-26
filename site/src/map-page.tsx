@@ -173,6 +173,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
         if (index !== undefined) {
           fold(false)
           resize(0.5)
+          if (source === 'map') crashMap?.reveal(index)
         }
       },
       onProblem: (problem) => {
@@ -283,16 +284,16 @@ export function MapPage({ words }: { words: Words['map'] }) {
     setChosen(undefined)
   }
   const escape = useEffectEvent((event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || location === undefined) return
-    // Escape in the search box closes its list or clears it instead.
-    if (event.target instanceof Element && event.target.closest('.search-box, .search-results'))
-      return
+    if (event.key !== 'Escape' || location === undefined) return
+    // With the search list open, Escape closes that first.
+    if (document.querySelector('.search-box [aria-expanded="true"]')) return
     close()
   })
   useEffect(() => {
     const listen = (event: KeyboardEvent) => escape(event)
-    document.addEventListener('keydown', listen)
-    return () => document.removeEventListener('keydown', listen)
+    // Before the sheet, which takes Escape for itself.
+    document.addEventListener('keydown', listen, true)
+    return () => document.removeEventListener('keydown', listen, true)
   }, [])
   const details: ChosenLocation | undefined = count && {
     close,
