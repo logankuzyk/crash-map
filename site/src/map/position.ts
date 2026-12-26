@@ -37,6 +37,8 @@ export async function findPosition(
 
 interface MovingMap {
   getCenter: () => { lat: number; lng: number }
+  /** The middle of the part of the map the menu doesn't cover, which is what a link holds. */
+  getMiddle: () => { lat: number; lng: number }
   getZoom: () => number
   on: (type: 'movestart', listener: (event: object) => void) => unknown
 }
@@ -55,8 +57,11 @@ export function followPosition(map: MovingMap, visitor?: Position) {
     if ('originalEvent' in event && event.originalEvent) moved = true
     if ('search' in event) near = undefined
   })
+  // Both middles, so zooming about one of them can't put the visitor's position in a link.
+  const away = (from: Position) =>
+    [map.getCenter(), map.getMiddle()].every((middle) => metres(from, middle) > AWAY)
   const hidden = () => {
-    if (near && moved && metres(near, map.getCenter()) > AWAY) near = undefined
+    if (near && moved && away(near)) near = undefined
     return near !== undefined
   }
   return {
@@ -69,7 +74,7 @@ export function followPosition(map: MovingMap, visitor?: Position) {
     /** The map's position for a link, unless it would give away the visitor's. */
     link() {
       if (hidden()) return undefined
-      const { lat, lng } = map.getCenter()
+      const { lat, lng } = map.getMiddle()
       return { latitude: lat, longitude: lng, zoom: map.getZoom() }
     },
   }

@@ -46,11 +46,15 @@ const VISITOR = { latitude: 49.28, longitude: -123.12 }
 function fakeMap() {
   let start: (event: object) => void = () => {}
   const center = { lat: 49.28, lng: -123.12 }
+  // How far west of the centre the uncovered middle is, as beside the desktop menu.
+  const offset = { lng: 0 }
   return {
     center,
     getCenter: () => center,
+    getMiddle: () => ({ lat: center.lat, lng: center.lng + offset.lng }),
     getZoom: () => 15.5,
     move: (event: object) => start(event),
+    offset,
     on: (_: 'movestart', listener: (event: object) => void) => (start = listener),
   }
 }
@@ -78,6 +82,19 @@ test('the link holds no position from the button until the visitor moves the map
   // Coming back later is their own choice.
   map.center.lat = 49.28
   expect(position.link()).toBeDefined()
+})
+
+test('zooming out about the centre keeps the visitor out of the link', () => {
+  const map = fakeMap()
+  const position = followPosition(map)
+  position.cameFromVisitor(VISITOR)
+  // Zoomed far out, the uncovered middle is kilometres west of the visitor.
+  map.offset.lng = -0.2
+  map.move({ originalEvent: new Event('keydown') })
+  expect(position.link()).toBeUndefined()
+
+  map.center.lat = 49.4
+  expect(position.link()?.longitude).toBeCloseTo(-123.32)
 })
 
 test('the flight to the visitor gives nothing away on its way there', () => {
