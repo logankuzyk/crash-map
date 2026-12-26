@@ -58,6 +58,7 @@ export default defineConfig(({ isPreview, mode }) => {
       ...(mode === 'data' && { include: ['site/**/*.data-test.ts'], silent: false }),
       root: import.meta.dirname,
     },
+    worker: { plugins: () => [words()] },
   }
 })
 

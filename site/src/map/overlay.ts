@@ -43,7 +43,7 @@ export function addLights(
   map: MapLibre,
   points: ReturnType<typeof locations>,
   rise: () => number,
-  onPick?: (location: number | undefined) => void,
+  onPick?: (location: number | undefined, source: 'map' | 'search') => void,
   selected?: number,
 ) {
   // deck.gl 9.4 reads transform.height, no longer public in MapLibre 6.
@@ -134,9 +134,9 @@ export function addLights(
     overlay.setProps({ layers })
   }
 
-  function pick(index: number | undefined) {
+  function pick(index: number | undefined, source: 'map' | 'search' = 'map') {
     selected = index
-    onPick?.(index)
+    onPick?.(index, source)
     draw()
   }
 
@@ -151,14 +151,14 @@ export function addLights(
   map.on('move', draw)
 
   return {
+    pick,
     selected: () => selected,
     setCounts(values: Uint32Array, white: number) {
       counts = values
       top = white
       data = lightData(points, counts, top)
       drawColumns = columns(points, counts)
-      if (selected !== undefined && !counts[selected]) pick(undefined)
-      else draw()
+      draw()
     },
     setTop(white: number) {
       top = white

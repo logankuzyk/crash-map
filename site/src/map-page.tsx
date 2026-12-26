@@ -11,6 +11,9 @@ import { MapControls } from './map/controls'
 import { type CrashMap, openMap, type SavedView } from './map/crash-map.ts'
 import type { InView } from './map/in-view'
 import { cardEdge, type Height, Menu, panelWidth, phoneQuery, useFoldedHeight } from './menu'
+import { SearchBox } from './search-box'
+import { type SearchRow, targetFor } from './search-results'
+import type { SearchData } from './use-search'
 import type { Words } from './words-shape.ts'
 
 /** The least time between two graphs while the map moves, in milliseconds. */
@@ -75,7 +78,20 @@ export function MapPage({ words }: { words: Words['map'] }) {
   })
   const initial = useEffectEvent(() => ({ covered, filters }))
   const { title } = words
-  const [active, setActive] = useState<CrashMap>()
+  const [active, setActive] = useState<SearchData>()
+  const [chosen, setChosen] = useState<{ text: string; value: string }>()
+  const pending = useRef<SearchRow['target']>(undefined)
+  function choose(text: string, row?: SearchRow) {
+    setChosen(row && { text, value: row.value })
+    if (!row) setFilters(DEFAULT_FILTERS)
+    else if (row.filters) setFilters(row.filters)
+    if (active) active.map.showSearch(targetFor(row?.target, active.crashes))
+    else pending.current = row?.target
+  }
+  function changeFilters(patch: Partial<FilterState>) {
+    setChosen(undefined)
+    setFilters((current) => ({ ...current, ...patch }))
+  }
   const [scale, setScale] = useState<number>()
 
   const container = useRef<HTMLDivElement>(null)
@@ -96,7 +112,9 @@ export function MapPage({ words }: { words: Words['map'] }) {
         focused.current = !!activeElement?.closest('.map, .map-controls')
         setView(view)
       },
-      onPick: (index) => {
+      onPick: (index, source) => {
+        if (source === 'map') setChosen(undefined)
+        if (index !== undefined) resize(0)
         picked.current = index
       },
       onScale: setScale,
@@ -105,8 +123,8 @@ export function MapPage({ words }: { words: Words['map'] }) {
     })
     if (!crashMap) return
     if (focused.current) crashMap.map.getCanvas().focus()
-    crashMap.map.on('movestart', () => {
-      resize(0)
+    crashMap.map.on('movestart', (event) => {
+      if (!('search' in event)) resize(0)
       setMoving(true)
     })
     crashMap.map.on('moveend', () => setMoving(false))
@@ -127,7 +145,11 @@ export function MapPage({ words }: { words: Words['map'] }) {
           crashMap.setCounts(next.perLocation)
           setAcross(next.total)
         }
-        setActive(crashMap)
+        if (pending.current) {
+          crashMap.showSearch(targetFor(pending.current, crashes))
+          pending.current = undefined
+        }
+        setActive({ crashes, map: crashMap })
         if (import.meta.env.DEV)
           Object.assign(window, {
             crashMap,
@@ -143,7 +165,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
       crashMap.remove()
     }
   }, [backgroundMap, title, view])
-  useEffect(() => active?.setCovered(covered), [active, covered])
+  useEffect(() => active?.map.setCovered(covered), [active, covered])
   useEffect(() => recount.current?.(filters), [filters])
   return (
     <main className="app">
@@ -156,13 +178,14 @@ export function MapPage({ words }: { words: Words['map'] }) {
         height={height}
         measure={measure}
         moving={moving}
-        onFilterChange={(patch) => setFilters((current) => ({ ...current, ...patch }))}
+        onFilterChange={changeFilters}
         onPeriodChange={setPeriod}
         outside={outside}
         period={period}
         phone={phone}
-        reset={() => setFilters(DEFAULT_FILTERS)}
+        reset={() => changeFilters(DEFAULT_FILTERS)}
         resize={resize}
+        search={<SearchBox chosen={chosen} data={active} onChoose={choose} phone={phone} />}
         toggle={() => fold(!folded)}
         total={inView?.total}
       />
@@ -175,7 +198,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
           words={words.key}
         />
       )}
-      {active && <MapControls crashMap={active} words={words} />}
+      {active && <MapControls crashMap={active.map} words={words} />}
     </main>
   )
 }

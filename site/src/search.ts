@@ -45,7 +45,7 @@ export type Place =
 
 export type PlaceSearch =
   | { kind: 'empty' | 'postal-code' }
-  | { kind: 'matches'; outsideMunicipality?: true; places: Place[] }
+  | { kind: 'matches'; outsideMunicipality?: true; places: Place[]; requestedMunicipality?: string }
   | { kind: 'no-match'; message: string }
 
 export type SearchTarget = { bounds: Bounds; kind: 'area' } | { kind: 'location'; location: number }
@@ -62,7 +62,13 @@ export interface TypedResult {
 type PlaceMatches = Extract<PlaceSearch, { kind: 'matches' }>
 
 export type SearchResult =
-  | { first: TypedResult; kind: 'typed'; outsideMunicipality?: true; places: Place[] }
+  | {
+      first: TypedResult
+      kind: 'typed'
+      outsideMunicipality?: true
+      places: Place[]
+      requestedMunicipality?: string
+    }
   | { ignored: string[]; kind: 'no-match' }
   | { kind: 'negative'; words: string[] }
   | Exclude<PlaceSearch, { kind: 'no-match' }>
@@ -154,7 +160,10 @@ export function createSearch(index: SearchIndex, years: readonly number[]) {
         ...(target && { target }),
       },
       kind: 'typed',
-      ...(matches?.outsideMunicipality && { outsideMunicipality: true }),
+      ...(matches?.outsideMunicipality && {
+        outsideMunicipality: true,
+        requestedMunicipality: matches.requestedMunicipality,
+      }),
       places: matches?.places ?? [],
     }
   }
@@ -285,7 +294,10 @@ function findQualifiedPlaces(
     const bounds = index.municipalities[id]?.bounds
     if (bounds) nearby.push(bounds)
   }
-  return findPlaces(index, text, undefined, costs, view, nearby)
+  const closest = findPlaces(index, text, undefined, costs, view, nearby)
+  if (closest.kind !== 'matches') return closest
+  const [requested] = municipalities
+  return { ...closest, requestedMunicipality: index.names.municipalities[requested!] }
 }
 
 function findPlaces(

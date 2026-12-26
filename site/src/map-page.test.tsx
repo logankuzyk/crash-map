@@ -11,6 +11,8 @@ test('shows the site heading once and links both footer destinations', () => {
 
   expect(html.match(/<h1>/g)).toHaveLength(1)
   expect(html).toContain(words.site.tagline)
+  expect(html.match(/role="combobox"/g)).toHaveLength(1)
+  expect(html).toContain(`aria-label="${words.search.prompt}"`)
   expect(html).toContain('href="/about.html"')
   expect(html).toContain('<a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>')
 })
