@@ -5,6 +5,10 @@ const END = 14.6
 
 export class Tilt {
   depth = 1
+  get byHand() {
+    return this.hand !== undefined
+  }
+
   private hand?: { angle: number; rise: number }
 
   pitch(zoom: number) {
@@ -29,12 +33,15 @@ function reduced() {
   return matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-/** `restored` keeps the angle the map was opened with, as if it had been set by hand. */
-export function followZoom(map: Map, restored?: { flat: boolean }) {
+/** `opened` is how the map was left: Flat or not, and the angle if it was set by hand. */
+export function followZoom(
+  map: Map,
+  opened?: { flat: boolean; hand?: { pitch: number; zoom: number } },
+) {
   const tilt = new Tilt()
-  if (restored) {
-    tilt.depth = restored.flat ? 0 : 1
-    tilt.remember(map.getZoom(), map.getPitch())
+  if (opened) {
+    tilt.depth = opened.flat ? 0 : 1
+    if (opened.hand) tilt.remember(opened.hand.zoom, opened.hand.pitch)
   }
   let flat = !tilt.depth
   let manual = false
@@ -71,6 +78,10 @@ export function followZoom(map: Map, restored?: { flat: boolean }) {
       }
       tick()
     },
+    /** The pitch, if it was set by hand and still holds. */
+    handPitch() {
+      return !flat && tilt.byHand && map.getZoom() > START ? map.getPitch() : undefined
+    },
     /** The choice, even while the map is still tilting towards it. */
     isFlat: () => flat,
     north: () => map.easeTo({ bearing: 0, duration: reduced() ? 0 : 400 }),
@@ -82,6 +93,8 @@ export function followZoom(map: Map, restored?: { flat: boolean }) {
       tilt.depth = depth
       return pitch
     },
+    /** The pitch the map would have at this zoom. */
+    pitchAt: (zoom: number) => tilt.pitch(zoom),
     rise: () => tilt.rise(map.getZoom()),
     subscribe(update: () => void) {
       const subscription = map.on('move', update)

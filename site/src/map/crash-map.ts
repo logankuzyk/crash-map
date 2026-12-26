@@ -5,6 +5,7 @@ import { addProtocol, Map as MapLibre, Marker, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
 import type { Crashes } from '../crashes'
+import { MAX_TILT, type View, ZOOM } from '../links'
 import type { SearchTarget } from '../search'
 import { fadeTop, scaleTop } from './frost'
 import { type CoveredEdges, groundInView, type InView, locateInView } from './in-view'
@@ -24,15 +25,20 @@ export const VANCOUVER: Bounds = [-123.235, 49.195, -123.015, 49.32]
 /** What can stop the map from drawing. */
 export type MapProblem = 'background-map' | 'no-webgl'
 
+/** The zoom search and “Use my location” fly to. */
+const STREET = 15.5
+
 /** What it takes to open the map where it was. */
 export interface SavedView {
+  /** Nothing has moved the map from where it opens, so a link needn't hold its position. */
+  atStart: boolean
   bearing: number
   center: [number, number]
   flat: boolean
-  /** The view came from the visitor's position. */
-  fromVisitor: boolean
+  /** The tilt was set by hand. */
+  hand: boolean
   /** Where the visitor is, once they have asked to see it, and what screen readers call it. */
-  here?: { at: [number, number]; label: string }
+  here?: { at: [number, number]; label: string; moved: boolean }
   picked: number | undefined
   pitch: number
   zoom: number
@@ -43,6 +49,9 @@ export interface MapOptions {
   backgroundMap: string
   /** What the menu covers as the map opens. */
   covered?: CoveredEdges
+  /** What the address asked for. The map opens on it without the opening motion, with its
+   * position in the middle of what the menu leaves, or else on its Location. */
+  link?: View
   onInView?: (view: InView) => void
   /** The browser took back the graphics memory and gave it out again. MapLibre redraws its own
    * layers but deck.gl can't, so open a new map with this view. */
@@ -55,7 +64,7 @@ export interface MapOptions {
   onScale?: (top: number) => void
   /** What screen readers call the map. */
   title: string
-  /** Where to open. Without it the map opens on Vancouver. */
+  /** Where to open. Without it or a `link`, the map opens on Vancouver. */
   view?: SavedView
 }
 
@@ -84,7 +93,7 @@ export class CrashMap {
   readonly map: MapLibre
   readonly view: ReturnType<typeof followZoom>
 
-  private covered: CoveredEdges = {}
+  private covered: CoveredEdges
   private crashes?: {
     counts: Uint32Array
     found: Uint32Array
@@ -92,12 +101,16 @@ export class CrashMap {
   }
   private frame = 0
   private here?: { at: [number, number]; marker: Marker }
+  private readonly holding = new AbortController()
   private lights?: ReturnType<typeof addLights>
+  /** The link's place for the map, held until the visitor first does something. */
+  private linked?: { bearing: number; latitude: number; longitude: number; zoom: number }
   private lookedAt = -Infinity
   private readonly opening = new AbortController()
   private readonly position: ReturnType<typeof followPosition>
   private scaleFrame = 0
   private settleTimer = 0
+  private readonly startedAt?: string
   private top?: number
 
   constructor(
@@ -114,29 +127,50 @@ export class CrashMap {
     }
     const tiles = `${PROTOCOL}://${new URL(options.backgroundMap, location.href).href}`
     const { view } = options
+    const link = view ? undefined : options.link
+    const at = link?.position ?? (link?.location ? { ...link.location, zoom: STREET } : undefined)
+    this.covered = options.covered ?? {}
     this.map = new MapLibre({
       attributionControl: false,
       ...(view
         ? { bearing: view.bearing, center: view.center, pitch: view.pitch, zoom: view.zoom }
-        : { bounds: VANCOUVER, fitBoundsOptions: { padding: around(options.covered) } }),
+        : at
+          ? { center: [at.longitude, at.latitude], zoom: at.zoom }
+          : { bounds: VANCOUVER, fitBoundsOptions: { padding: around(options.covered) } }),
       container,
       locale: { 'Map.Title': options.title },
       maxBounds: [-175, 25, -75, 74],
-      maxPitch: 65,
-      maxZoom: 18.5,
-      minZoom: 3,
+      maxPitch: MAX_TILT,
+      maxZoom: ZOOM.max,
+      minZoom: ZOOM.min,
       pixelRatio: Math.min(devicePixelRatio, 2),
       style: backgroundStyle(tiles),
     })
-    this.view = followZoom(this.map, view)
-    this.position = followPosition(
+    this.view = followZoom(
       this.map,
-      view?.fromVisitor && view.here
-        ? { latitude: view.here.at[1], longitude: view.here.at[0] }
-        : undefined,
+      view
+        ? { flat: view.flat, hand: view.hand ? view : undefined }
+        : link && {
+            flat: !!link.flat,
+            hand: at && link.tilt !== undefined ? { pitch: link.tilt, zoom: at.zoom } : undefined,
+          },
+    )
+    this.position = followPosition(
+      {
+        getCenter: () => this.map.getCenter(),
+        getMiddle: () => this.middle(),
+        getZoom: () => this.map.getZoom(),
+        on: (type, listener) => this.map.on(type, listener),
+      },
+      view?.here && {
+        moved: view.here.moved,
+        visitor: { latitude: view.here.at[1], longitude: view.here.at[0] },
+      },
     )
     if (view?.here) this.mark(view.here.at, view.here.label)
-    if (view) this.opening.abort()
+    if (view || link) this.opening.abort()
+    if (at) this.hold({ ...at, bearing: link!.turn ?? 0 })
+    if (view ? view.atStart : !at) this.startedAt = this.camera()
     this.map.on('webglcontextrestored', () => options.onLost?.(this.save()))
     shown = this.map
     for (const type of ['pointerdown', 'wheel', 'keydown']) {
@@ -157,10 +191,23 @@ export class CrashMap {
     })
   }
 
-  /** The map's position for a link. Undefined after “Use my location”, until the visitor moves
-   * the map. */
-  linkPosition() {
-    return this.position.link()
+  /** The map's part of a link. Its position is left out while nothing has moved the map and no
+   * Location is `open`, and after “Use my location” while the map is near the visitor. */
+  linkView(open = false): Pick<View, 'flat' | 'position' | 'tilt' | 'turn'> {
+    const atStart = !open && this.camera() === this.startedAt
+    return {
+      flat: this.view.isFlat(),
+      position: atStart ? undefined : this.position.link(),
+      tilt: this.view.handPitch(),
+      turn: this.map.getBearing(),
+    }
+  }
+
+  /** The point in the middle of the part of the map the menu doesn't cover. */
+  middle() {
+    const { clientHeight, clientWidth } = this.map.getContainer()
+    const { bottom = 0, left = 0 } = this.covered
+    return this.map.unproject([(clientWidth + left) / 2, (clientHeight - bottom) / 2])
   }
 
   /** Marks a Location, or clears the mark, without moving the map. */
@@ -169,6 +216,7 @@ export class CrashMap {
   }
 
   remove(): void {
+    this.holding.abort()
     this.opening.abort()
     cancelAnimationFrame(this.frame)
     cancelAnimationFrame(this.scaleFrame)
@@ -193,13 +241,15 @@ export class CrashMap {
     const { map } = this
     const { lat, lng } = map.getCenter()
     return {
+      atStart: this.camera() === this.startedAt,
       bearing: this.view.isFlat() ? 0 : map.getBearing(),
       center: [lng, lat],
       flat: this.view.isFlat(),
-      fromVisitor: this.position.hidden(),
+      hand: this.view.handPitch() !== undefined,
       here: this.here && {
         at: this.here.at,
         label: this.here.marker.getElement().getAttribute('aria-label')!,
+        moved: this.position.moved(),
       },
       picked: this.lights?.selected(),
       pitch: this.view.pitch(),
@@ -232,6 +282,8 @@ export class CrashMap {
   /** Pass the folded sheet's edges on a phone, even while the sheet is open. */
   setCovered(covered: CoveredEdges = {}) {
     this.covered = covered
+    // What the menu covers is only known for sure once it has its words and counts.
+    if (this.linked) this.place()
     if (this.crashes) {
       this.updateInView()
       this.settle()
@@ -292,11 +344,31 @@ export class CrashMap {
     }
   }
 
+  private camera() {
+    const { lat, lng } = this.map.getCenter()
+    const { map } = this
+    return [lat, lng, map.getZoom(), map.getBearing(), map.getPitch()]
+      .map((value) => value.toFixed(5))
+      .join()
+  }
+
   private flyToStreet(center: [number, number], data?: object, sheet = 0) {
     const { bottom, left, right, top } = this.padding()
     const covered = Math.max(bottom, sheet + 10)
     const offset: [number, number] = [(left - right) / 2, (top - covered) / 2]
-    this.map.flyTo({ ...flight(), center, offset, zoom: 15.5 }, data)
+    this.map.flyTo({ ...flight(), center, offset, zoom: STREET }, data)
+  }
+
+  private hold(linked: NonNullable<CrashMap['linked']>) {
+    this.linked = linked
+    this.place()
+    const release = () => {
+      this.linked = undefined
+      this.holding.abort()
+    }
+    for (const type of ['pointerdown', 'wheel', 'keydown', 'click']) {
+      addEventListener(type, release, { capture: true, passive: true, signal: this.holding.signal })
+    }
   }
 
   private mark(at: [number, number], label: string) {
@@ -319,6 +391,26 @@ export class CrashMap {
     // Leave room for the floating search box above a phone's map.
     if (this.covered.bottom) padding.top += 54
     return padding
+  }
+
+  /** Puts the link's position in the middle of what the menu leaves. */
+  private place() {
+    const { bearing, latitude, longitude, zoom } = this.linked!
+    const { bottom = 0, left = 0 } = this.covered
+    const flat = this.view.isFlat()
+    this.map.easeTo(
+      {
+        bearing: flat ? 0 : bearing,
+        center: [longitude, latitude],
+        duration: 0,
+        offset: [left / 2, -bottom / 2],
+        // Set here, so the offset is worked out for the pitch the map ends with.
+        pitch: this.view.pitchAt(zoom),
+        zoom,
+      },
+      // The site's own move, which leaves a phone's sheet where it is.
+      { search: true },
+    )
   }
 
   private rescale(to: number) {

@@ -37,41 +37,41 @@ export async function findPosition(
 
 interface MovingMap {
   getCenter: () => { lat: number; lng: number }
+  /** The middle of the part of the map the menu doesn't cover, which is what a link holds. */
+  getMiddle: () => { lat: number; lng: number }
   getZoom: () => number
   on: (type: 'movestart', listener: (event: object) => void) => unknown
 }
 
-/** How far the middle of the map must be from the visitor before a link may hold it, in metres.
- * Zooming moves the map too, but leaves the visitor in the middle. */
-const AWAY = 500
+/** How near the visitor the middle of the map can be before a link leaves it out, in metres. */
+const NEAR = 500
 
-/** Keeps the map's position out of links while it shows where the visitor is. `visitor` is where
- * they are, when the map opens again on them. */
-export function followPosition(map: MovingMap, visitor?: Position) {
-  let near = visitor
-  let moved = false
+/** Keeps the visitor's position out of links. From the button on, a link leaves out the map's
+ * position until the visitor takes the map somewhere, and again whenever it is near them: zooming
+ * out and back in ends there without them meaning to say where they are. */
+export function followPosition(map: MovingMap, opened?: { moved: boolean; visitor: Position }) {
+  let visitor = opened?.visitor
+  let moved = opened?.moved ?? false
   map.on('movestart', (event) => {
-    // Only the visitor's own moves and searches take the map somewhere else.
-    if ('originalEvent' in event && event.originalEvent) moved = true
-    if ('search' in event) near = undefined
+    if (('originalEvent' in event && event.originalEvent) || 'search' in event) moved = true
   })
-  const hidden = () => {
-    if (near && moved && metres(near, map.getCenter()) > AWAY) near = undefined
-    return near !== undefined
-  }
+  // Both middles, because a link holds one and zooming can turn about the other.
+  const near = (from: Position) =>
+    [map.getCenter(), map.getMiddle()].some((middle) => metres(from, middle) < NEAR)
   return {
     /** Call as the map is moved to the visitor. */
-    cameFromVisitor(visitor: Position) {
-      near = visitor
+    cameFromVisitor(at: Position) {
+      visitor = at
       moved = false
     },
-    hidden,
     /** The map's position for a link, unless it would give away the visitor's. */
     link() {
-      if (hidden()) return undefined
-      const { lat, lng } = map.getCenter()
+      if (visitor && (!moved || near(visitor))) return undefined
+      const { lat, lng } = map.getMiddle()
       return { latitude: lat, longitude: lng, zoom: map.getZoom() }
     },
+    /** Whether the map has left the flight to the visitor. */
+    moved: () => moved,
   }
 }
 
