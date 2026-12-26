@@ -8,6 +8,7 @@ import { readPublishing } from './scripts/publishing.ts'
 import { backgroundMap, backgroundMapUrl } from './site/background-map.ts'
 import { siteDataDir } from './site/data-dir.ts'
 import { headers } from './site/headers.ts'
+import { hosted } from './site/preview.ts'
 import type { Edition } from './site/src/about.tsx'
 import { createPages } from './site/src/pages.tsx'
 import { readWords, words, WORDS_FILE } from './site/words-file.ts'
@@ -40,8 +41,11 @@ export default defineConfig(({ isPreview, mode }) => {
     plugins: [
       backgroundMap(),
       headers(backgroundMapUrl()),
+      hosted(),
       ...(isPreview ? [] : [words(), prerender(dataDir)]),
     ],
+    // For trying a build on a phone, over HTTPS inside your own Tailscale network.
+    preview: { allowedHosts: ['.ts.net'] },
     // For the loader: Vite's dev and preview servers send a `.gz` file with
     // `Content-Encoding: gzip`, so `fetch` hands it over already unpacked. Other hosts may not, so
     // check for gzip's first two bytes (1f 8b) before unpacking.

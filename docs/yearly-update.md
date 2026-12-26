@@ -98,7 +98,7 @@ npm run preview
 
 - Open `/about` and read every number and date. The note about 2021 disappears by itself once the Edition no longer covers 2021. If the build stops because 2021 doesn't have fewer crashes than the last year, **Logan** decides what the page says instead.
 - The site says "five years of crashes". Check that this is still true; the words are `tagline` in `words.toml`.
-- Run the checks in [AGENTS.md](../AGENTS.md), and open the pull request.
+- Run the checks in [AGENTS.md](../AGENTS.md). They include `npm run test:browser`, which takes the main journeys through the site in your installed Google Chrome, on the made-up data, so it shows the site works and not that the new figures are right. Then open the pull request.
 
 ## 8. Publish (**Logan**)
 

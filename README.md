@@ -20,6 +20,10 @@ Build the tiles behind the Crashes with `uv run build-background-map`. See [docs
 
 When ICBC publishes a new Edition, follow [docs/yearly-update.md](docs/yearly-update.md).
 
+## Browser tests
+
+`npm run test:browser` takes the main journeys through a production build of the made-up fixture, in your installed Google Chrome.
+
 ## Publishing
 
 `npm run publish-site` builds `main` from the real data and, once you agree, puts it on Cloudflare. Only Logan runs it; merging alone changes nothing live. See [docs/publishing.md](docs/publishing.md).
