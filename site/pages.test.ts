@@ -55,6 +55,7 @@ test.each([
 ])('%s has its words in the HTML, without JavaScript', async (file, heading, title) => {
   const html = await page(file)
 
+  expect(html).not.toContain('data-cf-beacon')
   expect(html).toContain(`<h1>${escaped(heading)}</h1>`)
   expect(html).toContain(`<title>${escaped(title)}</title>`)
   expect(html).toContain(`<meta content="${escaped(site.tagline)}" name="description">`)
@@ -112,7 +113,8 @@ test('the About page uses the fixture Edition in the built HTML', async () => {
   expect(html).toContain('<th scope="row">Southern Interior</th><td>67%</td>')
   expect(html).toContain('<th scope="row">North Central</th><td>100%</td>')
   expect(html).not.toContain(escaped(about.reading.pandemic.lead))
-  expect(html).not.toContain('Cloudflare Web Analytics')
+  expect(html).toContain('This site counts visits with Cloudflare Web Analytics.')
+  expect(html).not.toContain('This site sets no cookies.')
 })
 
 test('the map page builds without the background map file, and loads it from its address', async () => {
@@ -153,3 +155,28 @@ test.each(['about.html', '404.html'])('%s has none of the map’s code', async (
   expect(html).not.toContain('<script')
   expect(html).not.toContain('modulepreload')
 })
+
+test('only the published map and About count visits, ignoring map movements', async () => {
+  const published = join(outDir, 'published')
+  const before = process.env.CRASH_MAP_SITE_DATA
+  process.env.CRASH_MAP_SITE_DATA = resolve(import.meta.dirname, 'fixtures/data')
+  try {
+    await build({
+      build: { outDir: published },
+      configFile: resolve(import.meta.dirname, '../vite.config.ts'),
+      logLevel: 'warn',
+      mode: 'publish',
+    })
+  } finally {
+    if (before === undefined) delete process.env.CRASH_MAP_SITE_DATA
+    else process.env.CRASH_MAP_SITE_DATA = before
+  }
+  for (const file of ['index.html', 'about.html']) {
+    const html = await readFile(join(published, file), 'utf8')
+    expect(html).toContain('https://static.cloudflareinsights.com/beacon.min.js')
+    expect(html).toContain('data-cf-beacon=')
+    expect(html).toContain('&quot;token&quot;:&quot;993ce3579e3b44589fd67f0493ce525f&quot;')
+    expect(html).toContain('&quot;spa&quot;:false')
+  }
+  expect(await readFile(join(published, '404.html'), 'utf8')).not.toContain('data-cf-beacon')
+}, 30_000)

@@ -48,7 +48,7 @@ export async function publishSite({ ask, env, log, root, run }: Command): Promis
 
   checkMap(backgroundMapUrl, siteUrl, (args) => run('curl', args, { capture: true, cwd: root }))
 
-  run('npm', ['run', 'build'], {
+  run('npm', ['run', 'build', '--', '--mode', 'publish'], {
     cwd: root,
     env: { ...env, BACKGROUND_MAP_URL: backgroundMapUrl },
   })

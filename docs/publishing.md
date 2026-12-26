@@ -6,7 +6,7 @@ Only Logan publishes. Merging into `main` changes nothing on the live site, beca
 
 | File                                  | What it holds                                                                |
 | ------------------------------------- | ---------------------------------------------------------------------------- |
-| [publishing.json](../publishing.json) | The site's address, the map's address and the R2 bucket. None of it secret   |
+| [publishing.json](../publishing.json) | Site and map addresses, R2 bucket and public Web Analytics token             |
 | [wrangler.jsonc](../wrangler.jsonc)   | The host's setup: the folder, the custom domain, `/about` and the 404 page   |
 | [site/headers.ts](../site/headers.ts) | The caching and security headers, written into each build as `dist/_headers` |
 
@@ -37,7 +37,7 @@ Leave old maps in the bucket while you might still [go back](#go-back) to a vers
 
 ### Keys
 
-In the dashboard, under R2, [make an API token](https://developers.cloudflare.com/r2/api/tokens/) with **Object Read & Write** on the `crash-map` bucket only. The command reads three variables. In fish, this keeps the secret out of your history:
+In the dashboard, under R2, [make an API token](https://developers.cloudflare.com/r2/api/tokens/) with **Object Read & Write** on the `crash-map` bucket only. A key with only **Object Read** passes the first check, then the upload fails with `AccessDenied`. The command reads three variables. In fish, this keeps the secret out of your history:
 
 ```fish
 set -gx R2_ACCOUNT_ID <account ID>
@@ -79,7 +79,7 @@ Once, in this order. Cloudflare's dashboard moves things around, so follow the l
 - [ ] Add a [Cache Rule](https://developers.cloudflare.com/cache/how-to/cache-rules/create-dashboard/) for the zone, matching `(http.host eq "tiles.logankuzyk.com" and ends_with(http.request.uri.path, ".pmtiles"))`. Choose **Eligible for cache**, and turn on [**Origin Range Requests**](https://developers.cloudflare.com/cache/how-to/cache-rules/settings/#origin-range-requests). Leave the TTLs following the file's own `Cache-Control`, which the upload sets to a year.
 - [ ] Add a [response header rule](https://developers.cloudflare.com/rules/transform/response-header-modification/) for `http.host eq "tiles.logankuzyk.com"` that **sets** `Access-Control-Allow-Origin` to `https://crashes.logankuzyk.com`. R2 only adds that header when a request names its origin, so without this rule a crawler could leave a copy in the cache that every browser then refuses, and nobody would see the map.
 - [ ] Under Caching, [turn on Tiered Cache](https://developers.cloudflare.com/cache/how-to/tiered-cache/#enable-tiered-cache) with the **Smart** topology.
-- [ ] Check [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/) (Security, Settings, Bot traffic). It is one switch for all of `logankuzyk.com`, and it sets a cookie. The About page doesn't say "This site sets no cookies." yet: that is added with the visitor counter, and only if this is off. If you leave it on, expect one blocked script in the browser's console, which Cloudflare adds and the site's policy refuses. Watch too for requests to `tiles.logankuzyk.com` answered with `cf-mitigated: challenge`: a page can't answer a challenge meant for its map, so the background map wouldn't show and the switch has to be off.
+- [ ] Leave [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/) on for `logankuzyk.com`, as Logan chose on 2026-12-26. It sets a cookie, so About makes no claim that the site sets none. Expect one script in the console that Cloudflare adds and the site's policy blocks.
 - [ ] Make the [keys](#keys) and [upload the map](#upload-a-new-background-map).
 - [ ] Ask for a range without an origin, as a crawler would, then twice as the site would:
 
@@ -93,11 +93,12 @@ Expect `206`, `access-control-allow-origin: https://crashes.logankuzyk.com` and 
 ### The site
 
 - [ ] With the work merged into `main`: `git switch main && git pull && npm ci && npm run publish-site`. The first publish makes the DNS record and certificate for `crashes.logankuzyk.com`, which can take a few minutes.
-- [ ] Open the site on a computer and a phone, with the browser's console open. The map, the lights and search work, and nothing is blocked.
+- [ ] Open the site on a computer and a phone, with the browser's console open. The map, the lights and search work.
+- [ ] After publishing, check in a real browser that the background map shows. Watch for requests to `tiles.logankuzyk.com` answered with `cf-mitigated: challenge`. A page can't answer a challenge meant for its map.
 - [ ] `/about` and `/about.html` both show About, and a made-up address shows "Page not found".
 - [ ] `curl -sI https://crashes.logankuzyk.com/` shows `content-security-policy`, and `cache-control: public, max-age=0, must-revalidate`.
 
-Visitor counts come later. The policy already allows [Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/get-started/); choose to install the snippet yourself, so it isn't added to your other sites.
+Only the publish build includes [Cloudflare Web Analytics](https://developers.cloudflare.com/web-analytics/get-started/). Keep automatic injection off so previews and other sites stay out of the count.
 
 ## Go back
 

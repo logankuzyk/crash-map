@@ -17,7 +17,7 @@ export const FIXED_NAMES = [
 export function headersFile(backgroundMapUrl: string, assets: string[]): string {
   // A relative address is the site's own origin.
   const map = URL.canParse(backgroundMapUrl) ? [new URL(backgroundMapUrl).origin] : []
-  // The two Cloudflare hosts are for Web Analytics, added later.
+  // The two Cloudflare hosts are for Web Analytics.
   const policy = [
     "default-src 'self'",
     "script-src 'self' https://static.cloudflareinsights.com",

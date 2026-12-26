@@ -1,4 +1,5 @@
 {
+  "analyticsToken": "993ce3579e3b44589fd67f0493ce525f",
   "siteUrl": "https://crashes.logankuzyk.com",
   "backgroundMapUrl": "https://tiles.logankuzyk.com/bc-20261224.pmtiles",
   "bucket": "crash-map"

@@ -99,7 +99,10 @@ const deployed = () => calls.filter(({ command }) => command === 'npx')
 test('builds from the real data, says what it will publish, and publishes on yes', async () => {
   await publish()
 
-  expect(calls[0]).toMatchObject({ args: ['run', 'build'], command: 'npm' })
+  expect(calls[0]).toMatchObject({
+    args: ['run', 'build', '--', '--mode', 'publish'],
+    command: 'npm',
+  })
   expect(calls[0]!.env).toMatchObject({ BACKGROUND_MAP_URL: MAP })
   const summary = said.join('\n')
   expect(summary).toContain('start')

@@ -16,7 +16,7 @@ import { readWords, words, WORDS_FILE } from './site/words-file.ts'
 const root = resolve(import.meta.dirname, 'site')
 const fixtureDir = resolve(root, 'fixtures/data')
 
-export default defineConfig(({ isPreview, mode }) => {
+export default defineConfig(({ command, isPreview, mode }) => {
   // Tests run on the made-up fixture, and preview serves what is already built.
   const dataDir = mode === 'test' ? fixtureDir : siteDataDir()
   if (mode !== 'test' && !isPreview && !existsSync(dataDir)) {
@@ -42,7 +42,9 @@ export default defineConfig(({ isPreview, mode }) => {
       backgroundMap(),
       headers(backgroundMapUrl()),
       hosted(),
-      ...(isPreview ? [] : [words(), prerender(dataDir)]),
+      ...(isPreview
+        ? []
+        : [words(), prerender(dataDir, command === 'build' && mode === 'publish')]),
     ],
     // For trying a build on a phone, over HTTPS inside your own Tailscale network.
     preview: { allowedHosts: ['.ts.net'] },
@@ -70,7 +72,7 @@ export default defineConfig(({ isPreview, mode }) => {
 const LINK_PREVIEW = { file: '/link-preview.jpg', height: 630, width: 1200 }
 
 /** Puts each page's words and head tags into its HTML file. */
-function prerender(dataDir: string): Plugin {
+function prerender(dataDir: string, publish: boolean): Plugin {
   const edition = JSON.parse(readFileSync(resolve(dataDir, 'edition.json'), 'utf8')) as Edition
   return {
     name: 'prerender',
@@ -83,16 +85,29 @@ function prerender(dataDir: string): Plugin {
         injectTo: 'head',
         tag: 'meta',
       })
-      const tags = [
+      const tags: HtmlTagDescriptor[] = [
         { children: renderToStaticMarkup(page.title), injectTo: 'head', tag: 'title' },
         meta({ content: page.description, name: 'description' }),
-      ] satisfies HtmlTagDescriptor[]
+      ]
       if (page.address === undefined) {
         return { html: fill(html), tags: [...tags, meta({ content: 'noindex', name: 'robots' })] }
       }
 
+      const { analyticsToken, siteUrl } = readPublishing(import.meta.dirname)
+      if (publish) {
+        // Moving the map changes the address without starting another visit.
+        tags.push({
+          attrs: {
+            'data-cf-beacon': JSON.stringify({ spa: false, token: analyticsToken }),
+            src: 'https://static.cloudflareinsights.com/beacon.min.js',
+            type: 'module',
+          },
+          injectTo: 'body',
+          tag: 'script',
+        })
+      }
+
       // What social sites and chat apps show for a link. They need whole addresses.
-      const { siteUrl } = readPublishing(import.meta.dirname)
       const url = new URL(page.address, siteUrl).href
       const picture = new URL(LINK_PREVIEW.file, siteUrl).href
       return {
