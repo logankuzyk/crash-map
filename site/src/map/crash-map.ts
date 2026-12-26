@@ -35,12 +35,10 @@ export interface SavedView {
   bearing: number
   center: [number, number]
   flat: boolean
-  /** The view came from the visitor's position. */
-  fromVisitor: boolean
   /** The tilt was set by hand. */
   hand: boolean
   /** Where the visitor is, once they have asked to see it, and what screen readers call it. */
-  here?: { at: [number, number]; label: string }
+  here?: { at: [number, number]; label: string; moved: boolean }
   picked: number | undefined
   pitch: number
   zoom: number
@@ -164,9 +162,10 @@ export class CrashMap {
         getZoom: () => this.map.getZoom(),
         on: (type, listener) => this.map.on(type, listener),
       },
-      view?.fromVisitor && view.here
-        ? { latitude: view.here.at[1], longitude: view.here.at[0] }
-        : undefined,
+      view?.here && {
+        moved: view.here.moved,
+        visitor: { latitude: view.here.at[1], longitude: view.here.at[0] },
+      },
     )
     if (view?.here) this.mark(view.here.at, view.here.label)
     if (view || link) this.opening.abort()
@@ -193,7 +192,7 @@ export class CrashMap {
   }
 
   /** The map's part of a link. Its position is left out while nothing has moved the map and no
-   * Location is `open`, and after “Use my location” until the visitor moves the map. */
+   * Location is `open`, and after “Use my location” while the map is near the visitor. */
   linkView(open = false): Pick<View, 'flat' | 'position' | 'tilt' | 'turn'> {
     const atStart = !open && this.camera() === this.startedAt
     return {
@@ -246,11 +245,11 @@ export class CrashMap {
       bearing: this.view.isFlat() ? 0 : map.getBearing(),
       center: [lng, lat],
       flat: this.view.isFlat(),
-      fromVisitor: this.position.hidden(),
       hand: this.view.handPitch() !== undefined,
       here: this.here && {
         at: this.here.at,
         label: this.here.marker.getElement().getAttribute('aria-label')!,
+        moved: this.position.moved(),
       },
       picked: this.lights?.selected(),
       pitch: this.view.pitch(),
