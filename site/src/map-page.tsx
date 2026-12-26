@@ -282,7 +282,14 @@ export function MapPage({ words }: { words: Words['map'] }) {
     setProblem(undefined)
     reopen()
   }
-  useEffect(() => active?.map.setCovered(covered), [active, covered])
+  const foldedBefore = useRef(folded)
+  const cover = useEffectEvent((crashMap: CrashMap) => {
+    crashMap.setCovered(covered, !phone && folded !== foldedBefore.current)
+    foldedBefore.current = folded
+  })
+  useEffect(() => {
+    if (active) cover(active.map)
+  }, [active, covered])
   useEffect(() => recount.current?.(filters), [filters])
   useAddress(active, filters, location, covered)
   const askName = useEffectEvent((location: number) => search.name(location))

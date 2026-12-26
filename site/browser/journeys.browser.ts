@@ -136,6 +136,9 @@ test('opens a link, and picks its Location on the map', async ({ isMobile, page 
     await page.setViewportSize({ height: 860, width: 1920 })
     await expect(page.locator('.maplibregl-canvas')).toHaveCSS('width', '1920px')
     await expect(page.locator('.colour-key')).toHaveCSS('left', '666px')
+    // Folding uncovers more map. It doesn't move it.
+    await page.getByRole('button', { name: map.fold }).click()
+    await expect(page.locator('.colour-key')).toHaveCSS('left', '326px')
   }
   const { height, width } = page.viewportSize()!
   const sheet = isMobile && (await page.getByRole('dialog', { name: map.sheet }).boundingBox())
