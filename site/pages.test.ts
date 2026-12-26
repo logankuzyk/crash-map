@@ -99,6 +99,7 @@ test('the front page says what the map shows', async () => {
 test('the About page uses the fixture Edition in the built HTML', async () => {
   const html = await page('about.html')
 
+  expect(html).toContain(`<a href="/">${escaped(site.open_map)}</a>`)
   const { coverage, no_location } = about.missing
   const counts = { crashes: 21, share: '14%', unlocated: 3 }
   expect(html).toContain(escaped(fill(no_location.text, counts)))
@@ -134,7 +135,7 @@ test('the page for a wrong address links to the map', async () => {
   const html = await page('404.html')
 
   expect(html).toContain(escaped(not_found.text))
-  expect(html).toContain(`<a href="/">${escaped(not_found.link)}</a>`)
+  expect(html).toContain(`<a href="/">${escaped(site.open_map)}</a>`)
 })
 
 test('the build tells the host which headers to send', async () => {

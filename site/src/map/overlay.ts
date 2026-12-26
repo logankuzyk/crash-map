@@ -45,6 +45,8 @@ export function addLights(
   rise: () => number,
   onPick?: (location: number | undefined, source: 'map' | 'search') => void,
   selected?: number,
+  /** deck.gl loads more of its code as it starts, and that can fail, so it draws nothing. */
+  onFailed?: (error: Error) => void,
 ) {
   // deck.gl 9.4 reads transform.height, no longer public in MapLibre 6.
   if (!('transform' in map)) {
@@ -76,7 +78,17 @@ export function addLights(
   }
   if (map.getLayer(LABELS_START)) clearDepth()
   else map.once('style.load', clearDepth)
-  const overlay = new MapboxOverlay({ interleaved: true, layers: [] })
+  let started = false
+  const overlay = new MapboxOverlay({
+    interleaved: true,
+    layers: [],
+    // An error in one layer later leaves the rest drawing.
+    onError: (error, layer) => {
+      console.error(error)
+      if (!started && !layer) onFailed?.(error)
+    },
+    onLoad: () => (started = true),
+  })
   map.addControl(overlay as unknown as IControl)
   let drawColumns: ReturnType<typeof columns>
   let counts: Uint32Array

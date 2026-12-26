@@ -20,6 +20,8 @@ name = "BC Crash Map"
 tagline = "Explore five years of crashes reported to ICBC, corner by corner."
 # Describes the picture a link to the site shows in chat apps and social sites.
 preview_alt = "A map of Vancouver with its crashes shown as lights."
+# Links back to the map, from the About page and the page for a wrong address.
+open_map = "Open the map"
 
 
 # ─── About page ─────────────────────────────────────────────────────────────
@@ -343,4 +345,3 @@ no_webgl = "Your browser can't draw this map, because WebGL is off or missing. T
 [not_found]
 title = "Page not found"
 text = "There's nothing at this address."
-link = "Open the map"
