@@ -6,6 +6,7 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalSt
 import { readAddress, useAddress } from './address'
 import { countByMonth, createCounter } from './count'
 import type { Period } from './crash-graph'
+import { crashLoader } from './crash-load'
 import { type Crashes, loadCrashes } from './crashes'
 import { activeFilterCount, DEFAULT_FILTERS, type FilterState } from './filters'
 import { findLocation } from './links'
@@ -127,6 +128,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
   const [lightsFailed, setLightsFailed] = useState(false)
   /** The map that is open, before the crashes arrive too. */
   const opened = useRef<CrashMap>(undefined)
+  const [controlled, setControlled] = useState<CrashMap>()
   const search = useSearch(crashes, active?.map)
   const [location, setLocation] = useState<number>()
   const [chosen, setChosen] = useState<string>()
@@ -189,6 +191,8 @@ export function MapPage({ words }: { words: Words['map'] }) {
     })
     if (!crashMap) return
     opened.current = crashMap
+    // The controls don't need the crashes, so they come with the map.
+    setControlled(crashMap)
     if (focused.current) crashMap.map.getCanvas().focus()
     crashMap.map.on('movestart', (event) => {
       if (!('search' in event)) resize(0)
@@ -198,9 +202,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
     // Using the map before the crashes arrive gives up the search that waits for them.
     crashMap.map.on('mousedown', giveUp)
     crashMap.map.on('touchstart', giveUp)
-    let removed = false
     const show = ([crashes, { addLights }]: [Crashes, typeof import('./map/overlay')]) => {
-      if (removed) return
       setCrashes(crashes)
       const count = createCounter(crashes, years)
       const start = initial()
@@ -231,20 +233,29 @@ export function MapPage({ words }: { words: Words['map'] }) {
         })
     }
     // The lights' code arrives with the crashes: without it there is nothing to show them with.
-    const load = () => {
-      crashFile.current ??= loadCrashes(crashUrl)
-      void Promise.all([crashFile.current, import('./map/overlay')]).then(show, (error) => {
-        crashFile.current = undefined
+    const loader = crashLoader(
+      () => {
+        crashFile.current ??= loadCrashes(crashUrl)
+        return Promise.all([crashFile.current, import('./map/overlay')])
+      },
+      show,
+      (error, showing) => {
         console.error(error)
-        if (!removed) setCrashesFailed(true)
-      })
-    }
-    load()
-    loadCrashesAgain.current = load
+        if (showing) return setLightsFailed(true)
+        crashFile.current = undefined
+        setCrashesFailed(true)
+      },
+    )
+    // A map opened again tries again too.
+    setCrashesFailed(false)
+    setLightsFailed(false)
+    loader.load()
+    loadCrashesAgain.current = loader.load
     return () => {
-      removed = true
+      loader.stop()
       loadCrashesAgain.current = undefined
       opened.current = undefined
+      setControlled(undefined)
       applied.current = undefined
       recount.current = undefined
       setActive(undefined)
@@ -266,10 +277,6 @@ export function MapPage({ words }: { words: Words['map'] }) {
   // waiting forever. If the file's header never arrived, there are no tiles to ask for at all.
   function retryMap() {
     setProblem(undefined)
-    reopen()
-  }
-  function retryLights() {
-    setLightsFailed(false)
     reopen()
   }
   useEffect(() => active?.map.setCovered(covered), [active, covered])
@@ -317,7 +324,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
         across={across}
         crashLoad={
           lightsFailed
-            ? { failed: true, retry: retryLights }
+            ? { failed: true, retry: reopen }
             : crashes || problem === 'no-webgl'
               ? undefined
               : { failed: crashesFailed, retry: retryCrashes }
@@ -359,7 +366,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
           words={words.key}
         />
       )}
-      {active && <MapControls crashMap={active.map} words={words} />}
+      {controlled && <MapControls crashMap={controlled} words={words} />}
     </main>
   )
 }

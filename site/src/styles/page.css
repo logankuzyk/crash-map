@@ -116,3 +116,35 @@ body {
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* Paper: black on white, links underlined, no dark background. */
+@media print {
+  :root {
+    color-scheme: light;
+  }
+
+  body {
+    background: #fff;
+    color: #000;
+  }
+
+  .page {
+    max-width: none;
+    padding: 0;
+
+    nav {
+      display: none;
+    }
+
+    .tagline,
+    a,
+    .coverage thead th {
+      color: #000;
+    }
+  }
+
+  .coverage th,
+  .coverage td {
+    border-bottom-color: #888;
+  }
+}

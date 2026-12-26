@@ -60,7 +60,7 @@ export interface MapOptions {
   onLost?: (view: SavedView) => void
   /** Index in the crash file, or undefined when the selection clears. */
   onPick?: (location: number | undefined, source: 'map' | 'search') => void
-  /** Without it, a problem is only logged. Undefined once the background map draws again. */
+  /** A problem is logged either way. Undefined once the background map draws again. */
   onProblem?: (problem: MapProblem | undefined) => void
   /** The current white point, including the frames of a fade. */
   onScale?: (top: number) => void
@@ -306,7 +306,8 @@ export class CrashMap {
       this.view.rise,
       this.options.onPick,
       this.options.view?.picked,
-      (error) => report(this.options, 'lights', error),
+      // deck.gl has logged it.
+      () => this.options.onProblem?.('lights'),
     )
     const play =
       !this.opening.signal.aborted && !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -481,6 +482,6 @@ function around({ bottom = 0, left = 0, right = 0, top = 0 }: CoveredEdges = {})
 }
 
 function report({ onProblem }: MapOptions, problem: MapProblem, error: unknown) {
-  if (onProblem) onProblem(problem)
-  else console.error(error)
+  console.error(error)
+  onProblem?.(problem)
 }

@@ -133,23 +133,30 @@ export function Menu({
   const filterButton = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const controls = <FilterControls filters={filters} onChange={onFilterChange} />
-  const shown = location ? location.count.total : total
-  const line = location
-    ? location.count.line
-    : crashLoad
-      ? crashLoad.failed
-        ? errors.crashes
-        : loading.crashes
+  const shown = crashLoad ? undefined : location ? location.count.total : total
+  // The lights can fail with a Location open, and then the details have nothing to show.
+  const line = crashLoad
+    ? crashLoad.failed
+      ? errors.crashes
+      : loading.crashes
+    : location
+      ? location.count.line
       : total === undefined
         ? ''
         : countLine(total, filtered)
   // A Location waits for its name, so its count is heard once.
-  const heard = !location
-    ? line
-    : location.failed
-      ? `${errors.place_names} ${line}`
-      : location.name && heardLine(line, location.name)
+  const heard =
+    crashLoad || !location
+      ? line
+      : location.failed
+        ? `${errors.place_names} ${line}`
+        : location.name && heardLine(line, location.name)
   const [announcement, announce] = useState('')
+  /** Clears what was heard, so the same failure is heard again if the retry fails too. */
+  const again = (retry: () => void) => () => {
+    announce('')
+    retry()
+  }
   useEffect(() => {
     // A Location's count doesn't change as the map moves.
     if ((moving && !location) || heard === undefined) return
@@ -162,7 +169,7 @@ export function Menu({
   const count = (
     <div className="count" ref={countRef} tabIndex={-1}>
       {crashLoad?.failed ? (
-        <Notice retry={crashLoad.retry} to={toCount}>
+        <Notice retry={again(crashLoad.retry)} to={toCount}>
           {line}
         </Notice>
       ) : shown === undefined ? (
@@ -179,7 +186,11 @@ export function Menu({
   const place = location && (
     <Leaving className="place" to={toCount}>
       {location.failed ? (
-        <Notice className="place-failed" retry={location.retry} to={() => closeButton.current}>
+        <Notice
+          className="place-failed"
+          retry={again(location.retry)}
+          to={() => closeButton.current}
+        >
           {errors.place_names}
         </Notice>
       ) : (

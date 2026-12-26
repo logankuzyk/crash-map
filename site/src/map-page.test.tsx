@@ -152,3 +152,18 @@ test('without WebGL the map says why it is missing, and nothing waits on the cra
     '<div aria-live="polite" class="map-notice"></div>',
   )
 })
+
+test('when the lights fail with a Location open, the details say so instead of its count', () => {
+  const html = renderToStaticMarkup(
+    <Menu
+      {...menu}
+      crashLoad={{ failed: true, retry: () => {} }}
+      filters={DEFAULT_FILTERS}
+      folded={false}
+      location={location}
+    />,
+  )
+  expect(html).toContain('The crashes didn&#x27;t load. Check your connection.')
+  expect(html).toContain(words.errors.retry)
+  expect(html).not.toContain(location.count.line)
+})
