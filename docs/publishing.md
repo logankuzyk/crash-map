@@ -37,7 +37,7 @@ Leave old maps in the bucket while you might still [go back](#go-back) to a vers
 
 ### Keys
 
-In the dashboard, under R2, [make an API token](https://developers.cloudflare.com/r2/api/tokens/) with **Object Read & Write** on the `crash-map-tiles` bucket only. The command reads three variables. In fish, this keeps the secret out of your history:
+In the dashboard, under R2, [make an API token](https://developers.cloudflare.com/r2/api/tokens/) with **Object Read & Write** on the `crash-map` bucket only. The command reads three variables. In fish, this keeps the secret out of your history:
 
 ```fish
 set -gx R2_ACCOUNT_ID <account ID>
@@ -60,7 +60,7 @@ Once, in this order. Cloudflare's dashboard moves things around, so follow the l
 ### The background map
 
 - [ ] Add R2 to the account in the dashboard. It asks for [billing details](https://developers.cloudflare.com/r2/get-started/) even to use the free amount.
-- [ ] Make the bucket: `npx wrangler@4.177.0 r2 bucket create crash-map-tiles`.
+- [ ] Make the bucket: `npx wrangler@4.177.0 r2 bucket create crash-map`.
 - [ ] In the bucket's settings, [connect the custom domain](https://developers.cloudflare.com/r2/buckets/public-buckets/#connect-a-bucket-to-a-custom-domain) `tiles.logankuzyk.com`, and leave the `r2.dev` address off.
 - [ ] In the same settings, add this [CORS policy](https://developers.cloudflare.com/r2/buckets/cors/). It lets the site, and no other website, read the file a range at a time:
 
@@ -79,7 +79,7 @@ Once, in this order. Cloudflare's dashboard moves things around, so follow the l
 - [ ] Add a [Cache Rule](https://developers.cloudflare.com/cache/how-to/cache-rules/create-dashboard/) for the zone, matching `(http.host eq "tiles.logankuzyk.com" and ends_with(http.request.uri.path, ".pmtiles"))`. Choose **Eligible for cache**, and turn on [**Origin Range Requests**](https://developers.cloudflare.com/cache/how-to/cache-rules/settings/#origin-range-requests). Leave the TTLs following the file's own `Cache-Control`, which the upload sets to a year.
 - [ ] Add a [response header rule](https://developers.cloudflare.com/rules/transform/response-header-modification/) for `http.host eq "tiles.logankuzyk.com"` that **sets** `Access-Control-Allow-Origin` to `https://crashes.logankuzyk.com`. R2 only adds that header when a request names its origin, so without this rule a crawler could leave a copy in the cache that every browser then refuses, and nobody would see the map.
 - [ ] Under Caching, [turn on Tiered Cache](https://developers.cloudflare.com/cache/how-to/tiered-cache/#enable-tiered-cache) with the **Smart** topology.
-- [ ] Turn off [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/) (Security, Settings, Bot traffic). It sets a cookie, and it can challenge the map's requests, which a browser can't answer, so the map wouldn't show. It covers the whole zone and can't skip one address, so this affects your other sites there.
+- [ ] Check [Bot Fight Mode](https://developers.cloudflare.com/bots/get-started/bot-fight-mode/) (Security, Settings, Bot traffic). It is one switch for all of `logankuzyk.com`, and it sets a cookie. The About page doesn't say "This site sets no cookies." yet: that is added with the visitor counter, and only if this is off. If you leave it on, expect one blocked script in the browser's console, which Cloudflare adds and the site's policy refuses. Watch too for requests to `tiles.logankuzyk.com` answered with `cf-mitigated: challenge`: a page can't answer a challenge meant for its map, so the background map wouldn't show and the switch has to be off.
 - [ ] Make the [keys](#keys) and [upload the map](#upload-a-new-background-map).
 - [ ] Ask for a range without an origin, as a crawler would, then twice as the site would:
 
