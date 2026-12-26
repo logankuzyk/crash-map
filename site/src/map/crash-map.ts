@@ -5,13 +5,14 @@ import { addProtocol, Map as MapLibre, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
 import type { Crashes } from '../crashes'
+import type { SearchTarget } from '../search'
 import { fadeTop, scaleTop } from './frost'
 import { type CoveredEdges, groundInView, type InView, locateInView } from './in-view'
 import { locations } from './lights'
 import type { addLights } from './overlay'
 import { backgroundStyle, SOURCE } from './style'
 import { PROTOCOL, tileProtocol } from './tiles'
-import { followZoom } from './tilt'
+import { followZoom, START } from './tilt'
 
 /** West, south, east and north. */
 export type Bounds = [number, number, number, number]
@@ -42,7 +43,7 @@ export interface MapOptions {
    * layers but deck.gl can't, so open a new map with this view. */
   onLost?: (view: SavedView) => void
   /** Index in the crash file, or undefined when the selection clears. */
-  onPick?: (location: number | undefined) => void
+  onPick?: (location: number | undefined, source: 'map' | 'search') => void
   /** Without it, a problem is only logged. */
   onProblem?: (problem: MapProblem) => void
   /** The current white point, including the frames of a fade. */
@@ -164,6 +165,17 @@ export class CrashMap {
     }
   }
 
+  searchBounds(): Bounds {
+    const { clientHeight, clientWidth } = this.map.getContainer()
+    const { bottom = 0, left = 0 } = this.covered
+    const corners = [left, clientWidth].flatMap((x) =>
+      [0, clientHeight - bottom].map((y) => this.map.unproject([x, y])),
+    )
+    const lng = corners.map((p) => p.lng)
+    const lat = corners.map((p) => p.lat)
+    return [Math.min(...lng), Math.min(...lat), Math.max(...lng), Math.max(...lat)]
+  }
+
   /** A recount may reuse the same array. */
   setCounts(counts: Uint32Array) {
     if (!this.crashes) return
@@ -207,6 +219,38 @@ export class CrashMap {
       this.frame = requestAnimationFrame(tick)
     }
     tick()
+  }
+
+  showSearch(target?: SearchTarget) {
+    this.lights?.pick(target?.kind === 'location' ? target.location : undefined, 'search')
+    if (!target || !this.crashes) return
+    this.skip()
+    const padding = around(this.covered)
+    // Leave room for the floating search box above a phone's map.
+    if (this.covered.bottom) padding.top += 54
+    const { bottom, left, right, top } = padding
+    const motion = { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 2200 }
+    const source = { search: true }
+    if (target.kind === 'area') {
+      const bounds: Bounds = [...target.bounds]
+      const zoom = this.map.cameraForBounds(bounds, { padding })?.zoom
+      if (zoom === undefined) return
+      // MapLibre fits a flat rectangle. Allow for the near edge widening as the map tilts.
+      const fit = this.view.isFlat() || zoom <= START ? zoom : Math.max(START, zoom - 0.5)
+      this.map.fitBounds(bounds, { ...motion, maxZoom: Math.min(fit, 15.5), padding }, source)
+    } else {
+      const { positions } = this.crashes.points
+      const i = target.location * 2
+      this.map.flyTo(
+        {
+          ...motion,
+          center: [positions[i]!, positions[i + 1]!],
+          offset: [(left - right) / 2, (top - bottom) / 2],
+          zoom: 15.5,
+        },
+        source,
+      )
+    }
   }
 
   private moving = () => {

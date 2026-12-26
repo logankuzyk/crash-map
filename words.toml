@@ -250,6 +250,23 @@ utility_access = "a utility road"
 # ─── Search ─────────────────────────────────────────────────────────────────
 
 [search]
+prompt = "Search places or crashes"
+suggestions = "Suggestions"
+clear = "Clear"
+loading = "Loading names…"
+result = "1 result"
+results = "{count} results"
+nearest = "Nearest block with crashes: {block}"
+whole_street = "{street} (whole street)"
+street = "Street"
+municipality = "City or town"
+ignoring = "Ignoring “{words}”."
+province = "BC"
+most = "Most crashes"
+most_filtered = "Most crashes: {filters}"
+where = "{what}, {place}"
+either = " or "
+range = "{first}–{last}"
 also_street = "{municipality} · also {street}"
 # Nothing matches what was typed.
 no_match = "No match. Either no mapped crashes were reported there, or it's spelled differently. Try a nearby intersection, or “cyclist crashes in Kelowna”."

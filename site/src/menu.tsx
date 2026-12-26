@@ -2,7 +2,7 @@ import { firstYear, lastYear, years } from '@data/edition.json'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from '@ui-sdk/react/drawer'
 import words from '@words'
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 
 import type { countByMonth } from './count'
 import { CrashGraph, type Period } from './crash-graph'
@@ -81,6 +81,7 @@ interface MenuProps {
   phone: boolean
   reset: () => void
   resize: (height: Height) => void
+  search?: ReactNode
   toggle: () => void
   total?: number
 }
@@ -101,6 +102,7 @@ export function Menu({
   phone,
   reset,
   resize,
+  search,
   toggle,
   total,
 }: MenuProps) {
@@ -166,6 +168,7 @@ export function Menu({
       <>
         <h1 className="visually-hidden">{site.name}</h1>
         {live}
+        {search}
         <Drawer
           dismissible={false}
           driver="pointer"
@@ -231,6 +234,7 @@ export function Menu({
             <span aria-hidden="true">{folded ? '»' : '«'}</span>
           </Button>
         </header>
+        {search}
         {count}
         {live}
         {!folded && (
