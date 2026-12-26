@@ -1,7 +1,7 @@
 // The map itself, kept out of React: React makes one, holds it and removes it. The crashes, the
 // panel and the controls on the map plug in through `map`.
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { addProtocol, Map as MapLibre, setWorkerUrl } from 'maplibre-gl'
+import { addProtocol, Map as MapLibre, Marker, setWorkerUrl } from 'maplibre-gl'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
 import type { Crashes } from '../crashes'
@@ -10,6 +10,7 @@ import { fadeTop, scaleTop } from './frost'
 import { type CoveredEdges, groundInView, type InView, locateInView } from './in-view'
 import { locations } from './lights'
 import type { addLights } from './overlay'
+import { followPosition, type Position } from './position'
 import { backgroundStyle, SOURCE } from './style'
 import { PROTOCOL, tileProtocol } from './tiles'
 import { followZoom, START } from './tilt'
@@ -28,6 +29,10 @@ export interface SavedView {
   bearing: number
   center: [number, number]
   flat: boolean
+  /** The view came from the visitor's position. */
+  fromVisitor: boolean
+  /** Where the visitor is, once they have asked to see it, and what screen readers call it. */
+  here?: { at: [number, number]; label: string }
   picked: number | undefined
   pitch: number
   zoom: number
@@ -86,9 +91,11 @@ export class CrashMap {
     points: ReturnType<typeof locations>
   }
   private frame = 0
+  private here?: { at: [number, number]; marker: Marker }
   private lights?: ReturnType<typeof addLights>
   private lookedAt = -Infinity
   private readonly opening = new AbortController()
+  private readonly position: ReturnType<typeof followPosition>
   private scaleFrame = 0
   private settleTimer = 0
   private top?: number
@@ -122,6 +129,13 @@ export class CrashMap {
       style: backgroundStyle(tiles),
     })
     this.view = followZoom(this.map, view)
+    this.position = followPosition(
+      this.map,
+      view?.fromVisitor && view.here
+        ? { latitude: view.here.at[1], longitude: view.here.at[0] }
+        : undefined,
+    )
+    if (view?.here) this.mark(view.here.at, view.here.label)
     if (view) this.opening.abort()
     this.map.on('webglcontextrestored', () => options.onLost?.(this.save()))
     shown = this.map
@@ -141,6 +155,12 @@ export class CrashMap {
         console.error(event.error)
       }
     })
+  }
+
+  /** The map's position for a link. Undefined after “Use my location”, until the visitor moves
+   * the map. */
+  linkPosition() {
+    return this.position.link()
   }
 
   /** Marks a Location, or clears the mark, without moving the map. */
@@ -176,6 +196,11 @@ export class CrashMap {
       bearing: this.view.isFlat() ? 0 : map.getBearing(),
       center: [lng, lat],
       flat: this.view.isFlat(),
+      fromVisitor: this.position.hidden(),
+      here: this.here && {
+        at: this.here.at,
+        label: this.here.marker.getElement().getAttribute('aria-label')!,
+      },
       picked: this.lights?.selected(),
       pitch: this.view.pitch(),
       zoom: map.getZoom(),
@@ -238,43 +263,62 @@ export class CrashMap {
     tick()
   }
 
+  /** Marks where the visitor is and goes there, without opening any details. */
+  showPosition({ latitude, longitude }: Position, label: string) {
+    this.skip()
+    this.mark([longitude, latitude], label)
+    this.position.cameFromVisitor({ latitude, longitude })
+    this.flyToStreet([longitude, latitude])
+  }
+
   showSearch(target?: SearchTarget) {
     this.lights?.pick(target?.kind === 'location' ? target.location : undefined, 'search')
     if (!target || !this.crashes) return
     this.skip()
-    const padding = around(this.covered)
-    // Leave room for the floating search box above a phone's map.
-    if (this.covered.bottom) padding.top += 54
-    const { bottom, left, right, top } = padding
-    const motion = { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 2200 }
     const source = { search: true }
     if (target.kind === 'area') {
+      const padding = this.padding()
       const bounds: Bounds = [...target.bounds]
       const zoom = this.map.cameraForBounds(bounds, { padding })?.zoom
       if (zoom === undefined) return
       // MapLibre fits a flat rectangle. Allow for the near edge widening as the map tilts.
       const fit = this.view.isFlat() || zoom <= START ? zoom : Math.max(START, zoom - 0.5)
-      this.map.fitBounds(bounds, { ...motion, maxZoom: Math.min(fit, 15.5), padding }, source)
+      this.map.fitBounds(bounds, { ...flight(), maxZoom: Math.min(fit, 15.5), padding }, source)
     } else {
       const { positions } = this.crashes.points
       const i = target.location * 2
-      this.map.flyTo(
-        {
-          ...motion,
-          center: [positions[i]!, positions[i + 1]!],
-          // Its details bring a phone's sheet up to half the screen.
-          offset: [(left - right) / 2, (top - Math.max(bottom, this.sheet() + 10)) / 2],
-          zoom: 15.5,
-        },
-        source,
-      )
+      // Its details bring a phone's sheet up to half the screen.
+      this.flyToStreet([positions[i]!, positions[i + 1]!], source, this.sheet())
     }
+  }
+
+  private flyToStreet(center: [number, number], data?: object, sheet = 0) {
+    const { bottom, left, right, top } = this.padding()
+    const covered = Math.max(bottom, sheet + 10)
+    const offset: [number, number] = [(left - right) / 2, (top - covered) / 2]
+    this.map.flyTo({ ...flight(), center, offset, zoom: 15.5 }, data)
+  }
+
+  private mark(at: [number, number], label: string) {
+    const element = document.createElement('div')
+    element.className = 'you-are-here'
+    element.setAttribute('aria-label', label)
+    element.setAttribute('role', 'img')
+    this.here?.marker.remove()
+    this.here = { at, marker: new Marker({ element }).setLngLat(at).addTo(this.map) }
   }
 
   private moving = () => {
     clearTimeout(this.settleTimer)
     cancelAnimationFrame(this.scaleFrame)
     if (this.crashes && performance.now() - this.lookedAt >= COUNT_INTERVAL) this.updateInView()
+  }
+
+  private padding() {
+    const padding = around(this.covered)
+    // Leave room for the floating search box above a phone's map.
+    if (this.covered.bottom) padding.top += 54
+    return padding
   }
 
   private rescale(to: number) {
@@ -326,6 +370,10 @@ export class CrashMap {
     this.options.onInView?.(view)
     return view
   }
+}
+
+function flight() {
+  return { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 2200 }
 }
 
 /** A little room inside the part of the map the menu leaves. */

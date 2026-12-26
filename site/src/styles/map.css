@@ -106,6 +106,88 @@ html {
   }
 }
 
+.you-are-here {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--aurora-orange);
+  border: 3px solid var(--snow);
+  box-shadow:
+    0 0 0 1px var(--obsidian),
+    0 0 0 10px color-mix(in srgb, var(--aurora-orange) 30%, transparent);
+  pointer-events: none;
+}
+
+.map-controls button[data-pending] {
+  cursor: progress;
+
+  svg {
+    animation: locating 1.2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes locating {
+  to {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-controls button[data-pending] svg {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
+/* Beside the “Use my location” button, clear of the search box and the count. */
+[data-slot='toast-region'] {
+  /* Nothing of its own to see, even while empty. */
+  border: 0;
+  padding: 0;
+  background: none;
+  top: 12px;
+  inset-inline-end: 64px;
+  width: min(300px, 100vw - 72px);
+
+  @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+    top: 64px;
+    inset-inline-end: 62px;
+  }
+}
+
+.location-message {
+  display: flex;
+  align-items: start;
+  background: var(--carbon);
+  border: 1px solid var(--glacier-medium);
+  color: var(--snow);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+
+  [data-slot='toast-title'] {
+    flex: 1;
+    padding: 12px 0 12px 12px;
+  }
+
+  button {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--glacier-medium);
+    font: 1.5rem var(--font-sans);
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--snow);
+    outline-offset: -2px;
+  }
+}
+
 .colour-key {
   position: absolute;
   box-sizing: content-box;

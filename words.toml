@@ -308,6 +308,14 @@ exclusion = "Search can't leave things out. Type what you want to see instead."
 # ─── "Use my location" ──────────────────────────────────────────────────────
 
 [location]
+# The button's name, and the dot it puts on the map. Screen readers hear both.
+use = "Use my location"
+here = "You are here"
+# What screen readers hear while the browser is still looking.
+waiting = "Finding your location"
+# Where the messages below show, and the button that closes one.
+messages = "Messages"
+close = "Close"
 # The browser refused, or couldn't find them.
 failed = "Couldn't get your location. Search for an intersection or address instead."
 # They're outside the province.
