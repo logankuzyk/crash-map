@@ -91,6 +91,34 @@ test('default-view months match the crash table', () => {
   )
 })
 
+test.each([
+  ['Vancouver', [49.2, -123.25, 49.3, -123.02], { casualtyOnly: true }],
+  ['Victoria', [48.39, -123.46, 48.5, -123.3], { involved: ['cyclist'] }],
+  [
+    'Prince George',
+    [53.84, -122.86, 53.96, -122.68],
+    { includeParking: true, times: ['overnight'] },
+  ],
+  ['offshore', [48.5, -125.3, 48.6, -125.2], { involved: ['animal'] }],
+] satisfies [string, [number, number, number, number], Partial<FilterState>][])(
+  'bars add up to the in-view count for %s',
+  (name, [south, west, north, east], chosen) => {
+    const filters = { ...DEFAULT_FILTERS, ...chosen }
+    const locations = [...crashes.latitudes.keys()].filter((i) => {
+      const lat = crashes.latitudes[i]! / 1e6
+      const lon = crashes.longitudes[i]! / 1e6
+      return lat >= south && lat <= north && lon >= west && lon <= east
+    })
+    const { perLocation } = count(filters)
+    const total = locations.reduce((sum, i) => sum + perLocation[i]!, 0)
+    const { byMonth, byYear } = countByMonth(crashes, years, locations, filters)
+    const sum = (values: Uint32Array) => values.reduce((total, value) => total + value, 0)
+    expect(byMonth.reduce((total, months) => total + sum(months), 0)).toBe(total)
+    expect(sum(byYear)).toBe(total)
+    console.log(`${name}: ${total} Crashes across ${locations.length} Locations`)
+  },
+)
+
 test('the Location with the most Crashes in the default view', () => {
   const { perLocation } = count(DEFAULT_FILTERS)
   let top = 0

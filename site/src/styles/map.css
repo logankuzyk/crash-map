@@ -66,12 +66,18 @@ html {
     top: 64px;
     right: 10px;
   }
-  > * > * {
-    display: flex;
-    background: color-mix(in srgb, var(--carbon) 94%, transparent);
-    border: 1px solid var(--border-dim);
-    color: var(--snow);
-  }
+}
+
+.map-controls > * > *,
+.graph-period {
+  display: flex;
+  background: color-mix(in srgb, var(--carbon) 94%, transparent);
+  border: 1px solid var(--border-dim);
+  color: var(--snow);
+}
+
+.map-controls,
+.graph-period {
   > * > button,
   [data-slot='segmented-control-item'] {
     display: grid;
@@ -465,5 +471,162 @@ html {
   .filter-switch button,
   .details button {
     min-height: 44px;
+  }
+}
+
+.crash-graph {
+  margin: 6px 0 4px;
+  font-size: var(--text-sm);
+  color: var(--glacier-medium);
+}
+
+.graph-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 18px;
+}
+
+.graph-period {
+  flex: none;
+  display: flex;
+  border: 1px solid var(--border-dim);
+
+  [data-slot='segmented-control-item'] {
+    display: grid;
+    place-items: center;
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 0.76rem;
+  }
+
+  [data-checked] {
+    background: color-mix(in srgb, var(--frost) 20%, transparent);
+    color: var(--snow);
+  }
+
+  .sheet & [data-slot='segmented-control-item'] {
+    min-height: 44px;
+    padding-inline: 14px;
+  }
+}
+
+.graph-plot {
+  position: relative;
+  border-bottom: 1px solid var(--glacier-medium);
+
+  &[data-monthly] {
+    border-top: 1px solid var(--border-dim);
+  }
+
+  &:not([data-monthly]) {
+    .graph-bars {
+      gap: 0;
+    }
+    .graph-bar {
+      max-width: 24px;
+    }
+  }
+}
+
+.graph-max {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  font: 500 0.68rem/1 var(--font-mono);
+}
+
+.graph-bars {
+  display: flex;
+  gap: 2px;
+  height: 83px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  touch-action: pan-y;
+
+  li {
+    container-type: inline-size;
+    flex: 1;
+    min-width: 0;
+  }
+
+  button {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--snow);
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--snow);
+    outline-offset: -1px;
+  }
+
+  [data-off] .graph-bar {
+    opacity: 0.35;
+  }
+
+  [data-active] .graph-bar {
+    background: var(--snow);
+  }
+}
+
+.graph-bar {
+  position: relative;
+  width: 100%;
+  background: #6fa3c0;
+  transform-origin: bottom;
+  animation: graph-grow 420ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  transition: height 260ms ease-out;
+}
+
+@keyframes graph-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.graph-value {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  translate: -50% -2px;
+  /* Six characters, as in "12,345", fit a bar's own width however large the text is. */
+  font: 500 min(0.72rem, 24cqi) / 1 var(--font-mono);
+  white-space: nowrap;
+}
+
+.graph-years {
+  display: flex;
+  font: 500 0.7rem/1.7 var(--font-mono);
+
+  span {
+    flex: 1;
+    text-align: center;
+  }
+
+  [data-off] {
+    opacity: 0.5;
+  }
+}
+
+.graph-note {
+  margin: 4px 0 0;
+  font-size: var(--text-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graph-bar {
+    animation: none;
+    transition: none;
   }
 }

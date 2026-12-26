@@ -1,9 +1,11 @@
-import { firstYear, lastYear } from '@data/edition.json'
+import { firstYear, lastYear, years } from '@data/edition.json'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from '@ui-sdk/react/drawer'
 import words from '@words'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 
+import type { countByMonth } from './count'
+import { CrashGraph, type Period } from './crash-graph'
 import { FilterControls } from './filter-controls'
 import { activeFilterCount, type FilterState } from './filters'
 import { Leaving } from './leaving'
@@ -68,11 +70,14 @@ interface MenuProps {
   filters: FilterState
   folded: boolean
   foldedHeight: number
+  graphCounts?: ReturnType<typeof countByMonth>
   height: Height
   measure?: ReturnType<typeof useFoldedHeight>['measure']
   moving: boolean
   onFilterChange: (patch: Partial<FilterState>) => void
+  onPeriodChange?: (period: Period) => void
   outside: boolean
+  period?: Period
   phone: boolean
   reset: () => void
   resize: (height: Height) => void
@@ -85,11 +90,14 @@ export function Menu({
   filters,
   folded,
   foldedHeight,
+  graphCounts,
   height,
   measure,
   moving,
   onFilterChange,
+  onPeriodChange,
   outside,
+  period,
   phone,
   reset,
   resize,
@@ -122,17 +130,31 @@ export function Menu({
       )}
     </p>
   )
+  const graph = filtered && graphCounts && onPeriodChange && (
+    <CrashGraph
+      counts={graphCounts}
+      onPeriodChange={onPeriodChange}
+      period={period}
+      selectedYears={filters.years}
+      years={years}
+    />
+  )
   const details = (
-    <div className="details">
+    <>
       {filtered && (
-        <Leaving to={() => countRef.current}>
-          {across === undefined ? '' : fill(map.across, { count: number.format(across) })}{' '}
-          <Button onClick={reset}>{words.filters.reset}</Button>
-        </Leaving>
+        <div className="details">
+          <Leaving to={() => countRef.current}>
+            {across === undefined ? '' : fill(map.across, { count: number.format(across) })}{' '}
+            <Button onClick={reset}>{words.filters.reset}</Button>
+          </Leaving>
+        </div>
       )}
-      {!filters.includeParking && <p>{map.parking}</p>}
-      {outside && <p>{map.outside}</p>}
-    </div>
+      {graph}
+      <div className="details">
+        {!filters.includeParking && <p>{map.parking}</p>}
+        {outside && <p>{map.outside}</p>}
+      </div>
+    </>
   )
   const live = (
     <span aria-atomic="true" aria-live="polite" className="visually-hidden">
