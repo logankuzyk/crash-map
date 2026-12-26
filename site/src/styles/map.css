@@ -340,11 +340,6 @@ html {
     color: var(--glacier-medium);
     font-size: var(--text-sm);
   }
-  .place-failed button {
-    color: var(--frost);
-    text-decoration: underline;
-    padding: 8px;
-  }
   .close {
     position: absolute;
     top: -8px;
@@ -357,6 +352,9 @@ html {
   .close:hover {
     color: var(--snow);
   }
+}
+.count .notice {
+  color: var(--snow);
 }
 .panel[data-folded] .place h2 {
   font-size: 1.1rem;
@@ -770,5 +768,64 @@ html {
   .graph-bar {
     animation: none;
     transition: none;
+  }
+}
+
+/* A message, with "Try again" after it. */
+.notice button {
+  padding: 8px 0;
+  border: none;
+  background: none;
+  color: var(--frost);
+  font: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The part of the map the menu leaves. The background map's message sits at its top, clear of the
+   controls on the right; WebGL's takes the map's place. */
+.map-notice {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  padding: 12px calc(24px + 6.5rem) 12px 12px;
+  pointer-events: none;
+  line-height: 1.4;
+
+  @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+    padding: 64px calc(18px + 6.5rem) 10px 10px;
+  }
+
+  .notice {
+    max-width: 24rem;
+    padding: 6px 12px;
+    background: color-mix(in srgb, var(--carbon) 94%, transparent);
+    border: 1px solid var(--border-dim);
+    color: var(--snow);
+    font-size: var(--text-sm);
+    pointer-events: auto;
+  }
+
+  .notice button:focus-visible {
+    outline: 2px solid var(--frost);
+    outline-offset: -2px;
+  }
+
+  &[data-problem='no-webgl'] {
+    align-content: center;
+    justify-items: center;
+    padding-inline: 24px;
+
+    .notice {
+      padding: 16px 20px;
+      font-size: var(--text-base);
+      text-align: center;
+    }
   }
 }

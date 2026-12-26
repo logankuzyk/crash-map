@@ -11,10 +11,11 @@ import { activeFilterCount, type FilterState } from './filters'
 import { Leaving } from './leaving'
 import { linked } from './linked'
 import { heardLine, type LocationCount } from './location-details'
+import { Notice } from './notice'
 import type { PlaceName } from './use-search'
 import { fill } from './words-shape'
 
-const { errors, map, site } = words
+const { errors, loading, map, site } = words
 const number = new Intl.NumberFormat('en-CA')
 
 export function useFoldedHeight() {
@@ -81,6 +82,8 @@ export interface ChosenLocation {
 
 interface MenuProps {
   across?: number
+  /** Set until the crashes arrive. */
+  crashLoad?: { failed: boolean; retry: () => void }
   filters: FilterState
   folded: boolean
   foldedHeight: number
@@ -103,6 +106,7 @@ interface MenuProps {
 
 export function Menu({
   across,
+  crashLoad,
   filters,
   folded,
   foldedHeight,
@@ -125,23 +129,34 @@ export function Menu({
   const active = activeFilterCount(filters)
   const filtered = active > 0
   const filterArea = useId()
-  const countRef = useRef<HTMLParagraphElement>(null)
+  const countRef = useRef<HTMLDivElement>(null)
   const filterButton = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
   const controls = <FilterControls filters={filters} onChange={onFilterChange} />
-  const shown = location ? location.count.total : total
-  const line = location
-    ? location.count.line
-    : total === undefined
-      ? ''
-      : countLine(total, filtered)
+  const shown = crashLoad ? undefined : location ? location.count.total : total
+  // The lights can fail with a Location open, and then the details have nothing to show.
+  const line = crashLoad
+    ? crashLoad.failed
+      ? errors.crashes
+      : loading.crashes
+    : location
+      ? location.count.line
+      : total === undefined
+        ? ''
+        : countLine(total, filtered)
   // A Location waits for its name, so its count is heard once.
-  const heard = !location
-    ? line
-    : location.failed
-      ? `${errors.place_names} ${line}`
-      : location.name && heardLine(line, location.name)
+  const heard =
+    crashLoad || !location
+      ? line
+      : location.failed
+        ? `${errors.place_names} ${line}`
+        : location.name && heardLine(line, location.name)
   const [announcement, announce] = useState('')
+  /** Clears what was heard, so the same failure is heard again if the retry fails too. */
+  const again = (retry: () => void) => () => {
+    announce('')
+    retry()
+  }
   useEffect(() => {
     // A Location's count doesn't change as the map moves.
     if ((moving && !location) || heard === undefined) return
@@ -150,24 +165,34 @@ export function Menu({
   }, [heard, location, moving])
   const digits = shown === undefined ? '' : number.format(shown)
   const start = line.indexOf(digits)
+  const toCount = () => countRef.current
   const count = (
-    <p className="count" ref={countRef} tabIndex={-1}>
-      {line && (
+    <div className="count" ref={countRef} tabIndex={-1}>
+      {crashLoad?.failed ? (
+        <Notice retry={again(crashLoad.retry)} to={toCount}>
+          {line}
+        </Notice>
+      ) : shown === undefined ? (
+        line
+      ) : (
         <>
           {line.slice(0, start)}
           <strong>{digits}</strong>
           <span>{line.slice(start + digits.length)}</span>
         </>
       )}
-    </p>
+    </div>
   )
-  const toCount = () => countRef.current
   const place = location && (
     <Leaving className="place" to={toCount}>
       {location.failed ? (
-        <Leaving className="place-failed" to={() => closeButton.current}>
-          {errors.place_names} <Button onClick={location.retry}>{errors.retry}</Button>
-        </Leaving>
+        <Notice
+          className="place-failed"
+          retry={again(location.retry)}
+          to={() => closeButton.current}
+        >
+          {errors.place_names}
+        </Notice>
       ) : (
         <>
           <h2>{location.name?.name ?? map.details.loading}</h2>

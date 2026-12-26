@@ -38,9 +38,12 @@ export function About({ edition, words }: { edition: Edition; words: Words }) {
   const { credits, heading, missing, reading, source } = words.about
 
   return (
-    <main>
+    <main className="page">
+      <nav>
+        <a href="/">{words.site.open_map}</a>
+      </nav>
       <h1>{heading}</h1>
-      <p>{words.site.tagline}</p>
+      <p className="tagline">{words.site.tagline}</p>
 
       <h2>{source.heading}</h2>
       <p>
@@ -63,7 +66,7 @@ export function About({ edition, words }: { edition: Edition; words: Words }) {
         })}
       />
       <p>{missing.coverage.text}</p>
-      <table>
+      <table className="coverage">
         <thead>
           <tr>
             <th scope="col">{missing.coverage.region_column}</th>
