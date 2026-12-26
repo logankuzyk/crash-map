@@ -143,6 +143,11 @@ export class CrashMap {
     })
   }
 
+  /** Marks a Location, or clears the mark, without moving the map. */
+  pick(location?: number) {
+    this.lights?.pick(location, 'search')
+  }
+
   remove(): void {
     this.opening.abort()
     cancelAnimationFrame(this.frame)

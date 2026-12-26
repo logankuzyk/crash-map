@@ -244,6 +244,41 @@ html {
 .panel[data-folded] .count strong {
   display: inline;
 }
+/* A chosen Location's name, above its count. */
+.place {
+  position: relative;
+  padding-right: 40px;
+  margin-bottom: 8px;
+  h2 {
+    margin: 0;
+    font-size: 1.4rem;
+    line-height: 1.2;
+  }
+  p {
+    color: var(--glacier-medium);
+    font-size: var(--text-sm);
+  }
+  .place-failed button {
+    color: var(--frost);
+    text-decoration: underline;
+    padding: 8px;
+  }
+  .close {
+    position: absolute;
+    top: -8px;
+    right: -10px;
+    width: 44px;
+    height: 44px;
+    font-size: 1.5rem;
+    color: var(--glacier-medium);
+  }
+  .close:hover {
+    color: var(--snow);
+  }
+}
+.panel[data-folded] .place h2 {
+  font-size: 1.1rem;
+}
 .details {
   color: var(--glacier-medium);
   font-size: var(--text-sm);
@@ -255,6 +290,14 @@ html {
     color: var(--frost);
     text-decoration: underline;
     padding: 8px;
+  }
+  button:only-child {
+    padding-inline: 0;
+  }
+  /* A button at the end of a sentence stays with it. */
+  p button {
+    padding: 0;
+    white-space: nowrap;
   }
 }
 .attribution {
@@ -447,6 +490,19 @@ html {
     align-self: center;
   }
 
+  .place {
+    grid-column: 1 / -1;
+    margin-bottom: 4px;
+  }
+
+  .place + .count {
+    grid-row: 2 / 4;
+  }
+
+  .place ~ .filter-button {
+    grid-row: 2;
+  }
+
   .count span {
     grid-column: 1 / -1;
   }
@@ -471,6 +527,10 @@ html {
   .filter-switch button,
   .details button {
     min-height: 44px;
+  }
+
+  .details p button {
+    min-height: 0;
   }
 }
 

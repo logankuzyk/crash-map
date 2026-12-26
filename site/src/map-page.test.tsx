@@ -4,7 +4,7 @@ import { expect, test } from 'vitest'
 
 import { DEFAULT_FILTERS } from './filters'
 import { MapPage } from './map-page'
-import { countLine, Menu } from './menu'
+import { type ChosenLocation, countLine, Menu } from './menu'
 
 test('shows the site heading once and links both footer destinations', () => {
   const html = renderToStaticMarkup(<MapPage words={words.map} />)
@@ -46,4 +46,69 @@ test('the filtered panel shows the BC total and only the relevant notes', () => 
   expect(html).toContain(words.map.outside)
   expect(html).not.toContain(words.map.parking)
   expect(html).toContain('aria-live="polite"')
+})
+
+const menu = {
+  across: 10718,
+  foldedHeight: 104,
+  height: 0,
+  moving: false,
+  onFilterChange: () => {},
+  outside: true,
+  phone: false,
+  reset: () => {},
+  resize: () => {},
+  toggle: () => {},
+  total: 3298,
+} as const
+
+const location: ChosenLocation = {
+  close: () => {},
+  count: {
+    hidden: { action: 'Show it', line: 'One hidden.' },
+    line: '0 crashes here match your filters',
+    total: 0,
+  },
+  failed: false,
+  name: { location: 0, municipality: 'Burnaby', name: 'Oak St and 1st Ave' },
+  retry: () => {},
+  showParking: () => {},
+}
+
+test('Location details take the place of the count in view and its notes', () => {
+  const html = renderToStaticMarkup(
+    <Menu
+      {...menu}
+      filters={{ ...DEFAULT_FILTERS, casualtyOnly: true }}
+      folded={false}
+      location={location}
+    />,
+  )
+  expect(html).toContain('<h2>Oak St and 1st Ave</h2>')
+  expect(html).toContain('Burnaby')
+  expect(html).toContain(`aria-label="${words.map.details.close}"`)
+  expect(html).toContain('<strong>0</strong><span> crashes here match your filters</span>')
+  expect(html).toContain(words.filters.reset)
+  expect(html).toContain('One hidden. <button')
+  expect(html).toContain(`${words.map.details.approximate} ${words.map.details.danger}`)
+  expect(html).not.toContain('in view')
+  expect(html).not.toContain('across BC')
+  expect(html).not.toContain(words.map.outside)
+  expect(html).not.toContain(words.map.parking)
+})
+
+test('the details show their name once it loads, or say it failed', () => {
+  const folded = { ...menu, filters: DEFAULT_FILTERS, folded: true }
+  const loading = renderToStaticMarkup(
+    <Menu {...folded} location={{ ...location, name: undefined }} />,
+  )
+  expect(loading).toContain(`<h2>${words.map.details.loading}</h2>`)
+  expect(loading).not.toContain(words.filters.reset)
+  const failed = renderToStaticMarkup(
+    <Menu {...folded} location={{ ...location, failed: true, name: undefined }} phone />,
+  )
+  expect(failed).toContain('Place names didn&#x27;t load.')
+  expect(failed).toContain(words.errors.retry)
+  expect(failed).not.toContain('<h2>')
+  expect(failed).toContain('class="place"')
 })

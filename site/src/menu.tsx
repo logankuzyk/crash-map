@@ -10,9 +10,11 @@ import { FilterControls } from './filter-controls'
 import { activeFilterCount, type FilterState } from './filters'
 import { Leaving } from './leaving'
 import { linked } from './linked'
+import { heardLine, type LocationCount } from './location-details'
+import type { PlaceName } from './use-search'
 import { fill } from './words-shape'
 
-const { map, site } = words
+const { errors, map, site } = words
 const number = new Intl.NumberFormat('en-CA')
 
 export function useFoldedHeight() {
@@ -65,6 +67,18 @@ function Credit({ phone }: { phone: boolean }) {
   )
 }
 
+/** A chosen Location, shown in the count's place. */
+export interface ChosenLocation {
+  close: () => void
+  count: LocationCount
+  /** The names file didn't load. */
+  failed: boolean
+  /** Undefined while the names file loads. */
+  name?: PlaceName
+  retry: () => void
+  showParking: () => void
+}
+
 interface MenuProps {
   across?: number
   filters: FilterState
@@ -72,6 +86,7 @@ interface MenuProps {
   foldedHeight: number
   graphCounts?: ReturnType<typeof countByMonth>
   height: Height
+  location?: ChosenLocation
   measure?: ReturnType<typeof useFoldedHeight>['measure']
   moving: boolean
   onFilterChange: (patch: Partial<FilterState>) => void
@@ -93,6 +108,7 @@ export function Menu({
   foldedHeight,
   graphCounts,
   height,
+  location,
   measure,
   moving,
   onFilterChange,
@@ -112,14 +128,21 @@ export function Menu({
   const countRef = useRef<HTMLParagraphElement>(null)
   const filterButton = useRef<HTMLButtonElement>(null)
   const controls = <FilterControls filters={filters} onChange={onFilterChange} />
-  const line = total === undefined ? '' : countLine(total, filtered)
+  const shown = location ? location.count.total : total
+  const line = location
+    ? location.count.line
+    : total === undefined
+      ? ''
+      : countLine(total, filtered)
+  const heard = location ? heardLine(line, location.name) : line
   const [announcement, announce] = useState('')
   useEffect(() => {
-    if (moving) return
-    const timer = setTimeout(() => announce(line), 250)
+    // A Location's count doesn't change as the map moves.
+    if (moving && !location) return
+    const timer = setTimeout(() => announce(heard), 250)
     return () => clearTimeout(timer)
-  }, [line, moving])
-  const digits = total === undefined ? '' : number.format(total)
+  }, [heard, location, moving])
+  const digits = shown === undefined ? '' : number.format(shown)
   const start = line.indexOf(digits)
   const count = (
     <p className="count" ref={countRef} tabIndex={-1}>
@@ -132,20 +155,65 @@ export function Menu({
       )}
     </p>
   )
-  const graph = filtered && graphCounts && onPeriodChange && (
+  const toCount = () => countRef.current
+  const place = location && (
+    <Leaving className="place" to={toCount}>
+      {location.failed ? (
+        <p className="place-failed">
+          {errors.place_names} <Button onClick={location.retry}>{errors.retry}</Button>
+        </p>
+      ) : (
+        <>
+          <h2>{location.name?.name ?? map.details.loading}</h2>
+          {location.name && <p>{location.name.municipality}</p>}
+        </>
+      )}
+      <Button aria-label={map.details.close} className="close" onClick={location.close}>
+        <span aria-hidden="true">×</span>
+      </Button>
+    </Leaving>
+  )
+  const counts = location ? location.count.graph : filtered ? graphCounts : undefined
+  const graph = counts && onPeriodChange && (
     <CrashGraph
-      counts={graphCounts}
+      counts={counts}
       onPeriodChange={onPeriodChange}
       period={period}
       selectedYears={filters.years}
       years={years}
     />
   )
-  const details = (
+  const hidden = location?.count.hidden
+  const details = location ? (
     <>
       {filtered && (
         <div className="details">
-          <Leaving to={() => countRef.current}>
+          <Leaving to={toCount}>
+            <Button onClick={reset}>{words.filters.reset}</Button>
+          </Leaving>
+        </div>
+      )}
+      {hidden && (
+        <div className="details">
+          <Leaving to={toCount}>
+            <p>
+              {hidden.line} <Button onClick={location.showParking}>{hidden.action}</Button>
+            </p>
+          </Leaving>
+        </div>
+      )}
+      {graph}
+      <div className="details">
+        <p>
+          {map.details.approximate} {map.details.danger}
+        </p>
+      </div>
+    </>
+  ) : (
+    <>
+      {filtered && (
+        <div className="details">
+          <Leaving to={toCount}>
             {across === undefined ? '' : fill(map.across, { count: number.format(across) })}{' '}
             <Button onClick={reset}>{words.filters.reset}</Button>
           </Leaving>
@@ -183,6 +251,7 @@ export function Menu({
               <DrawerHandle aria-label={map.resize} className="grip" />
               <DrawerTitle className="visually-hidden">{map.sheet}</DrawerTitle>
               <div className="sheet-first-row">
+                {place}
                 {count}
                 <Button
                   aria-controls={filterArea}
@@ -235,6 +304,7 @@ export function Menu({
           </Button>
         </header>
         {search}
+        {place}
         {count}
         {live}
         {!folded && (

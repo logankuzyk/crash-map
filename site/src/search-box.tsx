@@ -13,7 +13,7 @@ import words from '@words'
 import { useEffect, useRef, useState } from 'react'
 
 import { type SearchRow, suggestions } from './search-results'
-import { type SearchData, useSearch } from './use-search'
+import type { Search } from './use-search'
 import { fill } from './words-shape'
 
 const { errors, search } = words
@@ -41,17 +41,18 @@ function Prompt() {
 interface SearchProps {
   /** What the box says while its search still holds. */
   chosen?: string
-  data?: SearchData
   onChoose: (text: string, row?: SearchRow) => void
   phone: boolean
+  /** Shared with the Location details, which take their names from it. */
+  search: Search
 }
 
-export function SearchBox({ chosen, data, onChoose, phone }: SearchProps) {
+export function SearchBox({ chosen, onChoose, phone, search: places }: SearchProps) {
   const input = useRef<HTMLInputElement>(null)
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState<string>()
   const query = draft ?? chosen ?? ''
-  const { failed, find, results, retry: tryAgain, used, waiting } = useSearch(data)
+  const { failed, find, results, retry: tryAgain, used, waiting } = places
   const empty = !query.trim()
   const loading = !empty && !failed && waiting
   const rows = empty ? suggestions : failed ? [retry] : (results?.rows ?? [])

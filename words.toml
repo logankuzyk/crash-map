@@ -114,6 +114,33 @@ outside = "Many crashes in this area have no location, so they aren’t on the m
 attribution = "© [OpenStreetMap](https://www.openstreetmap.org/copyright)"
 
 
+# A Location's details, in the count's place once one is chosen.
+[map.details]
+close = "Close"
+# The Location name, while the names file loads.
+loading = "…"
+count = "{count} crashes here, {first_year}–{last_year}"
+# Under 5 Crashes, the years that have any replace the graph.
+few = "{count} crashes here, in {years}"
+one = "{count} crash here, in {years}"
+filtered = "{count} crashes here match your filters"
+filtered_one = "{count} crash here matches your filters"
+filtered_years = "{line}, in {years}"
+# How a list of years is joined: "2023, 2024 and 2025".
+and = "{others} and {last}"
+separator = ", "
+# Shown while the parking switch is off and more are hidden than shown.
+# "more" is left out when none are shown.
+more = "{count} more in parking lots or with parked vehicles are hidden."
+hidden = "{count} in parking lots or with parked vehicles are hidden."
+hidden_one = "{count} in a parking lot or with a parked vehicle is hidden."
+show = "Show them"
+show_one = "Show it"
+approximate = "ICBC pins crashes to an intersection or a stretch of road, so this position is approximate."
+danger = "More crashes doesn’t mean more dangerous. This data doesn’t say how much traffic passes through."
+# What screen readers hear when a Location is chosen.
+heard = "{name}, {municipality}. {line}"
+
 [map.graph]
 title = "Crashes over time"
 period = "Graph by"
