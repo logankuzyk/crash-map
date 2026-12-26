@@ -3,10 +3,12 @@ import { years } from '@data/edition.json'
 import words from '@words'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
+import { readAddress, useAddress } from './address'
 import { countByMonth, createCounter } from './count'
 import type { Period } from './crash-graph'
 import { type Crashes, loadCrashes } from './crashes'
 import { activeFilterCount, DEFAULT_FILTERS, type FilterState } from './filters'
+import { findLocation } from './links'
 import { locationDetails } from './location-details'
 import { ColourKey } from './map/colour-key'
 import { MapControls } from './map/controls'
@@ -79,7 +81,11 @@ export function MapPage({ words }: { words: Words['map'] }) {
         : { bottom: 0, left: folded ? cardEdge : panelWidth },
     [phone, folded, foldedHeight],
   )
-  const [filters, setFilters] = useState(DEFAULT_FILTERS)
+  // What the address asked for as the page opened.
+  const [link] = useState(() => readAddress(years))
+  // Its Location waits for the crashes.
+  const linkedPlace = useRef(link?.location)
+  const [filters, setFilters] = useState(link?.filters ?? DEFAULT_FILTERS)
   const [across, setAcross] = useState<number>()
   const [inView, setInView] = useState<{
     graph?: ReturnType<typeof countByMonth>
@@ -91,7 +97,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
   const [moving, setMoving] = useState(false)
   const recount = useRef<(filters: FilterState) => void>(undefined)
   const graphedAt = useRef(0)
-  const report = useEffectEvent((map: CrashMap['map'], view: InView) => {
+  const report = useEffectEvent((crashMap: CrashMap, view: InView) => {
     const data = applied.current
     const graphed = data && activeFilterCount(data.filters) > 0
     // Sixty bars are slow to lay out again, so they follow a moving map less often than the count.
@@ -105,11 +111,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
         ? previous
         : { graph, total: view.total }
     })
-    const { clientHeight, clientWidth } = map.getContainer()
-    const { lat, lng } = map.unproject([
-      (clientWidth + covered.left) / 2,
-      (clientHeight - covered.bottom) / 2,
-    ])
+    const { lat, lng } = crashMap.middle()
     // The Edition has regional totals but no boundaries. Approximate the Lower Mainland.
     setOutside(!(lat > 48.95 && lat < 49.9 && lng > -123.6 && lng < -121.2))
   })
@@ -157,8 +159,9 @@ export function MapPage({ words }: { words: Words['map'] }) {
     const crashMap = openMap(container.current!, {
       backgroundMap,
       covered: initial().covered,
+      link,
       onInView: (view) => {
-        if (crashMap) report(crashMap.map, view)
+        if (crashMap) report(crashMap, view)
       },
       onLost: (view) => {
         // The controls sit beside the map, and both are about to go.
@@ -212,6 +215,10 @@ export function MapPage({ words }: { words: Words['map'] }) {
         crashMap.setCounts(next.perLocation)
         setAcross(next.total)
       }
+      const place = linkedPlace.current
+      linkedPlace.current = undefined
+      const linked = place && findLocation(place, crashes)
+      if (linked !== undefined) crashMap.pick(linked)
       if (pending.current) {
         crashMap.showSearch(targetFor(pending.current, crashes))
         pending.current = undefined
@@ -243,7 +250,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
       setActive(undefined)
       crashMap.remove()
     }
-  }, [backgroundMap, title, view])
+  }, [backgroundMap, link, title, view])
   function retryCrashes() {
     setCrashesFailed(false)
     loadCrashesAgain.current?.()
@@ -267,6 +274,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
   }
   useEffect(() => active?.map.setCovered(covered), [active, covered])
   useEffect(() => recount.current?.(filters), [filters])
+  useAddress(active, filters, location, covered)
   const askName = useEffectEvent((location: number) => search.name(location))
   useEffect(() => {
     if (location !== undefined) askName(location)

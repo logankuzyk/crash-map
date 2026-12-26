@@ -9,7 +9,7 @@ import { siteDataDir } from '../data-dir'
 import { type Count, countByMonth, createCounter } from './count'
 import { type Crashes, readCrashes } from './crashes'
 import { DEFAULT_FILTERS, type FilterState, sameFilters } from './filters'
-import { readView, writeView } from './links'
+import { findLocation, readView, writeView } from './links'
 import { scaleTop } from './map/frost'
 import { readNames } from './names'
 import { createSearch, searchPlaces, type SearchResult } from './search'
@@ -994,8 +994,11 @@ test('Locations reopen from their own coordinates', () => {
       longitude: crashes.longitudes[i]! / 1e6,
     }
     const query = writeView({ filters: DEFAULT_FILTERS, location })
-    const reopened = readView(query, [], crashes).location
-    if (reopened?.latitude !== location.latitude || reopened.longitude !== location.longitude) {
+    const found = findLocation(readView(query, []).location!, crashes)!
+    if (
+      crashes.latitudes[found] !== crashes.latitudes[i] ||
+      crashes.longitudes[found] !== crashes.longitudes[i]
+    ) {
       throw new Error(`Location ${i} did not reopen from ${query}.`)
     }
   }
