@@ -4,9 +4,17 @@ import { type ReactNode, useEffect, useRef } from 'react'
 
 import { Leaving } from './leaving'
 
-/** How long after a keyboard or pointer "Try again" a notice that comes back takes focus. */
-const TAKE_FOCUS_FOR = 60_000
-let retriedAt = -Infinity
+/** Someone pressed "Try again" and has done nothing since, so a notice that comes back may take
+ * focus. After that it would pull them away from what they are doing. */
+let waiting = false
+const moveOn = () => (waiting = false)
+
+function waitForRetry() {
+  waiting = true
+  for (const type of ['keydown', 'pointerdown']) {
+    addEventListener(type, moveOn, { capture: true, once: true })
+  }
+}
 
 /**
  * A short message, with a button to try again when there is something to retry. It isn't a live
@@ -29,11 +37,10 @@ export function Notice({
     if (!button.current) return
     // The retry failed: focus waits where the last notice left it, so bring it back to "Try again".
     const { activeElement, body } = document
-    const waiting = activeElement === body || activeElement === to?.()
-    if (!waiting || performance.now() - retriedAt >= TAKE_FOCUS_FOR) return
+    if (!waiting || (activeElement !== body && activeElement !== to?.())) return
     button.current.focus()
     // Later, as React's checks in development mount the notice twice.
-    setTimeout(() => (retriedAt = -Infinity))
+    setTimeout(moveOn)
     // Only as the notice appears.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -45,7 +52,7 @@ export function Notice({
           {' '}
           <Button
             onClick={() => {
-              if (document.activeElement === button.current) retriedAt = performance.now()
+              if (document.activeElement === button.current) waitForRetry()
               retry()
             }}
             ref={button}
