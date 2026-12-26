@@ -1,4 +1,6 @@
 #map {
+  --panel-width: clamp(360px, 100vw / 3, 640px);
+  --panel-gap: 16px;
   inset: 0;
   position: fixed;
 }
@@ -16,24 +18,34 @@ html {
   display: contents;
 }
 
+#map > main:not(.app),
+.panel {
+  position: absolute;
+  inset: var(--panel-gap) auto var(--panel-gap) var(--panel-gap);
+  width: var(--panel-width);
+  padding: 14px 16px;
+  border: 1px solid var(--border-dim);
+  overflow: auto;
+}
+
 /* The words already in the HTML, where the panel's own will be. A phone hides its heading once the
    script runs, so don't flash it. */
 #map > main:not(.app) {
   box-sizing: border-box;
   line-height: 1.4;
-  padding: 20px;
-  width: 360px;
 
   h1 {
     font-size: var(--text-2xl);
     line-height: 1.1;
-    margin: 0;
+    min-height: 38px;
+    /* Reserve the search box and its margins. */
+    margin: 0 0 72px;
   }
 
   p {
     color: var(--glacier-medium);
     font-size: var(--text-sm);
-    margin: 4px 54px 0 0;
+    margin: 0;
   }
 
   @media (scripting: enabled) and (max-width: 760px),
@@ -269,22 +281,22 @@ html {
   }
 }
 .panel {
-  position: absolute;
-  inset: 0 auto 0 0;
-  overflow: auto;
-  padding: 20px;
-  border-right: 1px solid var(--border-dim);
   header {
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 18px;
+    margin-bottom: 10px;
   }
-  header p,
+  > p {
+    margin-bottom: 14px;
+  }
+  .details {
+    margin-top: 4px;
+  }
+  > p,
   .details {
     font-size: var(--text-sm);
     color: var(--glacier-medium);
-    margin-top: 4px;
   }
   header button {
     flex: none;
@@ -298,14 +310,10 @@ html {
     color: var(--snow);
   }
   &[data-folded] {
-    inset: 16px auto auto 16px;
-    max-height: calc(100% - 32px);
-    padding: 14px 16px;
+    bottom: auto;
+    width: 300px;
+    max-height: calc(100% - 2 * var(--panel-gap));
     background: color-mix(in srgb, var(--carbon) 94%, transparent);
-    border: 1px solid var(--border-dim);
-  }
-  &[data-folded] header {
-    margin-bottom: 10px;
   }
 }
 .count {
@@ -381,7 +389,8 @@ html {
   }
 }
 .attribution {
-  max-width: calc(100% - 570px);
+  /* Leave the colour key its 190px and a gap on either side. */
+  max-width: calc(100% - var(--panel-gap) - var(--panel-width) - 210px);
   font-size: 0.72rem;
   padding: 4px 8px;
   text-align: right;

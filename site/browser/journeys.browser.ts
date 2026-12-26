@@ -55,6 +55,39 @@ async function expectAccessible(page: Page) {
   expect(violations.map(({ help, id, nodes }) => ({ at: nodes[0]!.target, help, id }))).toEqual([])
 }
 
+test('the desktop panel floats clear of the map controls and folds in place', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile)
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  const panel = page.getByRole('complementary')
+  for (const [width, size] of [
+    [761, 360],
+    [1024, 360],
+    [1440, 480],
+    [1920, 640],
+    [2560, 640],
+  ] as const) {
+    await page.setViewportSize({ height: 860, width })
+    await expect.poll(() => panel.boundingBox()).toEqual({ height: 828, width: size, x: 16, y: 16 })
+    await expect(page.locator('.colour-key')).toHaveCSS('left', `${size + 26}px`)
+    for (const selector of ['.attribution', '.map-controls']) {
+      await expect
+        .poll(async () => (await page.locator(selector).boundingBox())?.x)
+        .toBeGreaterThan(size + 16)
+    }
+  }
+  const searchBox = page.getByRole('combobox')
+  const { x, y } = (await searchBox.boundingBox())!
+  await page.getByRole('button', { name: map.fold }).click()
+  await expect(searchBox).toBeVisible()
+  expect(await searchBox.boundingBox()).toMatchObject({ x, y })
+  await page.getByRole('button', { name: map.open }).click()
+  expect(await searchBox.boundingBox()).toMatchObject({ x, y })
+})
+
 test('opens the map, filters it and resets', async ({ isMobile, page }) => {
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()
@@ -99,9 +132,14 @@ test('opens a link, and picks its Location on the map', async ({ isMobile, page 
   // The link put the Location in the middle of what the menu leaves.
   await page.goto(`/?at=${place.at},16&flat=1`)
   await expect(loaded(page)).toBeVisible()
+  if (!isMobile) {
+    await page.setViewportSize({ height: 860, width: 1920 })
+    await expect(page.locator('.maplibregl-canvas')).toHaveCSS('width', '1920px')
+    await expect(page.locator('.colour-key')).toHaveCSS('left', '666px')
+  }
   const { height, width } = page.viewportSize()!
   const sheet = isMobile && (await page.getByRole('dialog', { name: map.sheet }).boundingBox())
-  await page.mouse.click(sheet ? width / 2 : (width + 360) / 2, sheet ? sheet.y / 2 : height / 2)
+  await page.mouse.click(sheet ? width / 2 : (width + 656) / 2, sheet ? sheet.y / 2 : height / 2)
   await expect(heading).toBeVisible()
 })
 

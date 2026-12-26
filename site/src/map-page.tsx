@@ -15,15 +15,7 @@ import { ColourKey } from './map/colour-key'
 import { MapControls } from './map/controls'
 import { type CrashMap, type MapProblem, openMap, type SavedView } from './map/crash-map.ts'
 import type { InView } from './map/in-view'
-import {
-  cardEdge,
-  type ChosenLocation,
-  type Height,
-  Menu,
-  panelWidth,
-  phoneQuery,
-  useFoldedHeight,
-} from './menu'
+import { type ChosenLocation, type Height, Menu, phoneQuery, useFoldedHeight } from './menu'
 import { Notice } from './notice'
 import { SearchBox } from './search-box'
 import { type SearchRow, targetFor } from './search-results'
@@ -75,12 +67,20 @@ export function MapPage({ words }: { words: Words['map'] }) {
   const [folded, fold] = useState(false)
   const [height, resize] = useState<Height>(0)
   const { measure, pixels: foldedHeight } = useFoldedHeight()
+  const panel = useRef<HTMLElement>(null)
+  const [left, setLeft] = useState(0)
+  useEffect(() => {
+    const element = panel.current
+    if (!element) return
+    const update = () => setLeft(element.getBoundingClientRect().right)
+    const observer = new ResizeObserver(update)
+    observer.observe(element)
+    update()
+    return () => observer.disconnect()
+  }, [phone])
   const covered = useMemo(
-    () =>
-      phone
-        ? { bottom: foldedHeight, left: 0 }
-        : { bottom: 0, left: folded ? cardEdge : panelWidth },
-    [phone, folded, foldedHeight],
+    () => (phone ? { bottom: foldedHeight, left: 0 } : { bottom: 0, left }),
+    [phone, left, foldedHeight],
   )
   // What the address asked for as the page opened.
   const [link] = useState(() => readAddress(years))
@@ -160,7 +160,10 @@ export function MapPage({ words }: { words: Words['map'] }) {
   useEffect(() => {
     const crashMap = openMap(container.current!, {
       backgroundMap,
-      covered: initial().covered,
+      // The first fit runs before the panel's ResizeObserver.
+      covered: panel.current
+        ? { left: panel.current.getBoundingClientRect().right }
+        : initial().covered,
       link,
       onInView: (view) => {
         if (crashMap) report(crashMap, view)
@@ -340,6 +343,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
         onFilterChange={changeFilters}
         onPeriodChange={setPeriod}
         outside={outside}
+        panel={panel}
         period={period}
         phone={phone}
         reset={() => changeFilters(DEFAULT_FILTERS)}
