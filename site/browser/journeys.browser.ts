@@ -114,6 +114,10 @@ test('goes to About and back', async ({ page }) => {
 
   await page.goBack()
   await expect(loaded(page)).toBeVisible()
+
+  await page.goForward()
+  await page.getByRole('link', { exact: true, name: words.site.open_map }).click()
+  await expect(loaded(page)).toBeVisible()
 })
 
 test('shows the not-found page for a wrong address', async ({ errors, page }) => {
