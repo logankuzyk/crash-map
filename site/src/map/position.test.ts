@@ -79,9 +79,9 @@ test('the link holds no position from the button until the visitor moves the map
 
   map.center.lat = 49.29
   expect(link(position.link())).toBe('?at=49.29,-123.12,15.5')
-  // Coming back later is their own choice.
-  map.center.lat = 49.28
-  expect(position.link()).toBeDefined()
+  // Zooming out and in again can end on them without them meaning to say so.
+  map.center.lat = 49.281
+  expect(position.link()).toBeUndefined()
 })
 
 test('zooming out about the centre keeps the visitor out of the link', () => {
@@ -106,10 +106,19 @@ test('the flight to the visitor gives nothing away on its way there', () => {
   expect(position.link()).toBeUndefined()
 })
 
-test('choosing a search result moves off the visitor’s position', () => {
+test('a search moves off the visitor’s position, unless it ends beside them', () => {
   const map = fakeMap()
-  const position = followPosition(map, VISITOR)
-  expect(position.link()).toBeUndefined()
+  const position = followPosition(map)
+  position.cameFromVisitor(VISITOR)
   map.move({ search: true })
+  expect(position.link()).toBeUndefined()
+
+  map.center.lat = 49.4
   expect(position.link()).toBeDefined()
+})
+
+test('opening the map again keeps the visitor out of the link', () => {
+  const map = fakeMap()
+  const position = followPosition(map, { moved: true, visitor: VISITOR })
+  expect(position.link()).toBeUndefined()
 })

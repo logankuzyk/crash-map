@@ -27,7 +27,7 @@ export interface View {
   flat?: boolean
   /** The open Location. */
   location?: Coordinates
-  /** After “Use my location”, leave this out until the visitor moves the map themselves. */
+  /** After “Use my location”, leave this out while the map is near the visitor. */
   position?: Coordinates & { zoom: number }
   /** Only with a position, and never on a Flat map. */
   tilt?: number
