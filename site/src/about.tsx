@@ -99,8 +99,7 @@ export function About({ edition, words }: { edition: Edition; words: Words }) {
       <p>{credits.disclaimer}</p>
       <p>{linked(credits.background_map)}</p>
       <p>{linked(credits.author)}</p>
-      {/* Ship the cookies paragraph once Logan checks that Cloudflare's Bot Fight Mode
-          (which sets a cookie) is off and the visit counter is on. */}
+      <p>{credits.analytics}</p>
     </main>
   )
 }

@@ -10,7 +10,10 @@ export function hosted(): Plugin {
       const dir = resolve(server.config.root, server.config.build.outDir)
       const read = (name: string) =>
         existsSync(join(dir, name)) ? readFileSync(join(dir, name), 'utf8') : undefined
-      const policy = read('_headers')?.match(/Content-Security-Policy: (.+)/)?.[1]
+      // Even if dist is left over from publishing, never count a preview.
+      const policy = read('_headers')
+        ?.match(/Content-Security-Policy: (.+)/)?.[1]
+        ?.replace(' https://static.cloudflareinsights.com', '')
       const notFound = read('404.html')
       server.middlewares.use((_, res, next) => {
         if (policy) res.setHeader('Content-Security-Policy', policy)

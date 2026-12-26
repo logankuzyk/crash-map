@@ -86,6 +86,7 @@ heading = "Credits"
 licence = "Contains information licensed under [ICBC's Open Data Licence](https://www.icbc.com/policies/open-data-licence)."
 disclaimer = "This site is not affiliated with or endorsed by ICBC. All analysis, inferences, opinions, and conclusions drawn in this website are those of the authors, and do not reflect the opinions, position or policies of ICBC."
 background_map = "Background map © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors."
+analytics = "This site counts visits with Cloudflare Web Analytics."
 author = "Made by [Logan Kuzyk](https://logankuzyk.com). Found a mistake? [Report it on GitHub](https://github.com/logankuzyk/crash-map/issues)."
 
 

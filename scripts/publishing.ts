@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline/promises'
 
 /** Where things go. None of it is secret. */
 export interface Publishing {
+  analyticsToken: string
   backgroundMapUrl: string
   bucket: string
   siteUrl: string
@@ -48,7 +49,7 @@ export function readPublishing(root: string): Publishing {
     )
   }
   if (!bucket || !siteUrl) throw new Stop('publishing.json needs a bucket and a siteUrl.')
-  return { backgroundMapUrl, bucket, siteUrl }
+  return file
 }
 
 export function saidYes(answer: string): boolean {
