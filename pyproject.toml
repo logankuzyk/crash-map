@@ -3,7 +3,14 @@ name = "crash-import"
 version = "0"
 description = "Imports ICBC's reported crashes for the crash map"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "tableauhyperapi>=0.0.27579",
+]
+
+[project.scripts]
+import-crashes = "crash_import.cli:main"
+build-site-data = "crash_import.site_data:main"
+build-background-map = "crash_import.background_map:main"
 
 [dependency-groups]
 dev = ["mypy", "pytest", "ruff"]
@@ -24,6 +31,10 @@ select = ["B", "E", "F", "I", "SIM", "UP"]
 [tool.mypy]
 strict = true
 files = ["crash_import", "tests"]
+
+[[tool.mypy.overrides]]
+module = "tableauhyperapi"
+ignore_missing_imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

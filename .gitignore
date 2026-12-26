@@ -2,12 +2,19 @@
 node_modules/
 .venv/
 
+# Build output
+dist/
+.wrangler/
+
 # ICBC's workbook and anything made from it. It normally sits outside the repo; see AGENTS.md.
 *.twb
 *.twbx
 *.hyper
 *.csv
 *.csv.gz
+*.bin.gz
+*.pmtiles
+!site/fixtures/data/crashes.bin.gz
 
 # Python
 __pycache__/

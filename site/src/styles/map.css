@@ -1,0 +1,840 @@
+#map {
+  --panel-width: clamp(360px, 100vw / 3, 640px);
+  --panel-gap: 16px;
+  inset: 0;
+  position: fixed;
+}
+
+#map .map {
+  height: 100%;
+}
+
+/* A drag down on the sheet mustn't reload the page. */
+html {
+  overscroll-behavior: none;
+}
+
+.app {
+  display: contents;
+}
+
+#map > main:not(.app),
+.panel {
+  position: absolute;
+  inset: var(--panel-gap) auto var(--panel-gap) var(--panel-gap);
+  width: var(--panel-width);
+  padding: 14px 16px;
+  border: 1px solid var(--border-dim);
+  overflow: auto;
+}
+
+/* The words already in the HTML, where the panel's own will be. A phone hides its heading once the
+   script runs, so don't flash it. */
+#map > main:not(.app) {
+  box-sizing: border-box;
+  line-height: 1.4;
+
+  h1 {
+    font-size: var(--text-2xl);
+    line-height: 1.1;
+    min-height: 38px;
+    /* Reserve the search box and its margins. */
+    margin: 0 0 72px;
+  }
+
+  p {
+    color: var(--glacier-medium);
+    font-size: var(--text-sm);
+    margin: 0;
+  }
+
+  @media (scripting: enabled) and (max-width: 760px),
+    (scripting: enabled) and (pointer: coarse) and (max-height: 500px) {
+    display: none;
+  }
+}
+
+.attribution {
+  background: color-mix(in srgb, var(--obsidian) 70%, transparent);
+  bottom: 0;
+  color: var(--glacier-medium);
+  margin: 0;
+  position: absolute;
+  right: 0;
+
+  a {
+    color: inherit;
+  }
+}
+
+.map-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+  @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+    top: 64px;
+    right: 10px;
+  }
+}
+
+.map-controls > * > *,
+.graph-period {
+  display: flex;
+  background: color-mix(in srgb, var(--carbon) 94%, transparent);
+  border: 1px solid var(--border-dim);
+  color: var(--snow);
+}
+
+.map-controls,
+.graph-period {
+  > * > button,
+  [data-slot='segmented-control-item'] {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    height: 44px;
+    cursor: pointer;
+  }
+  [data-slot='segmented-control-item'] {
+    padding: 0 10px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    min-width: 52px;
+    height: 42px;
+    font-size: var(--text-sm);
+  }
+  [data-checked] {
+    background: var(--frost);
+    color: var(--obsidian);
+  }
+  :focus-visible {
+    outline: 2px solid var(--snow);
+    outline-offset: 2px;
+  }
+}
+
+.you-are-here {
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--aurora-orange);
+  border: 3px solid var(--snow);
+  box-shadow:
+    0 0 0 1px var(--obsidian),
+    0 0 0 10px color-mix(in srgb, var(--aurora-orange) 30%, transparent);
+  pointer-events: none;
+}
+
+.map-controls button[data-pending] {
+  cursor: progress;
+
+  svg {
+    animation: locating 1.2s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes locating {
+  to {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-controls button[data-pending] svg {
+    animation: none;
+    opacity: 0.45;
+  }
+}
+
+/* Beside the “Use my location” button, clear of the search box and the count. */
+[data-slot='toast-region'] {
+  /* Nothing of its own to see, even while empty. */
+  border: 0;
+  padding: 0;
+  background: none;
+  top: 12px;
+  inset-inline-end: 64px;
+  width: min(300px, 100vw - 72px);
+
+  @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+    top: 64px;
+    inset-inline-end: 62px;
+  }
+}
+
+.location-message {
+  display: flex;
+  align-items: start;
+  background: var(--carbon);
+  border: 1px solid var(--glacier-medium);
+  color: var(--snow);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+
+  [data-slot='toast-title'] {
+    flex: 1;
+    padding: 12px 0 12px 12px;
+  }
+
+  button {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: none;
+    border: 0;
+    color: var(--glacier-medium);
+    font: 1.5rem var(--font-sans);
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--snow);
+    outline-offset: -2px;
+  }
+}
+
+.colour-key {
+  position: absolute;
+  box-sizing: content-box;
+  width: 170px;
+  margin: 0;
+  padding: 8px 10px;
+  background: color-mix(in srgb, var(--obsidian) 85%, transparent);
+  color: var(--snow);
+  font-size: var(--text-sm);
+  pointer-events: none;
+
+  @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+    width: min(8.5rem, calc(100vw - 40px));
+  }
+
+  figcaption {
+    margin-bottom: 4px;
+  }
+}
+
+.colour-ramp {
+  height: 6px;
+}
+
+.colour-ticks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  margin-top: 4px;
+
+  :nth-child(2) {
+    justify-self: center;
+  }
+
+  :last-child {
+    justify-self: end;
+  }
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.panel,
+.sheet,
+.attribution {
+  box-sizing: border-box;
+  z-index: 2;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.panel,
+.sheet {
+  background: var(--obsidian);
+  color: var(--snow);
+  h1,
+  p {
+    margin: 0;
+  }
+  h1 {
+    font-size: var(--text-2xl);
+    line-height: 1.1;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    border: none;
+    background: none;
+  }
+  :focus-visible {
+    outline: 2px solid var(--frost);
+    outline-offset: -2px;
+  }
+}
+.panel {
+  header {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  > p {
+    margin-bottom: 14px;
+  }
+  .details {
+    margin-top: 4px;
+  }
+  > p,
+  .details {
+    font-size: var(--text-sm);
+    color: var(--glacier-medium);
+  }
+  header button {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    font-size: 1.5rem;
+    margin: -6px -10px 0 0;
+    color: var(--glacier-medium);
+  }
+  header button:hover {
+    color: var(--snow);
+  }
+  &[data-folded] {
+    bottom: auto;
+    width: 300px;
+    max-height: calc(100% - 2 * var(--panel-gap));
+    background: color-mix(in srgb, var(--carbon) 94%, transparent);
+  }
+}
+.count {
+  color: var(--glacier-medium);
+  font-size: 0.9rem;
+}
+.count strong {
+  display: block;
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--snow);
+}
+.panel:not([data-folded]) .count strong {
+  font-size: 2.6rem;
+  letter-spacing: -0.02em;
+}
+.panel[data-folded] .count strong {
+  display: inline;
+}
+/* A chosen Location's name, above its count. */
+.place {
+  position: relative;
+  padding-right: 40px;
+  margin-bottom: 8px;
+  h2 {
+    margin: 0;
+    font-size: 1.4rem;
+    line-height: 1.2;
+  }
+  p {
+    color: var(--glacier-medium);
+    font-size: var(--text-sm);
+  }
+  .close {
+    position: absolute;
+    top: -8px;
+    right: -10px;
+    width: 44px;
+    height: 44px;
+    font-size: 1.5rem;
+    color: var(--glacier-medium);
+  }
+  .close:hover {
+    color: var(--snow);
+  }
+}
+.count .notice {
+  color: var(--snow);
+}
+.panel[data-folded] .place h2 {
+  font-size: 1.1rem;
+}
+.details {
+  color: var(--glacier-medium);
+  font-size: var(--text-sm);
+  p,
+  div {
+    margin-top: 12px;
+  }
+  button {
+    color: var(--frost);
+    text-decoration: underline;
+    padding: 8px;
+  }
+  button:only-child {
+    padding-inline: 0;
+  }
+  /* A button at the end of a sentence stays with it. */
+  p button {
+    padding: 0;
+    white-space: nowrap;
+  }
+}
+.attribution {
+  /* Leave the colour key its 190px and a gap on either side. */
+  max-width: calc(100% - var(--panel-gap) - var(--panel-width) - 210px);
+  font-size: 0.72rem;
+  padding: 4px 8px;
+  text-align: right;
+}
+.sheet {
+  width: 100%;
+  height: 90dvh;
+  display: grid;
+  /* The SDK sets progress on the drawer itself. Keep the footer in the exposed part. */
+  grid-template-rows: calc(90dvh * var(--drawer-progress));
+  box-shadow: inset 0 1px var(--border-dim);
+  .sheet-body {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    padding: 0 16px env(safe-area-inset-bottom);
+  }
+  .grip {
+    flex: none;
+    height: 26px;
+    touch-action: none;
+  }
+  .grip::before {
+    content: '';
+    display: block;
+    width: 40px;
+    height: 4px;
+    background: var(--glacier-medium);
+    margin: auto;
+  }
+  .sheet-scroll {
+    min-height: 0;
+    flex: 1;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .attribution {
+    position: static;
+    max-width: none;
+    padding-inline: 0;
+  }
+}
+
+.filter-controls {
+  display: grid;
+  gap: 18px;
+  margin-block: 20px;
+
+  h2 {
+    margin: 0 0 6px;
+    color: var(--glacier-medium);
+    font: 500 var(--text-xs) var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+}
+
+.filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+
+  button {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-content: center;
+    align-items: baseline;
+    column-gap: 6px;
+    min-height: 36px;
+    max-width: 100%;
+    padding: 6px 11px;
+    border: 1px solid color-mix(in srgb, var(--glacier), var(--glacier-medium));
+    text-align: start;
+    font-size: 0.875rem;
+  }
+
+  small {
+    color: var(--glacier-medium);
+    font-size: var(--text-xs);
+  }
+
+  button:hover {
+    border-color: var(--frost);
+  }
+
+  button[data-pressed] {
+    background: var(--frost);
+    border-color: var(--frost);
+    color: var(--obsidian);
+  }
+
+  button[data-pressed] small {
+    color: inherit;
+  }
+
+  button[data-pressed]:focus-visible {
+    outline-color: var(--obsidian);
+  }
+}
+
+.filter-note {
+  color: var(--glacier-medium);
+  font-size: var(--text-xs);
+}
+
+.filter-chips + .filter-note {
+  margin-top: 6px;
+}
+
+.filter-switches {
+  display: grid;
+  gap: 10px;
+}
+
+.filter-switch {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  align-items: center;
+  font-size: var(--text-sm);
+
+  label {
+    cursor: pointer;
+  }
+
+  button {
+    display: flex;
+    flex: none;
+    align-items: center;
+    width: 44px;
+    min-height: 36px;
+    padding: 0;
+    position: relative;
+  }
+
+  button::before {
+    content: '';
+    position: absolute;
+    box-sizing: border-box;
+    inset-inline: 0;
+    height: 24px;
+    border: 1px solid var(--glacier-medium);
+  }
+
+  [data-slot='switch-thumb'] {
+    position: relative;
+    margin-inline: 4px;
+    width: 16px;
+    height: 16px;
+    background: var(--glacier-medium);
+  }
+
+  [data-checked] {
+    justify-content: flex-end;
+  }
+
+  [data-checked]::before {
+    background: var(--frost);
+    border-color: var(--frost);
+  }
+
+  [data-checked] [data-slot='switch-thumb'] {
+    background: var(--obsidian);
+  }
+}
+
+.sheet {
+  .sheet-body[data-folded] {
+    overflow-y: auto;
+  }
+
+  .sheet-first-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+  }
+
+  .count {
+    grid-area: 1 / 1 / 3 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+  }
+
+  .count strong {
+    align-self: center;
+  }
+
+  .place {
+    grid-column: 1 / -1;
+    margin-bottom: 4px;
+  }
+
+  .place + .count {
+    grid-row: 2 / 4;
+  }
+
+  .place ~ .filter-button {
+    grid-row: 2;
+  }
+
+  .count span {
+    grid-column: 1 / -1;
+  }
+
+  .filter-button {
+    grid-area: 1 / 2;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 4px 10px;
+    border: 1px solid var(--glacier-medium);
+  }
+
+  .filter-button strong {
+    background: var(--frost);
+    color: var(--obsidian);
+    padding-inline: 4px;
+  }
+
+  .filter-chips button,
+  .filter-switch button,
+  .details button {
+    min-height: 44px;
+  }
+
+  .details p button {
+    min-height: 0;
+  }
+}
+
+.crash-graph {
+  margin: 6px 0 4px;
+  font-size: var(--text-sm);
+  color: var(--glacier-medium);
+}
+
+.graph-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-bottom: 18px;
+}
+
+.graph-period {
+  flex: none;
+  display: flex;
+  border: 1px solid var(--border-dim);
+
+  [data-slot='segmented-control-item'] {
+    display: grid;
+    place-items: center;
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 0.76rem;
+  }
+
+  [data-checked] {
+    background: color-mix(in srgb, var(--frost) 20%, transparent);
+    color: var(--snow);
+  }
+
+  .sheet & [data-slot='segmented-control-item'] {
+    min-height: 44px;
+    padding-inline: 14px;
+  }
+}
+
+.graph-plot {
+  position: relative;
+  border-bottom: 1px solid var(--glacier-medium);
+
+  &[data-monthly] {
+    border-top: 1px solid var(--border-dim);
+  }
+
+  &:not([data-monthly]) {
+    .graph-bars {
+      gap: 0;
+    }
+    .graph-bar {
+      max-width: 24px;
+    }
+  }
+}
+
+.graph-max {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  font: 500 0.68rem/1 var(--font-mono);
+}
+
+.graph-bars {
+  display: flex;
+  gap: 2px;
+  height: 83px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  touch-action: pan-y;
+
+  li {
+    container-type: inline-size;
+    flex: 1;
+    min-width: 0;
+  }
+
+  button {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: none;
+    background: transparent;
+    color: var(--snow);
+    cursor: pointer;
+    touch-action: pan-y;
+  }
+
+  button:focus-visible {
+    outline: 2px solid var(--snow);
+    outline-offset: -1px;
+  }
+
+  [data-off] .graph-bar {
+    opacity: 0.35;
+  }
+
+  [data-active] .graph-bar {
+    background: var(--snow);
+  }
+}
+
+.graph-bar {
+  position: relative;
+  width: 100%;
+  background: #6fa3c0;
+  transform-origin: bottom;
+  animation: graph-grow 420ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  transition: height 260ms ease-out;
+}
+
+@keyframes graph-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+.graph-value {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  translate: -50% -2px;
+  /* Six characters, as in "12,345", fit a bar's own width however large the text is. */
+  font: 500 min(0.72rem, 24cqi) / 1 var(--font-mono);
+  white-space: nowrap;
+}
+
+.graph-years {
+  display: flex;
+  font: 500 0.7rem/1.7 var(--font-mono);
+
+  span {
+    flex: 1;
+    text-align: center;
+  }
+
+  [data-off] {
+    opacity: 0.5;
+  }
+}
+
+.graph-note {
+  margin: 4px 0 0;
+  font-size: var(--text-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graph-bar {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* A message, with "Try again" after it. */
+.notice button {
+  padding: 8px 0;
+  border: none;
+  background: none;
+  color: var(--frost);
+  font: inherit;
+  text-decoration: underline;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The part of the map the menu leaves. The background map's message sits at its top, clear of the
+   controls on the right; WebGL's takes the map's place. */
+.map-notice {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  padding: 12px calc(24px + 6.5rem) 12px 12px;
+  pointer-events: none;
+  line-height: 1.4;
+
+  @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
+    padding: 64px calc(18px + 6.5rem) 10px 10px;
+  }
+
+  .notice {
+    max-width: 24rem;
+    padding: 6px 12px;
+    background: color-mix(in srgb, var(--carbon) 94%, transparent);
+    border: 1px solid var(--border-dim);
+    color: var(--snow);
+    font-size: var(--text-sm);
+    pointer-events: auto;
+  }
+
+  .notice button:focus-visible {
+    outline: 2px solid var(--frost);
+    outline-offset: -2px;
+  }
+
+  &[data-problem='no-webgl'] {
+    align-content: center;
+    justify-items: center;
+    padding-inline: 24px;
+
+    .notice {
+      padding: 16px 20px;
+      font-size: var(--text-base);
+      text-align: center;
+    }
+  }
+}

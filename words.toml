@@ -1,0 +1,347 @@
+# Every word a visitor can read on the site, grouped by where it appears.
+#
+# To change a sentence, edit the text between the quotes and keep it on one line.
+#
+#   {crashes}        The site fills this in. Move it if you like, but keep it and its spelling.
+#   [words](https://…)  A link: the words shown, then where it goes. Keep both sets of brackets.
+#   “ ”              Use these curly quotes inside a sentence. A plain " ends the text early.
+#   # Like this      A note for you. Visitors never see it.
+#
+# Changes to the [highlights] sections also need the data rebuilt: uv run build-site-data
+# The checks fail on a missing message or a mistyped {name}.
+
+
+# ─── Every page ─────────────────────────────────────────────────────────────
+
+[site]
+# The front page's heading and browser tab.
+name = "BC Crash Map"
+# Under the heading on both pages, and what search engines and link previews show.
+tagline = "Explore five years of crashes reported to ICBC, corner by corner."
+# Describes the picture a link to the site shows in chat apps and social sites.
+preview_alt = "A map of Vancouver with its crashes shown as lights."
+# Links back to the map, from the About page and the page for a wrong address.
+open_map = "Open the map"
+
+
+# ─── About page ─────────────────────────────────────────────────────────────
+
+[about]
+# The browser tab.
+title = "About · BC Crash Map"
+heading = "About BC Crash Map"
+
+[about.source]
+heading = "Where the data comes from"
+text = "The crashes come from [ICBC Reported Crashes](https://public.tableau.com/app/profile/icbc/viz/ICBCReportedCrashes/ICBCReportedCrashes), which ICBC publishes about once a year. This edition covers {first_year} to {last_year}, as recorded on {date}. ICBC gathers it from reports by drivers, vehicle owners, pedestrians and cyclists. If nobody reported a crash to ICBC, it isn’t here."
+
+# Paragraphs with a "lead" show it in bold before the text.
+[about.missing]
+heading = "What isn’t on the map"
+
+[about.missing.no_location]
+lead = "Crashes with no location."
+text = "ICBC only gives a location when it has enough information. Of the {crashes} crashes in the data, {unlocated} ({share}) have none, so the map can’t show them."
+
+[about.missing.coverage]
+# Introduces the table of regions.
+text = "Coverage is thinner outside the Lower Mainland. With parking lot and parked vehicle crashes left out, as they are when you open the map, this is the share it can show:"
+region_column = "Region"
+share_column = "On the map"
+# In the table, for a region with no crashes.
+no_share = "—"
+# Under the table.
+after = "A quiet-looking area may just be missing locations."
+
+[about.missing.parking]
+lead = "Parking lots and parked vehicles."
+text = "These crashes are hidden at first. You can turn them on in the filters."
+
+[about.reading]
+heading = "How to read it"
+
+[about.reading.approximate]
+lead = "Locations are approximate."
+text = "ICBC pins crashes to an intersection or a stretch of road, not the exact spot."
+
+[about.reading.danger]
+lead = "More crashes doesn’t mean more dangerous."
+text = "The data doesn’t say how much traffic passes through. A busy intersection can have more crashes than a quiet one and still be safer for each person using it."
+
+[about.reading.severity]
+lead = "“Injury or death” is one group."
+text = "ICBC’s data doesn’t separate the two."
+
+# Shows only while the data includes 2021 and a later year.
+[about.reading.pandemic]
+lead = "2021 may be different."
+text = "ICBC says the pandemic may have affected that year’s numbers. The opening view has {share} fewer crashes in 2021 than in {last_year}."
+
+[about.reading.changes]
+lead = "Numbers can change."
+text = "ICBC corrects its data and adds late reports, so a new edition can change earlier years."
+
+[about.credits]
+heading = "Credits"
+licence = "Contains information licensed under [ICBC's Open Data Licence](https://www.icbc.com/policies/open-data-licence)."
+disclaimer = "This site is not affiliated with or endorsed by ICBC. All analysis, inferences, opinions, and conclusions drawn in this website are those of the authors, and do not reflect the opinions, position or policies of ICBC."
+background_map = "Background map © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors."
+author = "Made by [Logan Kuzyk](https://logankuzyk.com). Found a mistake? [Report it on GitHub](https://github.com/logankuzyk/crash-map/issues)."
+
+
+# ─── Map ────────────────────────────────────────────────────────────────────
+
+[map]
+view = "Map view"
+flat = "Flat"
+columns = "3D"
+north = "Face north"
+# What screen readers call the map.
+title = "Map"
+credit = "Contains information licensed under ICBC’s Open Data Licence. Not affiliated with ICBC."
+phone_credit = "Data: ICBC"
+about = "About"
+separator = " · "
+fold = "Fold the panel"
+open = "Open the panel"
+sheet = "Crashes"
+resize = "Resize the sheet"
+count = "{count} crashes in view, {first_year}–{last_year}"
+one = "{count} crash in view, {first_year}–{last_year}"
+filtered = "{count} crashes in view match your filters"
+filtered_one = "{count} crash in view matches your filters"
+across = "{count} across BC"
+parking = "Crashes in parking lots or with parked vehicles are hidden."
+outside = "Many crashes in this area have no location, so they aren’t on the map."
+attribution = "© [OpenStreetMap](https://www.openstreetmap.org/copyright)"
+
+
+# A Location's details, in the count's place once one is chosen.
+[map.details]
+close = "Close"
+# The Location name, while the names file loads.
+loading = "…"
+count = "{count} crashes here, {first_year}–{last_year}"
+# Under 5 Crashes, the years that have any replace the graph.
+few = "{count} crashes here, in {years}"
+one = "{count} crash here, in {years}"
+filtered = "{count} crashes here match your filters"
+filtered_one = "{count} crash here matches your filters"
+filtered_years = "{line}, in {years}"
+# How a list of years is joined: "2023, 2024 and 2025".
+and = "{others} and {last}"
+separator = ", "
+# Shown while the parking switch is off and more are hidden than shown.
+# "more" is left out when none are shown.
+more = "{count} more in parking lots or with parked vehicles are hidden."
+hidden = "{count} in parking lots or with parked vehicles are hidden."
+hidden_one = "{count} in a parking lot or with a parked vehicle is hidden."
+show = "Show them"
+show_one = "Show it"
+approximate = "ICBC pins crashes to an intersection or a stretch of road, so this position is approximate."
+danger = "More crashes doesn’t mean more dangerous. This data doesn’t say how much traffic passes through."
+# What screen readers hear when a Location is chosen.
+heard = "{name}, {municipality}. {line}"
+
+[map.graph]
+title = "Crashes over time"
+period = "Graph by"
+months = "Months"
+years = "Years"
+value = "{period}: {count}"
+excluded = "{value} (year outside filter)"
+pandemic = "Numbers for 2021 may be affected by the pandemic."
+
+[map.key]
+title = "Crashes"
+number = "{count}"
+highest = "{count}+"
+
+# ─── Filters ────────────────────────────────────────────────────────────────
+
+[filters]
+button = "Filters"
+active = "{count} in use"
+# The name of each control.
+years = "Year"
+times = "Time of day"
+involved = "Involved"
+types = "Crash type"
+casualty_only = "Injury or death only"
+casualty_note = "ICBC’s data doesn’t separate injuries from deaths."
+include_parking = "Include parking lots and parked vehicles"
+reset = "Reset filters"
+
+# Time of day choices, each with its hours.
+[filters.time.overnight]
+name = "Overnight"
+hours = "midnight–6 am"
+
+[filters.time.morning]
+name = "Morning"
+hours = "6 am–noon"
+
+[filters.time.afternoon]
+name = "Afternoon"
+hours = "noon–6 pm"
+
+[filters.time.evening]
+name = "Evening"
+hours = "6 pm–midnight"
+
+[filters.involvement]
+pedestrian = "Pedestrian"
+cyclist = "Cyclist"
+motorcycle = "Motorcycle"
+heavy-vehicle = "Heavy vehicle"
+animal = "Animal"
+
+[filters.type]
+rear-end = "Rear end"
+single-vehicle = "Single vehicle"
+# A note shown with "Single vehicle".
+single-vehicle-note = "Includes most crashes with a pedestrian or cyclist."
+side-impact = "Side impact"
+sideswipe = "Sideswipe"
+head-on = "Head on"
+other = "Other"
+unclear = "Unclear"
+
+
+# ─── Highlights ─────────────────────────────────────────────────────────────
+# The search suggestions: a title and the line below it.
+# Rebuild the data after changing these. The build checks that each claim is still true
+# of the place and filters set in crash_import/highlights.py.
+
+[highlights]
+# The small text under the list.
+note = "Counts only crashes on the map, without parking lots or parked vehicles. More crashes doesn't mean more dangerous."
+
+[highlights.most-crashes-vancouver]
+title = "Most crashes in Vancouver"
+line = "{location}: {crashes} crashes"
+
+[highlights.most-crashes-bc]
+title = "Most crashes in BC"
+line = "{location}, Langley: {crashes} crashes"
+
+[highlights.most-pedestrian-crashes]
+title = "Most pedestrian crashes in BC"
+line = "{location}, Vancouver: {crashes} crashes"
+
+[highlights.cyclist-crashes]
+title = "Cyclist crashes in Vancouver"
+line = "{crashes} across BC"
+
+[highlights.animal-crashes-at-night]
+title = "Animal crashes in BC, 6 pm to 6 am"
+line = "{crashes} of {whole} animal crashes"
+
+[highlights.overnight-single-vehicle]
+title = "Overnight single vehicle crashes in BC"
+line = "{crashes} of {whole} overnight crashes"
+
+
+# ─── Location names ─────────────────────────────────────────────────────────
+
+[location_names]
+and = "{first} and {second}"
+and_three = "{first}, {second} and {third}"
+at = "{first} at {second}"
+block_range = "{first}–{last} {street}"
+block_single = "{first} {street}"
+highway = "Highway {number}"
+highways = "Highways {first} and {second}"
+
+[location_names.features]
+access_road = "an access road"
+bus_lane = "a bus lane"
+cemetery_access = "a cemetery entrance"
+emergency_lane = "an emergency lane"
+fire_lane = "a fire lane"
+highway_ramp = "a highway ramp"
+hospital_access = "a hospital entrance"
+industrial_access = "an industrial entrance"
+institutional_access = "an entrance"
+mall_access = "a mall entrance"
+park_access = "a park entrance"
+parking_access = "a parking lot entrance"
+parking_lot = "a parking lot"
+private_driveway = "a driveway"
+ramp = "a ramp"
+scale_access = "a weigh scale"
+turning_lane = "a turning lane"
+unnamed_lane = "an unnamed lane"
+unsigned = "an unnamed road"
+utility_access = "a utility road"
+
+
+# ─── Search ─────────────────────────────────────────────────────────────────
+
+[search]
+prompt = "Search places or crashes"
+suggestions = "Suggestions"
+clear = "Clear"
+loading = "Loading names…"
+result = "1 result"
+results = "{count} results"
+nearest = "Nearest block with crashes: {block}"
+whole_street = "{street} (whole street)"
+street = "Street"
+municipality = "City or town"
+ignoring = "Ignoring “{words}”."
+province = "BC"
+most = "Most crashes"
+most_filtered = "Most crashes: {filters}"
+where = "{what}, {place}"
+either = " or "
+range = "{first}–{last}"
+also_street = "{municipality} · also {street}"
+# Nothing matches what was typed.
+no_match = "No match. Either no mapped crashes were reported there, or it's spelled differently. Try a nearby intersection, or “cyclist crashes in Kelowna”."
+# Only a postal code was typed.
+postal_code = "Postal codes don't work here. Try a nearby intersection."
+# The place isn't in the city they typed, but there are matches nearby. {city} is that city.
+outside_city = "Nothing in {city}. Showing the closest matches."
+# They typed "without", "not" or similar.
+exclusion = "Search can't leave things out. Type what you want to see instead."
+
+
+# ─── "Use my location" ──────────────────────────────────────────────────────
+
+[location]
+# The button's name, and the dot it puts on the map. Screen readers hear both.
+use = "Use my location"
+here = "You are here"
+# What screen readers hear while the browser is still looking.
+waiting = "Finding your location"
+# Where the messages below show, and the button that closes one.
+messages = "Messages"
+close = "Close"
+# The browser refused, or couldn't find them.
+failed = "Couldn't get your location. Search for an intersection or address instead."
+# They're outside the province.
+outside_bc = "You're outside BC, so the map hasn't moved."
+
+
+# ─── Loading and errors ─────────────────────────────────────────────────────
+
+[loading]
+# While the crashes download.
+crashes = "Loading crashes…"
+
+[errors]
+# The button under the three messages below.
+retry = "Try again"
+crashes = "The crashes didn't load. Check your connection."
+background_map = "The background map didn't load."
+place_names = "Place names didn't load."
+# The browser can't draw the map at all.
+no_webgl = "Your browser can't draw this map, because WebGL is off or missing. Try another browser."
+
+
+# ─── A page that doesn't exist ──────────────────────────────────────────────
+
+[not_found]
+title = "Page not found"
+text = "There's nothing at this address."

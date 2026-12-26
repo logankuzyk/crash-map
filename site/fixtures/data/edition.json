@@ -1,0 +1,149 @@
+{
+  "edition": "2024-2025_2026-01-02-invented-streets",
+  "firstYear": 2024,
+  "lastYear": 2025,
+  "years": [
+    2024,
+    2025
+  ],
+  "recordedDate": "2026-01-02",
+  "crashes": 21,
+  "unlocatedCrashes": 3,
+  "locations": 12,
+  "defaultView": {
+    "crashes": 15,
+    "casualtyCrashes": 6,
+    "crashesByYear": [
+      11,
+      4
+    ]
+  },
+  "coverage": [
+    {
+      "region": "Lower Mainland",
+      "located": 7,
+      "crashes": 8
+    },
+    {
+      "region": "Vancouver Island",
+      "located": 2,
+      "crashes": 2
+    },
+    {
+      "region": "Southern Interior",
+      "located": 2,
+      "crashes": 3
+    },
+    {
+      "region": "North Central",
+      "located": 2,
+      "crashes": 2
+    }
+  ],
+  "highlights": [
+    {
+      "id": "most-juniper-bay",
+      "title": "Most crashes in Juniper Bay",
+      "line": "SE 28th Ave and Kite Lane: 6 crashes",
+      "filters": {},
+      "target": {
+        "kind": "location",
+        "latitude": 49123451,
+        "longitude": -123234561
+      }
+    },
+    {
+      "id": "most",
+      "title": "Most crashes anywhere",
+      "line": "SE 28th Ave and Kite Lane: 6 crashes",
+      "filters": {},
+      "target": {
+        "kind": "location",
+        "latitude": 49123451,
+        "longitude": -123234561
+      }
+    },
+    {
+      "id": "most-pedestrian",
+      "title": "Most crashes with a pedestrian",
+      "line": "SE 28th Ave and Kite Lane: 6 crashes",
+      "filters": {
+        "involved": [
+          "pedestrian"
+        ]
+      },
+      "target": {
+        "kind": "location",
+        "latitude": 49123451,
+        "longitude": -123234561
+      }
+    },
+    {
+      "id": "cyclist",
+      "title": "Crashes with a cyclist",
+      "line": "7 across BC. Start with Juniper Bay.",
+      "filters": {
+        "involved": [
+          "cyclist"
+        ]
+      },
+      "target": {
+        "kind": "area",
+        "name": "Juniper Bay",
+        "bounds": [
+          -123234561,
+          49123451,
+          -123234561,
+          49132900
+        ]
+      }
+    },
+    {
+      "id": "animal-afternoon",
+      "title": "Animal crashes in BC, noon to 6 pm",
+      "line": "1 of 1 crashes",
+      "filters": {
+        "involved": [
+          "animal"
+        ],
+        "times": [
+          "afternoon"
+        ]
+      },
+      "target": {
+        "kind": "area",
+        "name": "BC",
+        "bounds": [
+          -123234561,
+          49123451,
+          -123234561,
+          49142900
+        ]
+      }
+    },
+    {
+      "id": "overnight-rear-end",
+      "title": "Overnight rear end crashes in BC",
+      "line": "6 of 8 crashes, midnight to 6 am",
+      "filters": {
+        "times": [
+          "overnight"
+        ],
+        "types": [
+          "rear-end"
+        ]
+      },
+      "target": {
+        "kind": "area",
+        "name": "BC",
+        "bounds": [
+          -123234561,
+          49123451,
+          -123234561,
+          49142900
+        ]
+      }
+    }
+  ],
+  "highlightsNote": "Counts only crashes on the map, without parking lots or parked vehicles. More crashes doesn't mean more dangerous."
+}
