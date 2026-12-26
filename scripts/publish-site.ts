@@ -22,7 +22,8 @@ export async function publishSite({ ask, env, log, root, run }: Command): Promis
   // The build copies what it finds in site/, so an ignored file there could be published.
   const ignored = git('status', '--porcelain', '--ignored', '--untracked-files=all', '--', 'site')
     .split('\n')
-    .filter((line) => line && !line.endsWith('.DS_Store'))
+    // Finder's own files only matter where everything is copied.
+    .filter((line) => line && (line.includes('site/public/') || !line.endsWith('.DS_Store')))
     .join('\n')
   if (ignored) throw new Stop(`Move these ignored files out of site/ first:\n${ignored}`)
   git('fetch', 'origin', 'main')

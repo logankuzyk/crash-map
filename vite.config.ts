@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { type Plugin, searchForWorkspaceRoot } from 'vite'
+import { type HtmlTagDescriptor, type Plugin, searchForWorkspaceRoot } from 'vite'
 import { defineConfig } from 'vitest/config'
 
+import { readPublishing } from './scripts/publishing.ts'
 import { backgroundMap, backgroundMapUrl } from './site/background-map.ts'
 import { siteDataDir } from './site/data-dir.ts'
 import { headers } from './site/headers.ts'
@@ -60,24 +61,56 @@ export default defineConfig(({ isPreview, mode }) => {
   }
 })
 
+/** The picture in site/public that links to the site show. `npm run link-preview` makes it. */
+const LINK_PREVIEW = { file: '/link-preview.jpg', height: 630, width: 1200 }
+
 /** Puts each page's words and head tags into its HTML file. */
 function prerender(dataDir: string): Plugin {
   const edition = JSON.parse(readFileSync(resolve(dataDir, 'edition.json'), 'utf8')) as Edition
   return {
     name: 'prerender',
     transformIndexHtml(html, { path }) {
-      const page = createPages(edition, readWords())[path]
+      const words = readWords()
+      const page = createPages(edition, words)[path]
       if (!page) return
+      const meta = (attrs: Record<string, string>): HtmlTagDescriptor => ({
+        attrs,
+        injectTo: 'head',
+        tag: 'meta',
+      })
+      const tags = [
+        { children: renderToStaticMarkup(page.title), injectTo: 'head', tag: 'title' },
+        meta({ content: page.description, name: 'description' }),
+      ] satisfies HtmlTagDescriptor[]
+      if (page.address === undefined) {
+        return { html: fill(html), tags: [...tags, meta({ content: 'noindex', name: 'robots' })] }
+      }
+
+      // What social sites and chat apps show for a link. They need whole addresses.
+      const { siteUrl } = readPublishing(import.meta.dirname)
+      const url = new URL(page.address, siteUrl).href
+      const picture = new URL(LINK_PREVIEW.file, siteUrl).href
       return {
-        html: html.replace('<!--page-->', () => renderToStaticMarkup(page.body)),
+        html: fill(html),
         tags: [
-          { children: renderToStaticMarkup(page.title), injectTo: 'head', tag: 'title' },
-          {
-            attrs: { content: page.description, name: 'description' },
-            injectTo: 'head',
-            tag: 'meta',
-          },
+          ...tags,
+          { attrs: { href: url, rel: 'canonical' }, injectTo: 'head', tag: 'link' },
+          meta({ content: 'website', property: 'og:type' }),
+          meta({ content: words.site.name, property: 'og:site_name' }),
+          meta({ content: page.title, property: 'og:title' }),
+          meta({ content: page.description, property: 'og:description' }),
+          meta({ content: url, property: 'og:url' }),
+          meta({ content: picture, property: 'og:image' }),
+          meta({ content: String(LINK_PREVIEW.width), property: 'og:image:width' }),
+          meta({ content: String(LINK_PREVIEW.height), property: 'og:image:height' }),
+          meta({ content: words.site.preview_alt, property: 'og:image:alt' }),
+          meta({ content: 'summary_large_image', name: 'twitter:card' }),
+          meta({ content: words.site.preview_alt, name: 'twitter:image:alt' }),
         ],
+      }
+
+      function fill(html: string) {
+        return html.replace('<!--page-->', () => renderToStaticMarkup(page!.body))
       }
     },
   }

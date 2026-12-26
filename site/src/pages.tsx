@@ -6,6 +6,8 @@ import { About, type Edition } from './about.tsx'
 import type { Words } from './words-shape.ts'
 
 interface Page {
+  /** Where the page is on the site. Without one, it is kept out of search and link previews. */
+  address?: string
   body: ReactNode
   description: string
   title: string
@@ -29,11 +31,13 @@ export function createPages(edition: Edition, words: Words): Record<string, Page
       title: not_found.title,
     },
     '/about.html': {
+      address: '/about',
       body: <About edition={edition} words={words} />,
       description: site.tagline,
       title: about.title,
     },
     '/index.html': {
+      address: '/',
       body: (
         <main>
           <h1>{site.name}</h1>

@@ -490,6 +490,26 @@ html {
 
 .graph-period {
   flex: none;
+  display: flex;
+  border: 1px solid var(--border-dim);
+
+  [data-slot='segmented-control-item'] {
+    display: grid;
+    place-items: center;
+    min-height: 30px;
+    padding: 0 10px;
+    font-size: 0.76rem;
+  }
+
+  [data-checked] {
+    background: color-mix(in srgb, var(--frost) 20%, transparent);
+    color: var(--snow);
+  }
+
+  .sheet & [data-slot='segmented-control-item'] {
+    min-height: 44px;
+    padding-inline: 14px;
+  }
 }
 
 .graph-plot {

@@ -13,6 +13,9 @@ import type { InView } from './map/in-view'
 import { cardEdge, type Height, Menu, panelWidth, phoneQuery, useFoldedHeight } from './menu'
 import type { Words } from './words-shape.ts'
 
+/** The least time between two graphs while the map moves, in milliseconds. */
+const GRAPH_INTERVAL = 500
+
 function subscribe(change: () => void) {
   const media = matchMedia(phoneQuery)
   media.addEventListener('change', change)
@@ -47,17 +50,21 @@ export function MapPage({ words }: { words: Words['map'] }) {
   const [outside, setOutside] = useState(false)
   const [moving, setMoving] = useState(false)
   const recount = useRef<(filters: FilterState) => void>(undefined)
+  const graphedAt = useRef(0)
   const report = useEffectEvent((map: CrashMap['map'], view: InView) => {
     const data = applied.current
+    const graphed = data && activeFilterCount(data.filters) > 0
+    // Sixty bars are slow to lay out again, so they follow a moving map less often than the count.
+    const wait = graphed && moving && performance.now() - graphedAt.current < GRAPH_INTERVAL
+    if (!wait) graphedAt.current = performance.now()
     const graph =
-      data && activeFilterCount(data.filters)
-        ? countByMonth(data.crashes, years, view.locations, data.filters)
-        : undefined
-    setInView((previous) =>
-      !graph && !previous?.graph && previous?.total === view.total
+      graphed && !wait ? countByMonth(data.crashes, years, view.locations, data.filters) : undefined
+    setInView((previous) => {
+      if (wait) return { graph: previous?.graph, total: view.total }
+      return !graph && !previous?.graph && previous?.total === view.total
         ? previous
-        : { graph, total: view.total },
-    )
+        : { graph, total: view.total }
+    })
     const { clientHeight, clientWidth } = map.getContainer()
     const { lat, lng } = map.unproject([
       (clientWidth + covered.left) / 2,

@@ -164,7 +164,7 @@ const SHAPE = {
     outside_city: ['city'],
     postal_code: PLAIN,
   },
-  site: { name: PLAIN, tagline: PLAIN },
+  site: { name: PLAIN, preview_alt: PLAIN, tagline: PLAIN },
 } as const
 
 export type Words = WordsOf<typeof SHAPE>

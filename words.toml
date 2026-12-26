@@ -18,6 +18,8 @@
 name = "BC Crash Map"
 # Under the heading on both pages, and what search engines and link previews show.
 tagline = "Explore five years of crashes reported to ICBC, corner by corner."
+# Describes the picture a link to the site shows in chat apps and social sites.
+preview_alt = "A map of Vancouver with its crashes shown as lights."
 
 
 # ─── About page ─────────────────────────────────────────────────────────────

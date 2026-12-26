@@ -146,12 +146,12 @@ test('stops when a file is untracked', async () => {
   await refuses(/not clean/)
 })
 
-test('stops when an ignored file could be published with the site', async () => {
+test.each(['raw.csv', '.DS_Store'])('stops when an ignored %s could be published', async (name) => {
   await mkdir(join(root, 'site/public'), { recursive: true })
-  await writeFile(join(root, '.gitignore'), 'dist/\n*.csv\n')
+  await writeFile(join(root, '.gitignore'), 'dist/\n*.csv\n.DS_Store\n')
   commit('ignore')
   git(root, 'push', 'origin', 'HEAD:main')
-  await writeFile(join(root, 'site/public/raw.csv'), 'x')
+  await writeFile(join(root, 'site/public', name), 'x')
 
   await refuses(/site\/public/)
 })
