@@ -6,14 +6,23 @@ import { countByMonth, createCounter } from './count'
 import type { Period } from './crash-graph'
 import { type Crashes, loadCrashes } from './crashes'
 import { activeFilterCount, DEFAULT_FILTERS, type FilterState } from './filters'
+import { locationDetails } from './location-details'
 import { ColourKey } from './map/colour-key'
 import { MapControls } from './map/controls'
 import { type CrashMap, openMap, type SavedView } from './map/crash-map.ts'
 import type { InView } from './map/in-view'
-import { cardEdge, type Height, Menu, panelWidth, phoneQuery, useFoldedHeight } from './menu'
+import {
+  cardEdge,
+  type ChosenLocation,
+  type Height,
+  Menu,
+  panelWidth,
+  phoneQuery,
+  useFoldedHeight,
+} from './menu'
 import { SearchBox } from './search-box'
 import { type SearchRow, targetFor } from './search-results'
-import type { SearchData } from './use-search'
+import { useSearch } from './use-search'
 import type { Words } from './words-shape.ts'
 
 /** The least time between two graphs while the map moves, in milliseconds. */
@@ -78,7 +87,12 @@ export function MapPage({ words }: { words: Words['map'] }) {
   })
   const initial = useEffectEvent(() => ({ covered, filters }))
   const { title } = words
-  const [active, setActive] = useState<SearchData>()
+  const [active, setActive] = useState<{ crashes: Crashes; map: CrashMap }>()
+  // Kept while the map opens again, so the details stay.
+  const [crashes, setCrashes] = useState<Crashes>()
+  const crashFile = useRef<Promise<Crashes>>(undefined)
+  const search = useSearch(crashes, active?.map)
+  const [location, setLocation] = useState<number>()
   const [chosen, setChosen] = useState<string>()
   const pending = useRef<SearchRow['target']>(undefined)
   function choose(text: string, row?: SearchRow) {
@@ -102,7 +116,6 @@ export function MapPage({ words }: { words: Words['map'] }) {
   const [scale, setScale] = useState<number>()
 
   const container = useRef<HTMLDivElement>(null)
-  const picked = useRef<number | undefined>(undefined)
   // Set when the map has to be opened again.
   const [view, setView] = useState<SavedView>()
   const focused = useRef(false)
@@ -121,8 +134,13 @@ export function MapPage({ words }: { words: Words['map'] }) {
       },
       onPick: (index, source) => {
         if (source === 'map') setChosen(undefined)
-        if (index !== undefined) resize(0)
-        picked.current = index
+        setLocation(index)
+        // Choosing a Location opens the menu to show its details.
+        if (index !== undefined) {
+          fold(false)
+          resize(0.5)
+          if (source === 'map') crashMap?.reveal(index)
+        }
       },
       onScale: setScale,
       title,
@@ -139,9 +157,11 @@ export function MapPage({ words }: { words: Words['map'] }) {
     crashMap.map.on('mousedown', giveUp)
     crashMap.map.on('touchstart', giveUp)
     let removed = false
-    void Promise.all([loadCrashes(crashUrl), import('./map/overlay')])
+    crashFile.current ??= loadCrashes(crashUrl)
+    void Promise.all([crashFile.current, import('./map/overlay')])
       .then(([crashes, { addLights }]) => {
         if (removed) return
+        setCrashes(crashes)
         const count = createCounter(crashes, years)
         const start = initial()
         crashMap.setCovered(start.covered)
@@ -166,7 +186,10 @@ export function MapPage({ words }: { words: Words['map'] }) {
             filter: (patch: Partial<FilterState>) => setFilters({ ...DEFAULT_FILTERS, ...patch }),
           })
       })
-      .catch((error) => console.error(error))
+      .catch((error) => {
+        crashFile.current = undefined
+        console.error(error)
+      })
     return () => {
       removed = true
       applied.current = undefined
@@ -177,6 +200,42 @@ export function MapPage({ words }: { words: Words['map'] }) {
   }, [backgroundMap, title, view])
   useEffect(() => active?.map.setCovered(covered), [active, covered])
   useEffect(() => recount.current?.(filters), [filters])
+  const askName = useEffectEvent((location: number) => search.name(location))
+  useEffect(() => {
+    if (location !== undefined) askName(location)
+  }, [location])
+  const count = useMemo(
+    () =>
+      crashes && location !== undefined
+        ? locationDetails(crashes, location, years, filters)
+        : undefined,
+    [crashes, location, filters],
+  )
+  function close() {
+    active?.map.pick()
+    setLocation(undefined)
+    setChosen(undefined)
+  }
+  const escape = useEffectEvent((event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || location === undefined) return
+    // With the search list open, Escape closes that first.
+    if (document.querySelector('.search-box [aria-expanded="true"]')) return
+    close()
+  })
+  useEffect(() => {
+    const listen = (event: KeyboardEvent) => escape(event)
+    // Before the sheet, which takes Escape for itself.
+    document.addEventListener('keydown', listen, true)
+    return () => document.removeEventListener('keydown', listen, true)
+  }, [])
+  const details: ChosenLocation | undefined = count && {
+    close,
+    count,
+    failed: search.failed,
+    name: search.named?.location === location ? search.named : undefined,
+    retry: search.retry,
+    showParking: () => changeFilters({ includeParking: true }),
+  }
   return (
     <main className="app">
       <Menu
@@ -186,6 +245,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
         foldedHeight={foldedHeight}
         graphCounts={inView?.graph}
         height={height}
+        location={details}
         measure={measure}
         moving={moving}
         onFilterChange={changeFilters}
@@ -195,7 +255,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
         phone={phone}
         reset={() => changeFilters(DEFAULT_FILTERS)}
         resize={resize}
-        search={<SearchBox chosen={chosen} data={active} onChoose={choose} phone={phone} />}
+        search={<SearchBox chosen={chosen} onChoose={choose} phone={phone} search={search} />}
         toggle={() => fold(!folded)}
         total={inView?.total}
       />
