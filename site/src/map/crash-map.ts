@@ -157,6 +157,18 @@ export class CrashMap {
     this.map.remove()
   }
 
+  /** Moves a tapped Location out from under the half-open sheet its details bring up. */
+  reveal(location: number) {
+    const sheet = this.sheet()
+    if (!sheet || !this.crashes) return
+    const { positions } = this.crashes.points
+    const { y } = this.map.project([positions[location * 2]!, positions[location * 2 + 1]!])
+    const { clientHeight } = this.map.getContainer()
+    if (y < clientHeight - sheet - 40) return
+    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500
+    this.map.panBy([0, y - (clientHeight - sheet) * 0.7], { duration }, { search: true })
+  }
+
   save(): SavedView {
     const { map } = this
     const { lat, lng } = map.getCenter()
@@ -250,7 +262,8 @@ export class CrashMap {
         {
           ...motion,
           center: [positions[i]!, positions[i + 1]!],
-          offset: [(left - right) / 2, (top - bottom) / 2],
+          // Its details bring a phone's sheet up to half the screen.
+          offset: [(left - right) / 2, (top - Math.max(bottom, this.sheet() + 10)) / 2],
           zoom: 15.5,
         },
         source,
@@ -293,6 +306,11 @@ export class CrashMap {
       const counts = this.crashes!.counts
       this.rescale(scaleTop(Uint32Array.from(view.locations, (i) => counts[i]!)))
     }, COUNT_INTERVAL)
+  }
+
+  /** How much a phone's half-open sheet covers. A desktop's menu leaves the bottom clear. */
+  private sheet() {
+    return this.covered.bottom ? this.map.getContainer().clientHeight / 2 : 0
   }
 
   private skip = () => {
