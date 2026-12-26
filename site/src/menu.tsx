@@ -11,10 +11,11 @@ import { activeFilterCount, type FilterState } from './filters'
 import { Leaving } from './leaving'
 import { linked } from './linked'
 import { heardLine, type LocationCount } from './location-details'
+import { Notice } from './notice'
 import type { PlaceName } from './use-search'
 import { fill } from './words-shape'
 
-const { errors, map, site } = words
+const { errors, loading, map, site } = words
 const number = new Intl.NumberFormat('en-CA')
 
 export function useFoldedHeight() {
@@ -81,6 +82,8 @@ export interface ChosenLocation {
 
 interface MenuProps {
   across?: number
+  /** Set until the crashes arrive. */
+  crashLoad?: { failed: boolean; retry: () => void }
   filters: FilterState
   folded: boolean
   foldedHeight: number
@@ -103,6 +106,7 @@ interface MenuProps {
 
 export function Menu({
   across,
+  crashLoad,
   filters,
   folded,
   foldedHeight,
@@ -125,15 +129,19 @@ export function Menu({
   const active = activeFilterCount(filters)
   const filtered = active > 0
   const filterArea = useId()
-  const countRef = useRef<HTMLParagraphElement>(null)
+  const countRef = useRef<HTMLDivElement>(null)
   const filterButton = useRef<HTMLButtonElement>(null)
   const controls = <FilterControls filters={filters} onChange={onFilterChange} />
   const shown = location ? location.count.total : total
   const line = location
     ? location.count.line
-    : total === undefined
-      ? ''
-      : countLine(total, filtered)
+    : crashLoad
+      ? crashLoad.failed
+        ? errors.crashes
+        : loading.crashes
+      : total === undefined
+        ? ''
+        : countLine(total, filtered)
   const heard = location ? heardLine(line, location.name) : line
   const [announcement, announce] = useState('')
   useEffect(() => {
@@ -144,24 +152,30 @@ export function Menu({
   }, [heard, location, moving])
   const digits = shown === undefined ? '' : number.format(shown)
   const start = line.indexOf(digits)
+  const toCount = () => countRef.current
   const count = (
-    <p className="count" ref={countRef} tabIndex={-1}>
-      {line && (
+    <div className="count" ref={countRef} tabIndex={-1}>
+      {crashLoad?.failed ? (
+        <Notice retry={crashLoad.retry} to={toCount}>
+          {line}
+        </Notice>
+      ) : shown === undefined ? (
+        line
+      ) : (
         <>
           {line.slice(0, start)}
           <strong>{digits}</strong>
           <span>{line.slice(start + digits.length)}</span>
         </>
       )}
-    </p>
+    </div>
   )
-  const toCount = () => countRef.current
   const place = location && (
     <Leaving className="place" to={toCount}>
       {location.failed ? (
-        <p className="place-failed">
-          {errors.place_names} <Button onClick={location.retry}>{errors.retry}</Button>
-        </p>
+        <Notice className="place-failed" retry={location.retry} to={toCount}>
+          {errors.place_names}
+        </Notice>
       ) : (
         <>
           <h2>{location.name?.name ?? map.details.loading}</h2>

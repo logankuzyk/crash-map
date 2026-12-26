@@ -20,8 +20,8 @@ export type Bounds = [number, number, number, number]
 /** The whole of Vancouver, which the map opens on. */
 export const VANCOUVER: Bounds = [-123.235, 49.195, -123.015, 49.32]
 
-/** What can stop the map from drawing. */
-export type MapProblem = 'background-map' | 'no-webgl'
+/** What can stop the map from drawing. `lights` is the lights' code failing to load or start. */
+export type MapProblem = 'background-map' | 'lights' | 'no-webgl'
 
 /** What it takes to open the map where it was. */
 export interface SavedView {
@@ -44,8 +44,8 @@ export interface MapOptions {
   onLost?: (view: SavedView) => void
   /** Index in the crash file, or undefined when the selection clears. */
   onPick?: (location: number | undefined, source: 'map' | 'search') => void
-  /** Without it, a problem is only logged. */
-  onProblem?: (problem: MapProblem) => void
+  /** Without it, a problem is only logged. Undefined once the background map draws again. */
+  onProblem?: (problem: MapProblem | undefined) => void
   /** The current white point, including the frames of a fade. */
   onScale?: (top: number) => void
   /** What screen readers call the map. */
@@ -134,8 +134,13 @@ export class CrashMap {
     }
     this.map.on('move', this.moving)
     this.map.on('moveend', this.settle)
+    this.map.on('sourcedata', (event) => {
+      if (event.sourceId === SOURCE && event.tile) options.onProblem?.(undefined)
+    })
     this.map.on('error', (event) => {
-      if ('sourceId' in event && event.sourceId === SOURCE) {
+      // MapLibre's worker draws the background map, and says this when it can't load.
+      const worker = event.error?.message?.startsWith('Worker failed to load')
+      if (worker || ('sourceId' in event && event.sourceId === SOURCE)) {
         report(options, 'background-map', event.error)
       } else {
         console.error(event.error)
@@ -211,6 +216,7 @@ export class CrashMap {
       this.view.rise,
       this.options.onPick,
       this.options.view?.picked,
+      (error) => report(this.options, 'lights', error),
     )
     const play =
       !this.opening.signal.aborted && !matchMedia('(prefers-reduced-motion: reduce)').matches

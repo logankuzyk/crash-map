@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, test } from 'vitest'
 
 import { DEFAULT_FILTERS } from './filters'
-import { MapPage } from './map-page'
+import { MapNotice, MapPage } from './map-page'
 import { type ChosenLocation, countLine, Menu } from './menu'
 
 test('shows the site heading once and links both footer destinations', () => {
@@ -111,4 +111,44 @@ test('the details show their name once it loads, or say it failed', () => {
   expect(failed).toContain(words.errors.retry)
   expect(failed).not.toContain('<h2>')
   expect(failed).toContain('class="place"')
+})
+
+test('the count says the crashes are loading, or that they failed with a way to try again', () => {
+  const loading = renderToStaticMarkup(
+    <Menu
+      {...menu}
+      crashLoad={{ failed: false, retry: () => {} }}
+      filters={DEFAULT_FILTERS}
+      folded={false}
+      total={undefined}
+    />,
+  )
+  expect(loading).toContain(`<div class="count" tabindex="-1">${words.loading.crashes}</div>`)
+  expect(loading).not.toContain(words.errors.retry)
+
+  const failed = renderToStaticMarkup(
+    <Menu
+      {...menu}
+      crashLoad={{ failed: true, retry: () => {} }}
+      filters={DEFAULT_FILTERS}
+      folded={false}
+      phone
+      total={undefined}
+    />,
+  )
+  expect(failed).toContain('The crashes didn&#x27;t load. Check your connection.')
+  expect(failed).toContain(words.errors.retry)
+  expect(failed).not.toContain(words.loading.crashes)
+})
+
+test('without WebGL the map says why it is missing, and nothing waits on the crashes', () => {
+  const html = renderToStaticMarkup(<MapNotice problem="no-webgl" retry={() => {}} />)
+  expect(html).toContain('WebGL is off or missing')
+  expect(html).not.toContain(words.errors.retry)
+  const background = renderToStaticMarkup(<MapNotice problem="background-map" retry={() => {}} />)
+  expect(background).toContain('The background map didn&#x27;t load.')
+  expect(background).toContain(words.errors.retry)
+  expect(renderToStaticMarkup(<MapNotice retry={() => {}} />)).toBe(
+    '<div aria-live="polite" class="map-notice"></div>',
+  )
 })

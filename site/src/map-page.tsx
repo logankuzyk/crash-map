@@ -1,5 +1,6 @@
 import crashUrl from '@data/crashes.bin.gz?url'
 import { years } from '@data/edition.json'
+import words from '@words'
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 import { countByMonth, createCounter } from './count'
@@ -9,7 +10,7 @@ import { activeFilterCount, DEFAULT_FILTERS, type FilterState } from './filters'
 import { locationDetails } from './location-details'
 import { ColourKey } from './map/colour-key'
 import { MapControls } from './map/controls'
-import { type CrashMap, openMap, type SavedView } from './map/crash-map.ts'
+import { type CrashMap, type MapProblem, openMap, type SavedView } from './map/crash-map.ts'
 import type { InView } from './map/in-view'
 import {
   cardEdge,
@@ -20,6 +21,7 @@ import {
   phoneQuery,
   useFoldedHeight,
 } from './menu'
+import { Notice } from './notice'
 import { SearchBox } from './search-box'
 import { type SearchRow, targetFor } from './search-results'
 import { useSearch } from './use-search'
@@ -32,6 +34,32 @@ function subscribe(change: () => void) {
   const media = matchMedia(phoneQuery)
   media.addEventListener('change', change)
   return () => media.removeEventListener('change', change)
+}
+
+/** Why the map is blank, beside it or in its place. Always on the page, so it is heard once. */
+export function MapNotice({
+  edges,
+  problem,
+  retry,
+  to,
+}: {
+  /** Where the menu leaves the map, as the colour key sits. */
+  edges?: { bottom: number | string; left: number }
+  problem?: MapProblem
+  retry: () => void
+  to?: () => HTMLElement | null | undefined
+}) {
+  const { errors } = words
+  return (
+    <div aria-live="polite" className="map-notice" data-problem={problem} style={edges}>
+      {problem === 'background-map' && (
+        <Notice retry={retry} to={to}>
+          {errors.background_map}
+        </Notice>
+      )}
+      {problem === 'no-webgl' && <Notice>{errors.no_webgl}</Notice>}
+    </div>
+  )
 }
 
 export function MapPage({ words }: { words: Words['map'] }) {
@@ -91,6 +119,12 @@ export function MapPage({ words }: { words: Words['map'] }) {
   // Kept while the map opens again, so the details stay.
   const [crashes, setCrashes] = useState<Crashes>()
   const crashFile = useRef<Promise<Crashes>>(undefined)
+  const [crashesFailed, setCrashesFailed] = useState(false)
+  const loadCrashesAgain = useRef<() => void>(undefined)
+  const [problem, setProblem] = useState<Exclude<MapProblem, 'lights'>>()
+  const [lightsFailed, setLightsFailed] = useState(false)
+  /** The map that is open, before the crashes arrive too. */
+  const opened = useRef<CrashMap>(undefined)
   const search = useSearch(crashes, active?.map)
   const [location, setLocation] = useState<number>()
   const [chosen, setChosen] = useState<string>()
@@ -141,11 +175,16 @@ export function MapPage({ words }: { words: Words['map'] }) {
           resize(0.5)
         }
       },
+      onProblem: (problem) => {
+        if (problem === 'lights') setLightsFailed(true)
+        else setProblem(problem)
+      },
       onScale: setScale,
       title,
       view,
     })
     if (!crashMap) return
+    opened.current = crashMap
     if (focused.current) crashMap.map.getCanvas().focus()
     crashMap.map.on('movestart', (event) => {
       if (!('search' in event)) resize(0)
@@ -156,47 +195,75 @@ export function MapPage({ words }: { words: Words['map'] }) {
     crashMap.map.on('mousedown', giveUp)
     crashMap.map.on('touchstart', giveUp)
     let removed = false
-    crashFile.current ??= loadCrashes(crashUrl)
-    void Promise.all([crashFile.current, import('./map/overlay')])
-      .then(([crashes, { addLights }]) => {
-        if (removed) return
-        setCrashes(crashes)
-        const count = createCounter(crashes, years)
-        const start = initial()
-        crashMap.setCovered(start.covered)
-        const result = count(start.filters)
-        setAcross(result.total)
-        applied.current = { crashes, filters: start.filters }
-        crashMap.showCrashes(addLights, crashes, result.perLocation)
-        recount.current = (filters) => {
-          const next = count(filters)
-          applied.current = { crashes, filters }
-          crashMap.setCounts(next.perLocation)
-          setAcross(next.total)
-        }
-        if (pending.current) {
-          crashMap.showSearch(targetFor(pending.current, crashes))
-          pending.current = undefined
-        }
-        setActive({ crashes, map: crashMap })
-        if (import.meta.env.DEV)
-          Object.assign(window, {
-            crashMap,
-            filter: (patch: Partial<FilterState>) => setFilters({ ...DEFAULT_FILTERS, ...patch }),
-          })
-      })
-      .catch((error) => {
+    const show = ([crashes, { addLights }]: [Crashes, typeof import('./map/overlay')]) => {
+      if (removed) return
+      setCrashes(crashes)
+      const count = createCounter(crashes, years)
+      const start = initial()
+      crashMap.setCovered(start.covered)
+      const result = count(start.filters)
+      setAcross(result.total)
+      applied.current = { crashes, filters: start.filters }
+      crashMap.showCrashes(addLights, crashes, result.perLocation)
+      recount.current = (filters) => {
+        const next = count(filters)
+        applied.current = { crashes, filters }
+        crashMap.setCounts(next.perLocation)
+        setAcross(next.total)
+      }
+      if (pending.current) {
+        crashMap.showSearch(targetFor(pending.current, crashes))
+        pending.current = undefined
+      }
+      setActive({ crashes, map: crashMap })
+      if (import.meta.env.DEV)
+        Object.assign(window, {
+          crashMap,
+          filter: (patch: Partial<FilterState>) => setFilters({ ...DEFAULT_FILTERS, ...patch }),
+        })
+    }
+    // The lights' code arrives with the crashes: without it there is nothing to show them with.
+    const load = () => {
+      crashFile.current ??= loadCrashes(crashUrl)
+      void Promise.all([crashFile.current, import('./map/overlay')]).then(show, (error) => {
         crashFile.current = undefined
         console.error(error)
+        if (!removed) setCrashesFailed(true)
       })
+    }
+    load()
+    loadCrashesAgain.current = load
     return () => {
       removed = true
+      loadCrashesAgain.current = undefined
+      opened.current = undefined
       applied.current = undefined
       recount.current = undefined
       setActive(undefined)
       crashMap.remove()
     }
   }, [backgroundMap, title, view])
+  function retryCrashes() {
+    setCrashesFailed(false)
+    loadCrashesAgain.current?.()
+  }
+  /** Opens the map again where it is, with the crashes it already has. */
+  function reopen() {
+    const crashMap = opened.current
+    if (!crashMap) return
+    focused.current = !!document.activeElement?.closest('.map-notice')
+    setView(crashMap.save())
+  }
+  // MapLibre doesn't ask again for a tile it is showing, and `refreshTiles` leaves a failed one
+  // waiting forever. If the file's header never arrived, there are no tiles to ask for at all.
+  function retryMap() {
+    setProblem(undefined)
+    reopen()
+  }
+  function retryLights() {
+    setLightsFailed(false)
+    reopen()
+  }
   useEffect(() => active?.map.setCovered(covered), [active, covered])
   useEffect(() => recount.current?.(filters), [filters])
   const askName = useEffectEvent((location: number) => search.name(location))
@@ -239,6 +306,13 @@ export function MapPage({ words }: { words: Words['map'] }) {
     <main className="app">
       <Menu
         across={across}
+        crashLoad={
+          lightsFailed
+            ? { failed: true, retry: retryLights }
+            : crashes || problem === 'no-webgl'
+              ? undefined
+              : { failed: crashesFailed, retry: retryCrashes }
+        }
         filters={filters}
         folded={folded}
         foldedHeight={foldedHeight}
@@ -259,6 +333,15 @@ export function MapPage({ words }: { words: Words['map'] }) {
         total={inView?.total}
       />
       <div className="map" ref={container} />
+      <MapNotice
+        edges={{
+          bottom: phone && height !== 0 ? `${height * 100}dvh` : covered.bottom,
+          left: covered.left,
+        }}
+        problem={problem}
+        retry={retryMap}
+        to={() => opened.current?.map.getCanvas()}
+      />
       {scale !== undefined && (
         <ColourKey
           bottom={phone && height !== 0 ? `calc(${height * 100}dvh + 10px)` : undefined}

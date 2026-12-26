@@ -1,0 +1,118 @@
+/* The About page and the page for a wrong address: one column of text. */
+body {
+  margin: 0;
+}
+
+.page {
+  box-sizing: border-box;
+  /* About 70 characters a line. */
+  max-width: 42rem;
+  margin: 0 auto;
+  padding: 28px 20px 72px;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+
+  nav {
+    margin: -10px 0 30px;
+  }
+
+  /* A finger-sized target, the same height as the line around it. */
+  nav a {
+    display: inline-block;
+    padding-block: 10px;
+  }
+
+  h1 {
+    margin: 0 0 8px;
+    font-size: var(--text-3xl);
+    line-height: 1.1;
+  }
+
+  h2 {
+    margin: 48px 0 12px;
+    font-size: var(--text-2xl);
+    line-height: 1.2;
+  }
+
+  p {
+    margin: 0 0 16px;
+  }
+
+  .tagline {
+    color: var(--glacier-medium);
+    font-size: var(--text-lg);
+    line-height: 1.4;
+  }
+
+  strong {
+    font-weight: 600;
+  }
+
+  a {
+    color: var(--frost);
+    text-underline-offset: 0.2em;
+  }
+
+  a:hover {
+    color: var(--snow);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--frost);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 760px) {
+    padding-top: 20px;
+
+    nav {
+      margin-bottom: 18px;
+    }
+
+    h1 {
+      font-size: var(--text-2xl);
+    }
+
+    h2 {
+      margin-top: 40px;
+      font-size: var(--text-xl);
+    }
+  }
+}
+
+.coverage {
+  width: 100%;
+  max-width: 26rem;
+  margin: 4px 0 16px;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-dim);
+    text-align: start;
+    vertical-align: baseline;
+  }
+
+  th[scope='row'] {
+    padding-right: 16px;
+    font-weight: inherit;
+  }
+
+  thead th {
+    color: var(--glacier-medium);
+    font: var(--font-weight-mono-label) var(--text-xs) / 1.4 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  td,
+  thead th:last-child {
+    text-align: end;
+  }
+
+  td {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}

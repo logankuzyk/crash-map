@@ -19,11 +19,11 @@ export function createPages(edition: Edition, words: Words): Record<string, Page
   return {
     '/404.html': {
       body: (
-        <main>
+        <main className="page">
           <h1>{not_found.title}</h1>
           <p>{not_found.text}</p>
           <p>
-            <a href="/">{not_found.link}</a>
+            <a href="/">{site.open_map}</a>
           </p>
         </main>
       ),

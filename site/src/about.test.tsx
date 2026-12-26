@@ -47,3 +47,9 @@ test.each([7, 6])('rejects a last-year count of %s when 2021 had 7 crashes', (la
     ),
   ).toThrow('2021 must have fewer default-view crashes than 2023')
 })
+
+test('links back to the map', () => {
+  const html = renderToStaticMarkup(<About edition={fixture} words={words} />)
+
+  expect(html).toContain(`<a href="/">${words.site.open_map}</a>`)
+})

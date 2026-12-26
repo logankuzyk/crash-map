@@ -176,7 +176,7 @@ const SHAPE = {
     title: PLAIN,
     view: PLAIN,
   },
-  not_found: { link: PLAIN, text: PLAIN, title: PLAIN },
+  not_found: { text: PLAIN, title: PLAIN },
   search: {
     also_street: ['municipality', 'street'],
     clear: PLAIN,
@@ -201,7 +201,7 @@ const SHAPE = {
     where: ['what', 'place'],
     whole_street: ['street'],
   },
-  site: { name: PLAIN, preview_alt: PLAIN, tagline: PLAIN },
+  site: { name: PLAIN, open_map: PLAIN, preview_alt: PLAIN, tagline: PLAIN },
 } as const
 
 export type Words = WordsOf<typeof SHAPE>
