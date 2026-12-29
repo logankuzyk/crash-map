@@ -74,7 +74,7 @@ function prerender(dataDir: string): Plugin {
   const edition = JSON.parse(readFileSync(resolve(dataDir, 'edition.json'), 'utf8')) as Edition
   return {
     name: 'prerender',
-    transformIndexHtml(html, { bundle, path }) {
+    transformIndexHtml(html, { path }) {
       const words = readWords()
       const page = createPages(edition, words)[path]
       if (!page) return
@@ -83,23 +83,10 @@ function prerender(dataDir: string): Plugin {
         injectTo: 'head',
         tag: 'meta',
       })
-      const tags: HtmlTagDescriptor[] = [
+      const tags = [
         { children: renderToStaticMarkup(page.title), injectTo: 'head', tag: 'title' },
         meta({ content: page.description, name: 'description' }),
-      ]
-      // deck.gl first imports this tiny module when the crashes arrive. Save that round trip.
-      if (path === '/index.html' && bundle) {
-        const device = Object.values(bundle).find(
-          (file) => file.type === 'chunk' && file.name === 'webgl-device',
-        )
-        if (device) {
-          tags.push({
-            attrs: { href: `/${device.fileName}`, rel: 'modulepreload' },
-            injectTo: 'head',
-            tag: 'link',
-          })
-        }
-      }
+      ] satisfies HtmlTagDescriptor[]
       if (page.address === undefined) {
         return { html: fill(html), tags: [...tags, meta({ content: 'noindex', name: 'robots' })] }
       }

@@ -8,6 +8,10 @@ import { columns } from './columns'
 import { coreRadius, lightData, type locations, nearest, radiusScale } from './lights'
 import { LABELS_START } from './style'
 
+// deck.gl asks for this once it starts, which is after the crashes arrive. Asking now, by the same
+// path, saves that round trip. deck.gl reports it if it can't load.
+import('../../../node_modules/@luma.gl/webgl/dist/adapter/webgl-device.js').catch(() => {})
+
 type UnderLabels = { beforeId: string }
 
 class Glow extends ScatterplotLayer<unknown, DataFilterExtensionProps & UnderLabels> {
