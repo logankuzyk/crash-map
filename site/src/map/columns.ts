@@ -90,10 +90,10 @@ export function columns(points: Points, counts: Uint32Array) {
     })
     const raised = rise > 0.5
     const placed: { half: number; id: number; x: number; y: number }[] = []
-    function pick(x: number, y: number) {
-      const hit = columnHit(view, data, radius, (id) => scale * heightFor(id), x, y)
-      if (hit !== undefined) return hit
-      return placed.find((p) => Math.abs(x - p.x) < p.half && Math.abs(y - p.y) < 8)?.id
+    function pick(x: number, y: number, tolerance: number) {
+      const label = placed.find((p) => Math.abs(x - p.x) < p.half && Math.abs(y - p.y) < 8)
+      const elevation = (id: number) => scale * heightFor(id)
+      return columnHit(view, data, radius, elevation, x, y, tolerance, label?.id)
     }
     if (zoom <= 14.8) return { layers: bars, pick }
     const labels = data

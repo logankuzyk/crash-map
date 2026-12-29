@@ -95,7 +95,7 @@ export function addLights(
   })
   map.addControl(overlay as unknown as IControl)
   let drawColumns: ReturnType<typeof columns>
-  let pickColumn: ((x: number, y: number) => number | undefined) | undefined
+  let pickColumn: ReturnType<typeof drawColumns>['pick'] | undefined
   let counts: Uint32Array
   let top: number
   let data: ReturnType<typeof lightData>
@@ -163,7 +163,9 @@ export function addLights(
 
   map.on('click', (event) => {
     const { x, y } = event.point
-    const hit = pickColumn?.(x, y)
+    const pointer = event.originalEvent
+    const touch = 'pointerType' in pointer && pointer.pointerType === 'touch'
+    const hit = pickColumn?.(x, y, touch ? 16 : 8)
     if (hit !== undefined) return pick(hit)
     pick(nearest(points, counts, MercatorCoordinate.fromLngLat(event.lngLat), map.getZoom(), top))
   })
