@@ -238,16 +238,8 @@ test('keeps a package name in a title from mentioning anyone', async () => {
 
   await draft()
 
-  expect(release().notes).toContain('- chore: Bump `@types/node` and `@ui-sdk/core` (#1)')
-})
-
-test('leaves code in a title alone', async () => {
-  tag('v1.0.0')
-  change(1, 'docs: Use `hello @someone world` with @types/node')
-
-  await draft()
-
-  expect(release().notes).toContain('- docs: Use `hello @someone world` with `@types/node` (#1)')
+  // An invisible character follows each @.
+  expect(release().notes).toContain('- chore: Bump @\u2060types/node and `@\u2060ui-sdk/core` (#1)')
 })
 
 test('shows the draft, and creates it only on yes', async () => {

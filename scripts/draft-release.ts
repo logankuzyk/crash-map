@@ -162,12 +162,12 @@ function nextVersion(last: Release | undefined, titles: string[]): string {
   return `v${major}.${minor}.${patch + 1}`
 }
 
-/** A package such as @types/node in a title would mention a GitHub user in the notes. */
+/**
+ * A package such as @types/node in a title would mention a GitHub user in the notes. An invisible
+ * character after the @ stops that, inside code or out of it.
+ */
 function quiet(title: string): string {
-  // Code spans come first, so what they hold is left alone.
-  return title.replace(/(`+).*?\1|(?<!\w)@[\w./-]*\w/g, (found, code) =>
-    code ? found : `\`${found}\``,
-  )
+  return title.replace(/@(?=\w)/g, '@\u2060')
 }
 
 if (process.argv[1] === import.meta.filename) {
