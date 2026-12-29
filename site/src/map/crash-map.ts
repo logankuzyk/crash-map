@@ -10,7 +10,7 @@ import type { SearchTarget } from '../search'
 import type { Bounds } from './bounds'
 import { fadeTop, scaleTop } from './frost'
 import { type CoveredEdges, groundInView, type InView, locateInView } from './in-view'
-import { locations } from './lights'
+import { locations, spreadReach } from './lights'
 import { ABOVE_SHEET, limitedBearing, limits, shifted } from './limits'
 import type { addLights } from './overlay'
 import { followPosition, type Position } from './position'
@@ -48,8 +48,8 @@ export interface MapOptions {
   backgroundMap: string
   /** What the menu covers as the map opens. */
   covered?: CoveredEdges
-  /** What the address asked for. The map opens on it without the opening motion, with its
-   * position in the middle of what the menu leaves, or else on its Location. */
+  /** What the address asked for. The map opens with its position in the middle of what the menu
+   * leaves, or else on its Location, and the lights spread from there. */
   link?: View
   onInView?: (view: InView) => void
   /** The browser took back the graphics memory and gave it out again. MapLibre redraws its own
@@ -106,6 +106,8 @@ export class CrashMap {
   private linked?: { bearing: number; latitude: number; longitude: number; zoom: number }
   private lookedAt = -Infinity
   private readonly opening = new AbortController()
+  /** Where the opening spreads from, if a link gave it. */
+  private readonly origin?: { latitude: number; longitude: number }
   private panelShift = 0
   private readonly position: ReturnType<typeof followPosition>
   private scaleFrame = 0
@@ -131,6 +133,7 @@ export class CrashMap {
     const { view } = options
     const link = view ? undefined : options.link
     const at = link?.position ?? (link?.location ? { ...link.location, zoom: STREET } : undefined)
+    this.origin = at
     this.covered = options.covered ?? {}
     const { constrain, minZoom } = limits(
       container.clientWidth,
@@ -177,7 +180,7 @@ export class CrashMap {
       },
     )
     if (view?.here) this.mark(view.here.at, view.here.label)
-    if (view || link) this.opening.abort()
+    if (view) this.opening.abort()
     if (at) this.hold({ ...at, bearing: link!.turn ?? 0 })
     if (view ? view.atStart : !at) this.startedAt = this.camera()
     this.map.on('webglcontextrestored', () => options.onLost?.(this.save()))
@@ -298,6 +301,7 @@ export class CrashMap {
     this.top = scaleTop(Uint32Array.from(view.locations, (i) => counts[i]!))
     this.lights?.setCounts(counts, this.top)
     this.options.onScale?.(this.top)
+    return view
   }
 
   /**
@@ -325,7 +329,7 @@ export class CrashMap {
 
   /** Attach the overlay once the crash file and deck.gl have both arrived. */
   showCrashes(add: typeof addLights, crashes: Crashes, counts: Uint32Array) {
-    const points = locations(crashes)
+    const points = locations(crashes, this.origin)
     this.crashes = { counts, found: new Uint32Array(counts.length), points }
     this.lights = add(
       this.map,
@@ -338,13 +342,16 @@ export class CrashMap {
     )
     const play =
       !this.opening.signal.aborted && !matchMedia('(prefers-reduced-motion: reduce)').matches
-    this.setCounts(counts)
+    const view = this.setCounts(counts)!
     if (!play) return this.opening.abort()
+    const { end, start: from } = this.origin
+      ? spreadReach(points.distance, counts, view.locations)
+      : { end: 45.2, start: 0.2 }
     const start = performance.now()
     const tick = () => {
       const t = (performance.now() - start) / 2600
       if (t >= 1) return this.skip()
-      this.lights?.showWithin(0.2 + 45 * t ** 2.2)
+      this.lights?.showWithin(from + (end - from) * t ** 2.2)
       this.frame = requestAnimationFrame(tick)
     }
     tick()

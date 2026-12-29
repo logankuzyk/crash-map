@@ -1,10 +1,13 @@
 import { WebMercatorViewport } from '@deck.gl/core'
+import { DataFilterExtension, type DataFilterExtensionProps } from '@deck.gl/extensions'
 import { ColumnLayer, TextLayer } from '@deck.gl/layers'
 import type { Map } from 'maplibre-gl'
 
 import { columnHit } from './column-hit'
 import { coreRadius, type locations } from './lights'
 import { LABELS_START } from './style'
+
+const reveal = new DataFilterExtension({ filterSize: 1 })
 
 type Points = ReturnType<typeof locations>
 type Column = {
@@ -62,14 +65,16 @@ export function columns(points: Points, counts: Uint32Array) {
     const radius = (2.5 + 6.5 * Math.min(1, Math.max(0, (zoom - 13) / 3.5))) / 2 ** zoom
     const bars =
       rise > 0 &&
-      new ColumnLayer<Column, { beforeId: string }>({
+      new ColumnLayer<Column, DataFilterExtensionProps<Column> & { beforeId: string }>({
         angle: 30,
         beforeId: LABELS_START,
         data,
         diskResolution: 6,
         elevationScale: scale,
+        extensions: [reveal],
         getElevation: (d) => heightFor(d.id),
         getFillColor: ({ id }) => [colours[id * 4]!, colours[id * 4 + 1]!, colours[id * 4 + 2]!],
+        getFilterValue: ({ id }) => points.distance[id]!,
         getPosition: (d) => d.at,
         id: 'columns',
         material: { ambient: 0.62, diffuse: 0.5, shininess: 12, specularColor: [40, 48, 60] },
@@ -95,8 +100,7 @@ export function columns(points: Points, counts: Uint32Array) {
       const elevation = (id: number) => scale * heightFor(id)
       return columnHit(view, data, radius, elevation, x, y, tolerance, label?.id)
     }
-    if (zoom <= 14.8) return { layers: bars, pick }
-    const labels = data
+    const labels = (zoom > 14.8 ? data : [])
       .filter((d) => counts[d.id]! > 2 && bounds.contains(d.at))
       .sort((a, b) => counts[b.id]! - counts[a.id]!)
       .slice(0, 500)
@@ -113,17 +117,20 @@ export function columns(points: Points, counts: Uint32Array) {
             return []
           placed.push({ half, hitHalf: text.length * 3.6 + 2, id: d.id, x, y })
         }
-        return [{ at, offset, text }]
+        return [{ at, id: d.id, offset, text }]
       })
-    const layers = [
-      bars,
-      new TextLayer<(typeof labels)[number]>({
+    type Label = (typeof labels)[number]
+    const numbers =
+      zoom > 14.8 &&
+      new TextLayer<Label, DataFilterExtensionProps<Label>>({
         characterSet: '0123456789,',
         data: labels,
+        extensions: [reveal],
         fontFamily: 'Geist Variable',
         fontSettings: { sdf: true },
         fontWeight: 600,
         getColor: [236, 239, 244],
+        getFilterValue: ({ id }) => points.distance[id]!,
         getPixelOffset: (d) => [0, d.offset],
         getPosition: (d) => d.at,
         getSize: 12,
@@ -132,8 +139,15 @@ export function columns(points: Points, counts: Uint32Array) {
         outlineColor: [5, 7, 10, 230],
         outlineWidth: 3,
         parameters: { depthCompare: 'always', depthWriteEnabled: false },
-      }),
-    ]
+      })
+    /** The columns and counts up to this many kilometres out, or all of them. */
+    function layers(within?: number) {
+      const filter = {
+        filterEnabled: within !== undefined,
+        filterRange: [-1, within ?? 1] as [number, number],
+      }
+      return [bars && bars.clone(filter), numbers && numbers.clone(filter)]
+    }
     return { layers, pick }
   }
 }
