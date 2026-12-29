@@ -3,8 +3,24 @@ import { MercatorCoordinate } from 'maplibre-gl'
 import type { Crashes } from '../crashes'
 import { colour } from './frost'
 
-/** Fixed for the Edition. Keep the file's indices even for unlit Locations. */
-export function locations({ latitudes, longitudes }: Pick<Crashes, 'latitudes' | 'longitudes'>) {
+/** The lights are fully bright this far inside the moving edge. */
+export const FULL = 0.72
+
+/** How many kilometres the opening covers, to end on the last light in view. */
+export function spreadReach(distance: Float32Array, counts: Uint32Array, visible: Uint32Array) {
+  // With no more than one light in view, still spread down the street.
+  let last = 0.2
+  for (const id of visible) if (counts[id]) last = Math.max(last, distance[id]!)
+  return last / FULL
+}
+
+/** Fixed for the map. Keep the file's indices even for unlit Locations. */
+export function locations(
+  { latitudes, longitudes }: Pick<Crashes, 'latitudes' | 'longitudes'>,
+  origin?: { latitude: number; longitude: number },
+) {
+  const { latitude, longitude } = origin ?? { latitude: 49.2827, longitude: -123.1187 }
+  const east = origin ? 111 * Math.cos((latitude * Math.PI) / 180) : 72.6
   const length = latitudes.length
   const positions = new Float64Array(length * 2)
   const x = new Float64Array(length)
@@ -18,8 +34,8 @@ export function locations({ latitudes, longitudes }: Pick<Crashes, 'latitudes' |
     const point = MercatorCoordinate.fromLngLat([lon, lat])
     x[i] = point.x
     y[i] = point.y
-    // Approximate kilometres from downtown Vancouver.
-    distance[i] = Math.hypot((lon + 123.1187) * 72.6, (lat - 49.2827) * 111)
+    // Approximate kilometres from the link, or downtown Vancouver.
+    distance[i] = Math.hypot((lon - longitude) * east, (lat - latitude) * 111)
   }
   return { distance, positions, x, y }
 }

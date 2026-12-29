@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 
 import { colour, countAt, fadeTop, scaleTop } from './frost'
-import { lightData, locations, nearest } from './lights'
+import { lightData, locations, nearest, spreadReach } from './lights'
 
 test('white follows the busiest Locations, ignoring zeros and rare extremes', () => {
   expect(scaleTop(new Uint32Array())).toBe(20)
@@ -43,4 +43,21 @@ test('the fading scale uses whole Crash counts and keeps the white floor', () =>
   expect(fadeTop(300, 20, 0.5)).toBe(77)
   expect(fadeTop(300, 20, 1)).toBe(20)
   expect(colour(4999, 5000)).not.toEqual(colour(5000, 5000))
+})
+
+test('distance starts at the link and follows its latitude', () => {
+  const north = locations(
+    {
+      latitudes: new Int32Array([60000000, 60000000, 59000000]),
+      longitudes: new Int32Array([-130000000, -129000000, -130000000]),
+    },
+    { latitude: 60, longitude: -130 },
+  )
+  expect([...north.distance]).toEqual([0, 55.5, 111])
+})
+
+test('a linked spread reaches the last lit Location in view as the soft edge passes', () => {
+  const distance = new Float32Array([0, 0.5, 2, 100])
+  const reach = spreadReach(distance, new Uint32Array([1, 1, 0, 1]), new Uint32Array([0, 1, 2]))
+  expect(reach * 0.72).toBeCloseTo(0.5)
 })
