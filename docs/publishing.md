@@ -54,7 +54,7 @@ npm run publish-site
 
 It stops unless the checkout is clean, the commit has a release, the data is in the shared folder, and the background map is uploaded and readable by the site. Then it builds, lists the files, says which version, commit, Edition, data folder and map address it is about to publish, and asks. Only `y` or `yes` publishes. Cloudflare records the version as the Worker version's tag, and the version and commit as its message.
 
-If `main` has moved on since the release you want, publish from its tag:
+If `main` has moved on since the release you want, publish from its tag. This works for releases made since `npm run draft-release` was added ([older ones](#go-back)):
 
 ```bash
 git fetch --tags
@@ -164,6 +164,6 @@ npx wrangler@4.177.0 rollback <version ID> --message "Back to v1.1.0"
 
 A version keeps its own data and map address, so it works as long as its map file is still in the bucket.
 
-If Cloudflare no longer has it, [publish from the release's tag](#publish-the-site). That builds the old code with the data as it is now, which it may not be able to read. It can't be done for `v1.0.0`, whose `publish-site` only publishes `main`.
+If Cloudflare no longer has it, [publish from the release's tag](#publish-the-site). That builds the old code with the data as it is now, which it may not be able to read. It can't be done for `v1.0.0`, or for any release made before `npm run draft-release` was in `main`: their `publish-site` only publishes the tip of `main`, and records no version. For one of those, use Cloudflare's rollback, or revert the changes since it on `main` and release that.
 
 A rollback lasts until the next publish. To fix it for good, revert the change, merge it into `main`, release it and publish.

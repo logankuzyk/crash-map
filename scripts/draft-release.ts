@@ -164,7 +164,10 @@ function nextVersion(last: Release | undefined, titles: string[]): string {
 
 /** A package such as @types/node in a title would mention a GitHub user in the notes. */
 function quiet(title: string): string {
-  return title.replace(/(?<![\w`])@[\w./-]*\w/g, '`$&`')
+  // Code spans come first, so what they hold is left alone.
+  return title.replace(/(`+).*?\1|(?<!\w)@[\w./-]*\w/g, (found, code) =>
+    code ? found : `\`${found}\``,
+  )
 }
 
 if (process.argv[1] === import.meta.filename) {
