@@ -146,10 +146,10 @@ test('opens a link, and picks its Location on the map', async ({ isMobile, page 
   await expect(heading).toBeVisible()
 })
 
-async function holdCrashes(page: Page) {
+async function holdRequest(page: Page, url: RegExp) {
   let release = () => {}
   const held = new Promise<void>((resolve) => (release = resolve))
-  await page.route(/crashes.*\.gz/, async (route) => {
+  await page.route(url, async (route) => {
     await held
     await route.continue()
   })
@@ -163,7 +163,7 @@ test('starts the background map without waiting for crashes or downloading a sep
   const header = page.waitForRequest(/bc\.pmtiles/)
   const device = page.waitForRequest(/webgl-device-.*\.js/)
   const crashes = page.waitForRequest(/crashes.*\.gz/)
-  const release = await holdCrashes(page)
+  const release = await holdRequest(page, /crashes.*\.gz/)
   await page.goto('/', { waitUntil: 'domcontentloaded' })
   await Promise.all([header, crashes, device])
   expect((await worker).url()).toMatch(/^blob:/)
@@ -178,7 +178,7 @@ test('keeps the map still when the panel folds before the crashes arrive', async
 }) => {
   test.skip(isMobile)
   await page.setViewportSize({ height: 860, width: 1920 })
-  const arrive = await holdCrashes(page)
+  const arrive = await holdRequest(page, /crashes.*\.gz/)
   await page.goto(`/?at=${place.at},16&flat=1`)
   // The map has opened, with the panel still wide.
   await expect(page.getByRole('button', { name: words.location.use })).toBeVisible()
@@ -225,3 +225,23 @@ test('shows the not-found page for a wrong address', async ({ errors, page }) =>
   await page.getByRole('main').getByRole('link').click()
   await expect(loaded(page)).toBeVisible()
 })
+
+for (const offset of [36, 54]) {
+  test(`chooses a Location ${offset}px above its base in 3D`, async ({ isMobile, page }) => {
+    // Exercise the first click while deck.gl is still starting.
+    const release = offset === 36 ? await holdRequest(page, /webgl-device-.*\.js/) : undefined
+    await page.goto(`/?at=${place.at},16&tilt=55`)
+    await expect(loaded(page)).toBeVisible()
+    // The six-Crash column rises 43px. Try its upper face and the count above it.
+    const { height, width } = page.viewportSize()!
+    const sheet = isMobile && (await page.getByRole('dialog', { name: map.sheet }).boundingBox())
+    if (sheet) await page.touchscreen.tap(width / 2, sheet.y / 2 - offset)
+    else {
+      const panel = (await page.getByRole('complementary').boundingBox())!
+      // Perspective tips the column a few pixels away from the centre of the canvas.
+      await page.mouse.click((width + panel.x + panel.width) / 2 + 5, height / 2 - offset)
+    }
+    release?.()
+    await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+  })
+}
