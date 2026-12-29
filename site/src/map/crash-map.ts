@@ -7,17 +7,16 @@ import workerSource from 'maplibre-gl/dist/maplibre-gl-worker.mjs?raw'
 import type { Crashes } from '../crashes'
 import { MAX_TILT, type View, ZOOM } from '../links'
 import type { SearchTarget } from '../search'
+import type { Bounds } from './bounds'
 import { fadeTop, scaleTop } from './frost'
 import { type CoveredEdges, groundInView, type InView, locateInView } from './in-view'
 import { locations } from './lights'
+import { limits } from './limits'
 import type { addLights } from './overlay'
 import { followPosition, type Position } from './position'
 import { backgroundStyle, SOURCE } from './style'
 import { PROTOCOL, tileProtocol } from './tiles'
 import { followZoom, START } from './tilt'
-
-/** West, south, east and north. */
-export type Bounds = [number, number, number, number]
 
 /** The whole of Vancouver, which the map opens on. */
 export const VANCOUVER: Bounds = [-123.235, 49.195, -123.015, 49.32]
@@ -133,6 +132,11 @@ export class CrashMap {
     const link = view ? undefined : options.link
     const at = link?.position ?? (link?.location ? { ...link.location, zoom: STREET } : undefined)
     this.covered = options.covered ?? {}
+    const { constrain, minZoom } = limits(
+      container.clientWidth,
+      container.clientHeight,
+      this.padding(),
+    )
     this.map = new MapLibre({
       attributionControl: false,
       ...(view
@@ -142,12 +146,12 @@ export class CrashMap {
           : { bounds: VANCOUVER, fitBoundsOptions: { padding: around(options.covered) } }),
       container,
       locale: { 'Map.Title': options.title },
-      maxBounds: [-175, 25, -75, 74],
       maxPitch: MAX_TILT,
       maxZoom: ZOOM.max,
-      minZoom: ZOOM.min,
+      minZoom,
       pixelRatio: Math.min(devicePixelRatio, 2),
       style: backgroundStyle(tiles),
+      transformConstrain: constrain,
     })
     this.view = followZoom(
       this.map,
@@ -158,6 +162,7 @@ export class CrashMap {
             hand: at && link.tilt !== undefined ? { pitch: link.tilt, zoom: at.zoom } : undefined,
           },
     )
+    this.map.on('resize', () => this.resizeLimits())
     this.position = followPosition(
       {
         getCenter: () => this.map.getCenter(),
@@ -295,9 +300,10 @@ export class CrashMap {
     const { folded, left: previous } = this.covered
     const folding = folded !== covered.folded
     this.covered = covered
+    const fitting = this.resizeLimits()
     // What the menu covers is only known for sure once it has its words and counts.
-    if (this.linked) this.place()
-    else if (!folding && previous && covered.left && previous !== covered.left) {
+    if (!fitting && this.linked) this.place()
+    else if (!fitting && !folding && previous && covered.left && previous !== covered.left) {
       // Don't interrupt a flight from search.
       this.panelShift += (previous - covered.left) / 2
       if (this.map.isMoving()) this.map.once('moveend', this.shiftMap)
@@ -451,6 +457,21 @@ export class CrashMap {
       if (t < 1) this.scaleFrame = requestAnimationFrame(tick)
     }
     tick(start)
+  }
+
+  private resizeLimits() {
+    const { map } = this
+    const { clientHeight, clientWidth } = map.getContainer()
+    const { constrain, minZoom } = limits(clientWidth, clientHeight, this.padding())
+    // A link rounds zoom to two decimal places. Keep a whole-province view through a resize.
+    const fitting = map.getZoom() <= map.getMinZoom() + 0.005
+    map.setTransformConstrain(constrain)
+    map.setMinZoom(minZoom)
+    if (fitting || map.getZoom() <= minZoom) {
+      map.jumpTo({ bearing: 0, zoom: minZoom }, { search: true })
+      return true
+    }
+    return false
   }
 
   private settle = () => {

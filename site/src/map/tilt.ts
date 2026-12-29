@@ -46,9 +46,14 @@ export function followZoom(
   let flat = !tilt.depth
   let manual = false
   let animation = 0
-  map.setTransformCameraUpdate(({ pitch, zoom }) => {
+  map.setTransformCameraUpdate(({ bearing, pitch, zoom }) => {
     if (!tilt.depth) return { bearing: 0, pitch: tilt.pitch(zoom) }
-    return { pitch: manual && zoom > START ? pitch : tilt.pitch(zoom) }
+    // Bring north back up over the last zoom level so the whole province fits.
+    const turn = 180 * Math.max(0, zoom - map.getMinZoom())
+    return {
+      bearing: Math.max(-turn, Math.min(turn, bearing)),
+      pitch: manual && zoom > START ? pitch : tilt.pitch(zoom),
+    }
   })
   map.on('pitchstart', (event) => {
     manual = !!event.originalEvent

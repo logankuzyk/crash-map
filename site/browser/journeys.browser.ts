@@ -246,3 +246,43 @@ for (const offset of [30, 36, 54]) {
     await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
   })
 }
+
+test('an old wide link stops at BC and stays there through a drag and resize', async ({
+  isMobile,
+  page,
+}) => {
+  await page.goto('/?at=54,-125,3')
+  await expect(loaded(page)).toBeVisible()
+  const position = () => new URL(page.url()).searchParams.get('at')
+  const zoom = () => Number(position()?.split(',')[2])
+  await expect.poll(zoom).toBe(isMobile ? 3.37 : 4.51)
+  const at = position()
+  const { height, width } = page.viewportSize()!
+  await page.mouse.move(width * 0.8, height / 2)
+  await page.mouse.wheel(0, 1500)
+  await page.mouse.down()
+  await page.mouse.move(width * 0.5, height * 0.4, { steps: 5 })
+  await page.mouse.up()
+  // Flush the address waiting for the last movement to settle.
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  expect(position()).toBe(at)
+
+  await page.setViewportSize(isMobile ? { height: 390, width: 844 } : { height: 1080, width: 1920 })
+  if (isMobile) {
+    await expect.poll(zoom).toBeCloseTo(2.8, 1)
+  } else {
+    await expect.poll(zoom).toBe(5.12)
+    await page.getByRole('button', { name: map.fold }).click()
+    await expect.poll(zoom).toBeGreaterThan(5.12)
+    await page.getByRole('button', { name: map.open }).click()
+    await expect.poll(zoom).toBe(5.12)
+  }
+})
+
+test('a BC Highlight fits the province after a close-up', async ({ isMobile, page }) => {
+  await page.goto('/?at=49,-123,15')
+  await expect(loaded(page)).toBeVisible()
+  await page.getByRole('combobox').click()
+  await page.getByRole('option', { name: /Animal crashes in BC/ }).click()
+  await expect(page).toHaveURL(isMobile ? /at=[^&]+,-126\.565,3\.37/ : /at=[^&]+,-126\.565,4\.51/)
+})

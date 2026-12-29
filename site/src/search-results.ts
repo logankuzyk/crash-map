@@ -3,6 +3,7 @@ import words from '@words'
 
 import type { Crashes } from './crashes'
 import { CRASH_TYPES, DEFAULT_FILTERS, type FilterState, INVOLVED, TIMES } from './filters'
+import { BC } from './map/bounds'
 import { locationName, type Names } from './names'
 import type { Place, SearchResult, SearchTarget, TypedResult } from './search'
 import { fill } from './words-shape'
@@ -31,7 +32,10 @@ export const suggestions: SearchRow[] = highlights.map(({ filters, id, line, tar
     line,
     target: bounds
       ? {
-          bounds: [bounds[0]! / 1e6, bounds[1]! / 1e6, bounds[2]! / 1e6, bounds[3]! / 1e6],
+          bounds:
+            target.name === 'BC'
+              ? BC
+              : [bounds[0]! / 1e6, bounds[1]! / 1e6, bounds[2]! / 1e6, bounds[3]! / 1e6],
           kind: 'area',
         }
       : { kind: 'coordinates', latitude: target.latitude!, longitude: target.longitude! },
