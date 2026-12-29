@@ -31,3 +31,30 @@ test('street zoom reaches the edges but stops a drag past BC', () => {
   }
   expect(constrain(new LngLat(-90, 30), 15.5).center.lng).toBeLessThan(-113)
 })
+
+test.each([
+  [6, 90, 0, -248],
+  [7, 0, -248, 0],
+  [8, 180, 248, 0],
+])('Fernie can sit in the middle at zoom %i and bearing %i', (zoom, bearing, dx, dy) => {
+  const { constrain } = limits(
+    1440,
+    900,
+    { bottom: 10, left: 506, right: 10, top: 10 },
+    () => bearing,
+  )
+  const point = MercatorCoordinate.fromLngLat([-115.063, 49.504])
+  const world = 512 * 2 ** zoom
+  const center = new MercatorCoordinate(point.x + dx / world, point.y + dy / world).toLngLat()
+  expect(constrain(center, zoom).center).toEqual(center)
+})
+
+test.each([5, 6, 7])('Victoria can rise clear of a half-open sheet at zoom %i', (zoom) => {
+  const { constrain } = limits(390, 844, { bottom: 123, left: 10, right: 10, top: 64 })
+  const victoria = MercatorCoordinate.fromLngLat([-123.3656, 48.4284])
+  const center = new MercatorCoordinate(
+    victoria.x,
+    victoria.y + (844 * 0.15) / (512 * 2 ** zoom),
+  ).toLngLat()
+  expect(constrain(center, zoom).center).toEqual(center)
+})

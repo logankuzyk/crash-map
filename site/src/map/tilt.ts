@@ -1,5 +1,7 @@
 import type { Map } from 'maplibre-gl'
 
+import { limitedBearing } from './limits'
+
 export const START = 12.8
 const END = 14.6
 
@@ -48,10 +50,8 @@ export function followZoom(
   let animation = 0
   map.setTransformCameraUpdate(({ bearing, pitch, zoom }) => {
     if (!tilt.depth) return { bearing: 0, pitch: tilt.pitch(zoom) }
-    // Bring north back up over the last zoom level so the whole province fits.
-    const turn = 180 * Math.max(0, zoom - map.getMinZoom())
     return {
-      bearing: Math.max(-turn, Math.min(turn, bearing)),
+      bearing: limitedBearing(bearing, zoom, map.getMinZoom()),
       pitch: manual && zoom > START ? pitch : tilt.pitch(zoom),
     }
   })

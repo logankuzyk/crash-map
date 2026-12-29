@@ -1,7 +1,10 @@
 // The main journeys, to show the site as a whole still works. The rules have unit tests.
 import AxeBuilder from '@axe-core/playwright'
 import { test as base, expect, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { gunzipSync } from 'node:zlib'
 
+import { readCrashes } from '../src/crashes.ts'
 import { fill } from '../src/words-shape.ts'
 import { readWords } from '../words-file.ts'
 
@@ -285,4 +288,87 @@ test('a BC Highlight fits the province after a close-up', async ({ isMobile, pag
   await page.getByRole('combobox').click()
   await page.getByRole('option', { name: /Animal crashes in BC/ }).click()
   await expect(page).toHaveURL(isMobile ? /at=[^&]+,-126\.565,3\.37/ : /at=[^&]+,-126\.565,4\.51/)
+})
+
+function at(page: Page) {
+  return new URL(page.url()).searchParams.get('at')?.split(',').map(Number)
+}
+
+test('dragging east and reopening the address keeps the same middle', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile)
+  await page.setViewportSize({ height: 900, width: 1440 })
+  await page.goto('/?at=49.6,-117,7')
+  await expect(loaded(page)).toBeVisible()
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(1300, 400)
+    await page.mouse.down()
+    await page.mouse.move(650, 400, { steps: 6 })
+    await page.mouse.up()
+  }
+  await expect.poll(() => at(page)?.[1]).toBeGreaterThan(-117)
+  const dragged = page.url()
+  await page.reload()
+  await expect(loaded(page)).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  expect(page.url()).toBe(dragged)
+})
+
+test('tapping a Victoria Location brings it above the half-open sheet', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(!isMobile)
+  // Move the fixture's first Location to Victoria.
+  await page.route(/crashes.*\.gz/, async (route) => {
+    const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
+    const { latitudes, longitudes } = await readCrashes(bytes.buffer)
+    longitudes[0] = -123_365_600
+    latitudes[0] = 48_428_400
+    await route.fulfill({ body: Buffer.from(bytes) })
+  })
+  await page.goto('/?at=48.6,-123.3656,6')
+  await expect(loaded(page)).toBeVisible()
+  const sheet = page.getByRole('dialog', { name: map.sheet })
+  const middle = (await sheet.boundingBox())!.y / 2
+  const y = (lat: number) =>
+    (Math.asinh(Math.tan((lat * Math.PI) / 180)) * 512 * 2 ** 6) / (2 * Math.PI)
+  // The details can make the folded sheet taller, so this gives an upper bound on y.
+  const locationY = () => middle + y(at(page)![0]!) - y(48.4284)
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    await page.touchscreen.tap(195, locationY())
+    await expect(page.getByRole('heading', { name: place.name })).toBeVisible({ timeout: 500 })
+  }).toPass({ timeout: 5000 })
+  await expect.poll(locationY).toBeLessThan((await sheet.boundingBox())!.y - 40)
+})
+
+test('changing the folded sheet during a flight still reaches the second Location', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(!isMobile)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.setViewportSize({ height: 390, width: 844 })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  async function choose(name: string) {
+    const box = page.getByRole('combobox')
+    await box.click()
+    await box.fill('')
+    await page.getByRole('option', { name }).click()
+    // Both fixture suggestions share a name. Simulate the row changing height during the second flight.
+    if (name === 'Most crashes anywhere')
+      await page.locator('.sheet-first-row').evaluate((el) => {
+        el.style.height = '68px'
+      })
+    await expect.poll(() => at(page)?.[2], { timeout: 8000 }).toBe(15.5)
+  }
+  await choose('Most crashes in Juniper Bay')
+  await page.mouse.move(500, 110)
+  for (let i = 0; i < 25; i++) await page.mouse.wheel(0, 900)
+  await expect.poll(() => at(page)?.[2]).toBeLessThan(3)
+  await choose('Most crashes anywhere')
 })
