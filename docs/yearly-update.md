@@ -105,7 +105,7 @@ npm run preview
 Nothing above changes the live site, and neither does merging into `main`. [publishing.md](publishing.md) has the detail.
 
 1. If you rebuilt the background map, upload it first with `npm run upload-map`, set `backgroundMapUrl` in `publishing.json` to the address it prints, and include that in the pull request.
-2. Once the pull request is merged into `main`, publish. The data published is what is in `../crash-map-data/site/` now:
+2. Once the pull request is merged into `main`, [release it](publishing.md#releases): draft, then publish the draft on GitHub. The data published next is what is in `../crash-map-data/site/` now:
 
 ```bash
 git switch main && git pull && npm ci

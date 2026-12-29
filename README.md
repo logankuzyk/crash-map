@@ -26,7 +26,7 @@ When ICBC publishes a new Edition, follow [docs/yearly-update.md](docs/yearly-up
 
 ## Publishing
 
-`npm run publish-site` builds `main` from the real data and, once you agree, puts it on Cloudflare. Only Logan runs it; merging alone changes nothing live. See [docs/publishing.md](docs/publishing.md).
+`npm run draft-release` drafts a GitHub release of what has been merged since the last one. `npm run publish-site` builds a release from the real data and, once you agree, puts it on Cloudflare. Only Logan runs them; merging alone changes nothing live. See [docs/publishing.md](docs/publishing.md).
 
 ## Words
 

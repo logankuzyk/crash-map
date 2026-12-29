@@ -10,6 +10,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "draft-release": "node scripts/draft-release.ts",
     "publish-site": "node scripts/publish-site.ts",
     "upload-map": "node scripts/upload-map.ts",
     "test": "vitest run",
