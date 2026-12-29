@@ -10,15 +10,61 @@ Only Logan publishes. Merging into `main` changes nothing on the live site, beca
 | [wrangler.jsonc](../wrangler.jsonc)   | The host's setup: the folder, the custom domain, `/about` and the 404 page   |
 | [site/headers.ts](../site/headers.ts) | The caching and security headers, written into each build as `dist/_headers` |
 
+## Releases
+
+A release is a version tag on `main`, such as `v1.2.0`, with notes on GitHub listing what changed. Merging and drafting publish nothing: you decide when a release goes out.
+
+1. Merge into `main`, once or several times.
+2. [Draft the release](#draft-a-release).
+3. Read the draft under [Releases](https://github.com/logankuzyk/crash-map/releases), edit it if you like, and press **Publish release**. That makes the tag. It doesn't change the site.
+4. [Publish the site](#publish-the-site).
+
+### Draft a release
+
+With [`gh`](https://cli.github.com) logged in:
+
+```bash
+npm run draft-release -- --dry-run
+npm run draft-release
+```
+
+It reads `main` and the tags from GitHub, whatever is checked out. It shows the version and the notes, asks, and saves a draft. A draft makes no tag.
+
+The version follows the last one, going by the [Conventional Commits](https://www.conventionalcommits.org) titles since then: a `!`, as in `feat!:`, raises the first number, a `feat` the second, and anything else the third. The notes list each PR merged into `main`, and under a phase, the PRs merged into the phase.
+
+It stops if a draft is already waiting. Publish that one, or delete it on GitHub and draft again. To release an earlier commit of `main`, name it: `npm run draft-release -- <commit>`.
+
+### The first release
+
+Once. The site that is live was published from `5d5e314`, before there were versions:
+
+```bash
+npm run draft-release -- 5d5e314
+```
+
+Publish that draft on GitHub to make `v1.0.0`. There is nothing to publish to the site: Cloudflare's record of what is live has no version, only its message, which starts with `5d5e314`.
+
 ## Publish the site
 
-On a clean, up to date `main`, after `npm ci`, with the data [built](site-data.md):
+After `npm ci`, with the data [built](site-data.md), on a clean, up to date `main` whose newest commit is released:
 
 ```bash
 npm run publish-site
 ```
 
-It stops unless `main` is checked out, clean and the same as `origin/main`, the data is in the shared folder, and the background map is uploaded and readable by the site. Then it builds, lists the files, says which commit, Edition, data folder and map address it is about to publish, and asks. Only `y` or `yes` publishes.
+It stops unless the checkout is clean, the commit has a release, the data is in the shared folder, and the background map is uploaded and readable by the site. Then it builds, lists the files, says which version, commit, Edition, data folder and map address it is about to publish, and asks. Only `y` or `yes` publishes. Cloudflare records the version as the Worker version's tag, and the version and commit as its message.
+
+If `main` has moved on since the release you want, publish from its tag:
+
+```bash
+git fetch --tags
+git switch --detach v1.1.0
+npm ci
+npm run publish-site
+git switch main
+```
+
+A new Edition needs no new release unless code changed with it: publishing the same release again builds it with the new data.
 
 It runs a pinned `npx wrangler`, so nothing is installed in the repo. To move to a newer one, change `WRANGLER` in [scripts/publish-site.ts](../scripts/publish-site.ts) and the commands on this page.
 
@@ -31,7 +77,7 @@ npm run upload-map -- --dry-run
 npm run upload-map
 ```
 
-The file is uploaded as `bc-<build date>.pmtiles`, so a new map never meets an old cached one. If a file of that name is already there, it uploads nothing, and stops if the sizes differ. Then set `backgroundMapUrl` in `publishing.json` to the address it prints, merge that into `main`, and publish. Upload first: the site must never point at a file that isn't there.
+The file is uploaded as `bc-<build date>.pmtiles`, so a new map never meets an old cached one. If a file of that name is already there, it uploads nothing, and stops if the sizes differ. Then set `backgroundMapUrl` in `publishing.json` to the address it prints, merge that into `main`, [release it](#releases) and publish. Upload first: the site must never point at a file that isn't there.
 
 Leave old maps in the bucket while you might still [go back](#go-back) to a version that reads them. Each is about 370 MB of the free 10 GB.
 
@@ -92,7 +138,7 @@ Expect `206`, `access-control-allow-origin: https://crashes.logankuzyk.com` and 
 
 ### The site
 
-- [ ] With the work merged into `main`: `git switch main && git pull && npm ci && npm run publish-site`. The first publish makes the DNS record and certificate for `crashes.logankuzyk.com`, which can take a few minutes.
+- [ ] With the work merged into `main` and [released](#releases): `git switch main && git pull && npm ci && npm run publish-site`. The first publish makes the DNS record and certificate for `crashes.logankuzyk.com`, which can take a few minutes.
 - [ ] Open the site on a computer and a phone, with the browser's console open. The map, the lights and search work, and nothing is blocked.
 - [ ] `/about` and `/about.html` both show About, and a made-up address shows "Page not found".
 - [ ] `curl -sI https://crashes.logankuzyk.com/` shows `content-security-policy`, and `cache-control: public, max-age=0, must-revalidate`.
@@ -101,12 +147,23 @@ Visitor counts come later. The policy already allows [Cloudflare Web Analytics](
 
 ## Go back
 
-To put the last version of the site back:
+To put the site back as it was before the last publish:
 
 ```bash
 npx wrangler@4.177.0 rollback
 ```
 
-It asks which [version](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) and lists each one's commit. The dashboard does the same under Workers & Pages, `crash-map`, Deployments. A version keeps its own data and map address, so it works as long as its map file is still in the bucket.
+It shows the version it will go back to, with its tag and message, and asks. To go back further, find the version tagged with the release you want and name its ID:
 
-A rollback lasts until the next publish. To fix it for good, revert the change, merge it into `main` and publish.
+```bash
+npx wrangler@4.177.0 versions list
+npx wrangler@4.177.0 rollback <version ID> --message "Back to v1.1.0"
+```
+
+`versions list` shows the last 10. The dashboard shows more, under Workers & Pages, `crash-map`, Deployments. Cloudflare can [roll back](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) to the 100 most recent versions. `v1.0.0` has no tag there: look for the message that starts with `5d5e314`.
+
+A version keeps its own data and map address, so it works as long as its map file is still in the bucket.
+
+If Cloudflare no longer has it, [publish from the release's tag](#publish-the-site). That builds the old code with the data as it is now, which it may not be able to read. It can't be done for `v1.0.0`, whose `publish-site` only publishes `main`.
+
+A rollback lasts until the next publish. To fix it for good, revert the change, merge it into `main`, release it and publish.
