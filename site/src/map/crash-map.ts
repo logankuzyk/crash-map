@@ -2,7 +2,7 @@
 // panel and the controls on the map plug in through `map`.
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { addProtocol, Map as MapLibre, Marker, setWorkerUrl } from 'maplibre-gl'
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import workerSource from 'maplibre-gl/dist/maplibre-gl-worker.mjs?raw'
 
 import type { Crashes } from '../crashes'
 import { MAX_TILT, type View, ZOOM } from '../links'
@@ -119,7 +119,9 @@ export class CrashMap {
     private readonly options: MapOptions,
   ) {
     if (!protocolAdded) {
-      setWorkerUrl(workerUrl)
+      // Tiles wait for the worker. Ship it with the map so it never queues behind the crash file.
+      // Keep one URL for the page, including any map opened again after a failure.
+      setWorkerUrl(URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' })))
       addProtocol(
         PROTOCOL,
         tileProtocol({ wait: () => (shown?.isMoving() ? WAIT_WHILE_MOVING : 0) }),

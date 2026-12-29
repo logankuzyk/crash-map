@@ -146,18 +146,39 @@ test('opens a link, and picks its Location on the map', async ({ isMobile, page 
   await expect(heading).toBeVisible()
 })
 
+async function holdCrashes(page: Page) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/crashes.*\.gz/, async (route) => {
+    await held
+    await route.continue()
+  })
+  return release
+}
+
+test('starts the background map without waiting for crashes or downloading a separate worker', async ({
+  page,
+}) => {
+  const worker = page.waitForEvent('worker')
+  const header = page.waitForRequest(/bc\.pmtiles/)
+  const device = page.waitForRequest(/webgl-device-.*\.js/)
+  const crashes = page.waitForRequest(/crashes.*\.gz/)
+  const release = await holdCrashes(page)
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await Promise.all([header, crashes, device])
+  expect((await worker).url()).toMatch(/^blob:/)
+  await expect(loaded(page)).toBeHidden()
+  release()
+  await expect(loaded(page)).toBeVisible()
+})
+
 test('keeps the map still when the panel folds before the crashes arrive', async ({
   isMobile,
   page,
 }) => {
   test.skip(isMobile)
   await page.setViewportSize({ height: 860, width: 1920 })
-  let arrive = () => {}
-  const held = new Promise<void>((resolve) => (arrive = resolve))
-  await page.route(/crashes.*\.gz/, async (route) => {
-    await held
-    await route.continue()
-  })
+  const arrive = await holdCrashes(page)
   await page.goto(`/?at=${place.at},16&flat=1`)
   // The map has opened, with the panel still wide.
   await expect(page.getByRole('button', { name: words.location.use })).toBeVisible()
