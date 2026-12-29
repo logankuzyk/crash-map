@@ -316,34 +316,45 @@ test('dragging east and reopening the address keeps the same middle', async ({
   expect(page.url()).toBe(dragged)
 })
 
-test('tapping a Victoria Location brings it above the half-open sheet', async ({
-  isMobile,
-  page,
-}) => {
-  test.skip(!isMobile)
-  // Move the fixture's first Location to Victoria.
-  await page.route(/crashes.*\.gz/, async (route) => {
-    const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
-    const { latitudes, longitudes } = await readCrashes(bytes.buffer)
-    longitudes[0] = -123_365_600
-    latitudes[0] = 48_428_400
-    await route.fulfill({ body: Buffer.from(bytes) })
+for (const [city, lat, lng, view] of [
+  ['Victoria', 48.4284, -123.3656, '48.6,-123.3656,6'],
+  ['Vancouver', 49.25, -123.1, '54,-125,3'],
+] as const) {
+  test(`tapping a ${city} Location brings it above the half-open sheet`, async ({
+    isMobile,
+    page,
+  }) => {
+    test.skip(!isMobile)
+    // Move the fixture's first Location to the city under test.
+    await page.route(/crashes.*\.gz/, async (route) => {
+      const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
+      const { latitudes, longitudes } = await readCrashes(bytes.buffer)
+      // Keep the other lights clear of the tap even at the lowest zoom.
+      longitudes.fill(-130_000_000, 1)
+      longitudes[0] = lng * 1e6
+      latitudes[0] = lat * 1e6
+      await route.fulfill({ body: Buffer.from(bytes) })
+    })
+    await page.goto(`/?at=${view}`)
+    await expect(loaded(page)).toBeVisible()
+    const sheet = page.getByRole('dialog', { name: map.sheet })
+    const middle = (await sheet.boundingBox())!.y / 2
+    const y = (latitude: number) =>
+      (Math.asinh(Math.tan((latitude * Math.PI) / 180)) * 512 * 2 ** at(page)![2]!) / (2 * Math.PI)
+    // The details can make the folded sheet taller, so this gives an upper bound on y.
+    const locationY = () => middle + y(at(page)![0]!) - y(lat)
+    await expect(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+      const [, longitude, zoom] = at(page)!
+      const x = 195 + ((lng - longitude!) * 512 * 2 ** zoom!) / 360
+      await page.touchscreen.tap(x, locationY())
+      await expect(page.getByRole('heading', { name: place.name })).toBeVisible({ timeout: 500 })
+    }).toPass({ timeout: 5000 })
+    await expect.poll(async () => (await sheet.boundingBox())!.y).toBeCloseTo(422, 0)
+    await expect(page).toHaveURL(/place=/)
+    await expect.poll(locationY).toBeLessThan(422 - 40)
   })
-  await page.goto('/?at=48.6,-123.3656,6')
-  await expect(loaded(page)).toBeVisible()
-  const sheet = page.getByRole('dialog', { name: map.sheet })
-  const middle = (await sheet.boundingBox())!.y / 2
-  const y = (lat: number) =>
-    (Math.asinh(Math.tan((lat * Math.PI) / 180)) * 512 * 2 ** 6) / (2 * Math.PI)
-  // The details can make the folded sheet taller, so this gives an upper bound on y.
-  const locationY = () => middle + y(at(page)![0]!) - y(48.4284)
-  await expect(async () => {
-    await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
-    await page.touchscreen.tap(195, locationY())
-    await expect(page.getByRole('heading', { name: place.name })).toBeVisible({ timeout: 500 })
-  }).toPass({ timeout: 5000 })
-  await expect.poll(locationY).toBeLessThan((await sheet.boundingBox())!.y - 40)
-})
+}
 
 test('changing the folded sheet during a flight still reaches the second Location', async ({
   isMobile,

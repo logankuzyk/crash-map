@@ -58,3 +58,26 @@ test.each([5, 6, 7])('Victoria can rise clear of a half-open sheet at zoom %i', 
   ).toLngLat()
   expect(constrain(center, zoom).center).toEqual(center)
 })
+
+test('a reveal uses the first zoom that leaves room above the sheet', () => {
+  const { constrain, minZoom, revealCamera } = limits(390, 844, {
+    bottom: 124,
+    left: 10,
+    right: 10,
+    top: 64,
+  })
+  const point = MercatorCoordinate.fromLngLat([-123.1, 49.25])
+  const { center, zoom } = revealCamera(point, 246, minZoom)!
+  expect(zoom).toBeGreaterThan(minZoom)
+  expect(zoom).toBeLessThan(minZoom + 1)
+  const y = (z: number) => {
+    const target = new MercatorCoordinate(point.x, point.y + 126.6 / (512 * 2 ** z))
+    const camera = MercatorCoordinate.fromLngLat(constrain(target.toLngLat(), z).center)
+    return 422 + (point.y - camera.y) * 512 * 2 ** z
+  }
+  expect(center.lng).toBeCloseTo(-123.1)
+  expect(y(zoom)).toBeCloseTo(295.4)
+  expect(y(zoom - 0.001)).toBeGreaterThan(295.4)
+  expect(revealCamera(point, 195, zoom + 0.01)).toBeUndefined()
+  expect(revealCamera(point, 195, 5)).toBeUndefined()
+})

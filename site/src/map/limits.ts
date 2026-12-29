@@ -68,5 +68,22 @@ export function limits(
     if (x === point.x && y === point.y) return { center, zoom }
     return { center: new MercatorCoordinate(x, y).toLngLat(), zoom }
   }
-  return { constrain, minZoom }
+  /** A vertical pan normally suffices. Near the limit, find the first zoom where the
+   * Location can sit above the sheet, centred horizontally. One level in reaches all of BC. */
+  function revealCamera(point: MercatorCoordinate, x: number, zoom: number) {
+    const dy = (height * (1 - ABOVE_SHEET)) / 2
+    const target = (z: number, dx = 0) => shifted(point, dx, dy, z, bearing()).toLngLat()
+    const allowed = (center: LngLat, z: number) => constrain(center, z).center === center
+    if (zoom >= minZoom + 1 || allowed(target(zoom, width / 2 - x), zoom)) return
+
+    let low = zoom
+    let high = minZoom + 1
+    while (high - low > 0.001) {
+      const mid = (low + high) / 2
+      if (allowed(target(mid), mid)) high = mid
+      else low = mid
+    }
+    return { center: target(high), zoom: high }
+  }
+  return { constrain, minZoom, revealCamera }
 }

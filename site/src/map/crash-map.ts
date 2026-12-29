@@ -244,11 +244,18 @@ export class CrashMap {
     const sheet = this.sheet()
     if (!sheet || !this.crashes) return
     const { positions } = this.crashes.points
-    const { y } = this.map.project([positions[location * 2]!, positions[location * 2 + 1]!])
-    const { clientHeight } = this.map.getContainer()
+    const point: [number, number] = [positions[location * 2]!, positions[location * 2 + 1]!]
+    const { x, y } = this.map.project(point)
+    const { clientHeight, clientWidth } = this.map.getContainer()
     if (y < clientHeight - sheet - 40) return
     const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500
-    this.map.panBy([0, y - (clientHeight - sheet) * ABOVE_SHEET], { duration }, { search: true })
+    const { revealCamera } = limits(clientWidth, clientHeight, this.padding(), () =>
+      this.map.getBearing(),
+    )
+    const camera = revealCamera(MercatorCoordinate.fromLngLat(point), x, this.map.getZoom())
+    if (camera) this.map.easeTo({ ...camera, duration }, { search: true })
+    else
+      this.map.panBy([0, y - (clientHeight - sheet) * ABOVE_SHEET], { duration }, { search: true })
   }
 
   save(): SavedView {
