@@ -344,13 +344,14 @@ export class CrashMap {
       !this.opening.signal.aborted && !matchMedia('(prefers-reduced-motion: reduce)').matches
     const view = this.setCounts(counts)!
     if (!play) return this.opening.abort()
-    const reach = this.origin ? spreadReach(points.distance, counts, view.locations) : 45
-    const first = this.origin ? reach * 0.005 : 0.2
+    const { end, start: from } = this.origin
+      ? spreadReach(points.distance, counts, view.locations)
+      : { end: 45.2, start: 0.2 }
     const start = performance.now()
     const tick = () => {
       const t = (performance.now() - start) / 2600
       if (t >= 1) return this.skip()
-      this.lights?.showWithin(first + reach * t ** 2.2)
+      this.lights?.showWithin(from + (end - from) * t ** 2.2)
       this.frame = requestAnimationFrame(tick)
     }
     tick()

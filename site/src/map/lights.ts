@@ -6,12 +6,18 @@ import { colour } from './frost'
 /** The lights are fully bright this far inside the moving edge. */
 export const FULL = 0.72
 
-/** How many kilometres the opening covers, to end on the last light in view. */
+/** Where the opening starts and ends, in kilometres: at the first and last lights in view. */
 export function spreadReach(distance: Float32Array, counts: Uint32Array, visible: Uint32Array) {
+  let first = Infinity
   // With no more than one light in view, still spread down the street.
   let last = 0.2
-  for (const id of visible) if (counts[id]) last = Math.max(last, distance[id]!)
-  return last / FULL
+  for (const id of visible) {
+    if (!counts[id]) continue
+    first = Math.min(first, distance[id]!)
+    last = Math.max(last, distance[id]!)
+  }
+  const end = last / FULL
+  return { end, start: Math.max(end * 0.005, first < Infinity ? first : 0) }
 }
 
 /** Fixed for the map. Keep the file's indices even for unlit Locations. */
