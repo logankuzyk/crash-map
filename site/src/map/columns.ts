@@ -89,9 +89,9 @@ export function columns(points: Points, counts: Uint32Array) {
       zoom,
     })
     const raised = rise > 0.5
-    const placed: { half: number; id: number; x: number; y: number }[] = []
+    const placed: { half: number; hitHalf: number; id: number; x: number; y: number }[] = []
     function pick(x: number, y: number, tolerance: number) {
-      const label = placed.find((p) => Math.abs(x - p.x) < p.half && Math.abs(y - p.y) < 8)
+      const label = placed.find((p) => Math.abs(x - p.x) < p.hitHalf && Math.abs(y - p.y) < 8)
       const elevation = (id: number) => scale * heightFor(id)
       return columnHit(view, data, radius, elevation, x, y, tolerance, label?.id)
     }
@@ -111,7 +111,7 @@ export function columns(points: Points, counts: Uint32Array) {
           const half = Math.max(16, text.length * 4 + 2)
           if (placed.some((p) => Math.abs(x - p.x) < half + p.half && Math.abs(y - p.y) < 17))
             return []
-          placed.push({ half, id: d.id, x, y })
+          placed.push({ half, hitHalf: text.length * 3.6 + 2, id: d.id, x, y })
         }
         return [{ at, offset, text }]
       })

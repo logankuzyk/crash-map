@@ -62,3 +62,10 @@ test('near misses favour the nearest edge, then depth at the same pixel distance
   expect(pick(612)).toBe(0)
   expect(pick(613)).toBe(1)
 })
+
+test('a column crossing the camera plane cannot catch a near miss on screen', () => {
+  const view = new WebMercatorViewport({ ...camera, pitch: 50 })
+  // The base is in front of the camera, but the cap projects behind it.
+  const behind = { at: [-123, 48.9893] as [number, number], id: 1 }
+  expect(columnHit(view, [behind], radius, () => 90, 600, 400, 8)).toBeUndefined()
+})

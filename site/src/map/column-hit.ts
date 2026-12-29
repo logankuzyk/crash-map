@@ -39,6 +39,7 @@ export function columnHit(
   // The centres are already in common units. Project directly to avoid a
   // second longitude/latitude conversion for every corner.
   const m = view.pixelProjectionMatrix
+  const minCornerW = Math.min(...corners.map(([a, b]) => radius * (m[3]! * a + m[7]! * b)))
   function pixel(a: number, b: number, z: number): Pixel {
     const w = m[3]! * a + m[7]! * b + m[11]! * z + m[15]!
     return [
@@ -88,6 +89,11 @@ export function columnHit(
       hit = id
     }
     if (hit !== undefined || label !== undefined || !tolerance) continue
+
+    // An edge crossing the camera plane projects through infinity. Joining
+    // its endpoints on screen would make it catch clicks across the map.
+    const baseW = m[3]! * cx + m[7]! * cy + m[15]!
+    if (baseW + Math.min(0, m[11]! * height) + minCornerW <= 0) continue
 
     // Only project the edges of columns close to the pointer. Leave room
     // for perspective to widen the footprint and tip the shaft sideways.
