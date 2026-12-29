@@ -1,7 +1,10 @@
 // The main journeys, to show the site as a whole still works. The rules have unit tests.
 import AxeBuilder from '@axe-core/playwright'
 import { test as base, expect, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { gunzipSync } from 'node:zlib'
 
+import { readCrashes } from '../src/crashes.ts'
 import { fill } from '../src/words-shape.ts'
 import { readWords } from '../words-file.ts'
 
@@ -246,3 +249,137 @@ for (const offset of [30, 36, 54]) {
     await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
   })
 }
+
+test('an old wide link stops at BC and stays there through a drag and resize', async ({
+  isMobile,
+  page,
+}) => {
+  await page.goto('/?at=54,-125,3')
+  await expect(loaded(page)).toBeVisible()
+  const position = () => new URL(page.url()).searchParams.get('at')
+  const zoom = () => Number(position()?.split(',')[2])
+  await expect.poll(zoom).toBe(isMobile ? 3.37 : 4.51)
+  const at = position()
+  const { height, width } = page.viewportSize()!
+  await page.mouse.move(width * 0.8, height / 2)
+  await page.mouse.wheel(0, 1500)
+  await page.mouse.down()
+  await page.mouse.move(width * 0.5, height * 0.4, { steps: 5 })
+  await page.mouse.up()
+  // Flush the address waiting for the last movement to settle.
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  expect(position()).toBe(at)
+
+  await page.setViewportSize(isMobile ? { height: 390, width: 844 } : { height: 1080, width: 1920 })
+  if (isMobile) {
+    await expect.poll(zoom).toBeCloseTo(2.8, 1)
+  } else {
+    await expect.poll(zoom).toBe(5.12)
+    await page.getByRole('button', { name: map.fold }).click()
+    await expect.poll(zoom).toBeGreaterThan(5.12)
+    await page.getByRole('button', { name: map.open }).click()
+    await expect.poll(zoom).toBe(5.12)
+  }
+})
+
+test('a BC Highlight fits the province after a close-up', async ({ isMobile, page }) => {
+  await page.goto('/?at=49,-123,15')
+  await expect(loaded(page)).toBeVisible()
+  await page.getByRole('combobox').click()
+  await page.getByRole('option', { name: /Animal crashes in BC/ }).click()
+  await expect(page).toHaveURL(isMobile ? /at=[^&]+,-126\.565,3\.37/ : /at=[^&]+,-126\.565,4\.51/)
+})
+
+function at(page: Page) {
+  return new URL(page.url()).searchParams.get('at')?.split(',').map(Number)
+}
+
+test('dragging east and reopening the address keeps the same middle', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile)
+  await page.setViewportSize({ height: 900, width: 1440 })
+  await page.goto('/?at=49.6,-117,7')
+  await expect(loaded(page)).toBeVisible()
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(1300, 400)
+    await page.mouse.down()
+    await page.mouse.move(650, 400, { steps: 6 })
+    await page.mouse.up()
+  }
+  await expect.poll(() => at(page)?.[1]).toBeGreaterThan(-117)
+  const dragged = page.url()
+  await page.reload()
+  await expect(loaded(page)).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  expect(page.url()).toBe(dragged)
+})
+
+for (const [city, lat, lng, view] of [
+  ['Victoria', 48.4284, -123.3656, '48.6,-123.3656,6'],
+  ['Vancouver', 49.25, -123.1, '54,-125,3'],
+] as const) {
+  test(`tapping a ${city} Location brings it above the half-open sheet`, async ({
+    isMobile,
+    page,
+  }) => {
+    test.skip(!isMobile)
+    // Move the fixture's first Location to the city under test.
+    await page.route(/crashes.*\.gz/, async (route) => {
+      const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
+      const { latitudes, longitudes } = await readCrashes(bytes.buffer)
+      // Keep the other lights clear of the tap even at the lowest zoom.
+      longitudes.fill(-130_000_000, 1)
+      longitudes[0] = lng * 1e6
+      latitudes[0] = lat * 1e6
+      await route.fulfill({ body: Buffer.from(bytes) })
+    })
+    await page.goto(`/?at=${view}`)
+    await expect(loaded(page)).toBeVisible()
+    const sheet = page.getByRole('dialog', { name: map.sheet })
+    const middle = (await sheet.boundingBox())!.y / 2
+    const y = (latitude: number) =>
+      (Math.asinh(Math.tan((latitude * Math.PI) / 180)) * 512 * 2 ** at(page)![2]!) / (2 * Math.PI)
+    // The details can make the folded sheet taller, so this gives an upper bound on y.
+    const locationY = () => middle + y(at(page)![0]!) - y(lat)
+    await expect(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+      const [, longitude, zoom] = at(page)!
+      const x = 195 + ((lng - longitude!) * 512 * 2 ** zoom!) / 360
+      await page.touchscreen.tap(x, locationY())
+      await expect(page.getByRole('heading', { name: place.name })).toBeVisible({ timeout: 500 })
+    }).toPass({ timeout: 5000 })
+    await expect.poll(async () => (await sheet.boundingBox())!.y).toBeCloseTo(422, 0)
+    await expect(page).toHaveURL(/place=/)
+    await expect.poll(locationY).toBeLessThan(422 - 40)
+  })
+}
+
+test('changing the folded sheet during a flight still reaches the second Location', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(!isMobile)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.setViewportSize({ height: 390, width: 844 })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  async function choose(name: string) {
+    const box = page.getByRole('combobox')
+    await box.click()
+    await box.fill('')
+    await page.getByRole('option', { name }).click()
+    // Both fixture suggestions share a name. Simulate the row changing height during the second flight.
+    if (name === 'Most crashes anywhere')
+      await page.locator('.sheet-first-row').evaluate((el) => {
+        el.style.height = '68px'
+      })
+    await expect.poll(() => at(page)?.[2], { timeout: 8000 }).toBe(15.5)
+  }
+  await choose('Most crashes in Juniper Bay')
+  await page.mouse.move(500, 110)
+  for (let i = 0; i < 25; i++) await page.mouse.wheel(0, 900)
+  await expect.poll(() => at(page)?.[2]).toBeLessThan(3)
+  await choose('Most crashes anywhere')
+})
