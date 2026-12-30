@@ -170,7 +170,18 @@ test('ranks Locations before names arrive, retries names, and opens a row', asyn
     await filtersButton.tap()
     await expect(firstYear).toBeInViewport()
     await expect(ranking).not.toBeInViewport()
-    await grip.press('Home')
+    // Moving the map folds the sheet away.
+    const finger = await context.newCDPSession(page)
+    await finger.send('Input.dispatchTouchEvent', {
+      touchPoints: [{ x: 150, y: 200 }],
+      type: 'touchStart',
+    })
+    for (const x of [160, 170, 180])
+      await finger.send('Input.dispatchTouchEvent', {
+        touchPoints: [{ x, y: 200 }],
+        type: 'touchMove',
+      })
+    await finger.send('Input.dispatchTouchEvent', { touchPoints: [], type: 'touchEnd' })
     await expect(ranking).toBeHidden()
     await filtersButton.tap()
     await expect(firstYear).toBeInViewport()

@@ -165,10 +165,6 @@ export function MapPage({ words }: { words: Words['map'] }) {
   useEffect(() => {
     if (active && listed && ranking?.places.length) askRankedNames(ranking.places)
   }, [active, listed, ranking])
-  const startMoving = useEffectEvent((fromSearch: boolean) => {
-    if (!fromSearch && !(phone && listed && ranking?.places.length)) resize(0)
-    setMoving(true)
-  })
   const [chosen, setChosen] = useState<string>()
   const pending = useRef<SearchRow['target']>(undefined)
   function choose(text: string, row?: SearchRow) {
@@ -233,7 +229,10 @@ export function MapPage({ words }: { words: Words['map'] }) {
     // The controls don't need the crashes, so they come with the map.
     setControlled(crashMap)
     if (focused.current) crashMap.map.getCanvas().focus()
-    crashMap.map.on('movestart', (event) => startMoving('search' in event))
+    crashMap.map.on('movestart', (event) => {
+      if (!('search' in event)) resize(0)
+      setMoving(true)
+    })
     crashMap.map.on('moveend', () => setMoving(false))
     // Using the map before the crashes arrive gives up the search that waits for them.
     crashMap.map.on('mousedown', giveUp)
