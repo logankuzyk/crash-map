@@ -159,6 +159,13 @@ test('ranks Locations before names arrive, retries names, and opens a row', asyn
   await expect(
     page.locator('[aria-live]').filter({ hasText: words.errors.place_names }),
   ).toHaveCount(1)
+  // The failure isn't heard again with the next count.
+  const heard = page.locator('[aria-live]').filter({ hasText: words.errors.place_names })
+  const parking = page.getByRole('switch', { name: filters.include_parking })
+  await parking.click()
+  await expect(heard).toHaveCount(0)
+  await expect(ranking.getByText(words.errors.place_names)).toBeAttached()
+  await parking.click()
   await expect(loaded(page)).toBeVisible()
   await ranking.getByRole('button', { name: words.errors.retry }).click()
   const first = ranking.getByRole('button', {
