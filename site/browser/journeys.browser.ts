@@ -142,8 +142,12 @@ test('ranks Locations before names arrive, retries names, and opens a row', asyn
     const finger = await context.newCDPSession(page)
     const touch = { x: x + width / 2, y: y + 12 }
     await finger.send('Input.dispatchTouchEvent', { touchPoints: [touch], type: 'touchStart' })
+    const up = { ...touch, y: touch.y - 230 }
+    await finger.send('Input.dispatchTouchEvent', { touchPoints: [up], type: 'touchMove' })
+    // Holding still before letting go: a flick could open the sheet all the way.
+    await page.waitForTimeout(200)
     await finger.send('Input.dispatchTouchEvent', {
-      touchPoints: [{ ...touch, y: touch.y - 230 }],
+      touchPoints: [{ ...up, y: up.y - 1 }],
       type: 'touchMove',
     })
     await finger.send('Input.dispatchTouchEvent', { touchPoints: [], type: 'touchEnd' })
