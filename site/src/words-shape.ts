@@ -9,6 +9,7 @@ const share = { line: ['crashes', 'whole'], title: PLAIN } as const
 const SHAPE = {
   about: {
     credits: {
+      analytics: PLAIN,
       author: ['[link]', '[link]'],
       background_map: ['[link]'],
       disclaimer: PLAIN,

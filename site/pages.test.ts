@@ -55,6 +55,7 @@ test.each([
 ])('%s has its words in the HTML, without JavaScript', async (file, heading, title) => {
   const html = await page(file)
 
+  expect(html).not.toContain('data-cf-beacon')
   expect(html).toContain(`<h1>${escaped(heading)}</h1>`)
   expect(html).toContain(`<title>${escaped(title)}</title>`)
   expect(html).toContain(`<meta content="${escaped(site.tagline)}" name="description">`)
@@ -112,7 +113,8 @@ test('the About page uses the fixture Edition in the built HTML', async () => {
   expect(html).toContain('<th scope="row">Southern Interior</th><td>67%</td>')
   expect(html).toContain('<th scope="row">North Central</th><td>100%</td>')
   expect(html).not.toContain(escaped(about.reading.pandemic.lead))
-  expect(html).not.toContain('Cloudflare Web Analytics')
+  expect(html).toContain('This site counts visits with Cloudflare Web Analytics.')
+  expect(html).not.toContain('This site sets no cookies.')
 })
 
 test('the map page builds without the background map file, and loads it from its address', async () => {
