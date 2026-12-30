@@ -5,11 +5,13 @@
   const root = document.documentElement
   const chrome = document.querySelector('meta[name="theme-color"]')
   let choice
-  try {
-    const saved = localStorage.getItem(key)
-    if (saved === 'light' || saved === 'dark') choice = saved
-  } catch {
-    // The browser can deny access to storage.
+  function recall() {
+    try {
+      const saved = localStorage.getItem(key)
+      if (saved === 'light' || saved === 'dark') choice = saved
+    } catch {
+      // The browser can deny access to storage.
+    }
   }
 
   function updateChrome() {
@@ -25,10 +27,17 @@
     document.dispatchEvent(new Event('themechange'))
   }
 
+  recall()
   apply()
   // Vite can move the stylesheet after the script in a production build.
   window.addEventListener('load', updateChrome, { once: true })
   device.addEventListener('change', apply)
+  // The Back button can show a page as it was left, before the choice changed.
+  window.addEventListener('pageshow', ({ persisted }) => {
+    if (!persisted) return
+    recall()
+    apply()
+  })
   document.addEventListener('toggletheme', () => {
     choice = root.dataset.theme === 'light' ? 'dark' : 'light'
     try {

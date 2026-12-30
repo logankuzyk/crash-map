@@ -187,19 +187,19 @@ html {
   }
 }
 
-/* Beside the “Use my location” button, clear of the search box and the count. */
+/* Beside the light mode and “Use my location” buttons, clear of the search box and the count. */
 [data-slot='toast-region'] {
   /* Nothing of its own to see, even while empty. */
   border: 0;
   padding: 0;
   background: none;
   top: 12px;
-  inset-inline-end: 64px;
-  width: min(300px, 100vw - 72px);
+  inset-inline-end: 118px;
+  width: min(300px, 100vw - 126px);
 
   @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
     top: 64px;
-    inset-inline-end: 62px;
+    inset-inline-end: 116px;
   }
 }
 

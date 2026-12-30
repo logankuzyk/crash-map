@@ -172,6 +172,8 @@ export class CrashMap {
       if (getTheme() !== theme) paintBackground(this.map, getTheme())
     })
     const unsubscribeTheme = subscribeTheme(() => {
+      // The map opens again with the new theme once its graphics memory is back.
+      if (this.map.getCanvas().getContext('webgl2')?.isContextLost()) return
       const next = getTheme()
       if (this.map.getLayer('sea')) paintBackground(this.map, next)
       this.lights?.setTheme(next)

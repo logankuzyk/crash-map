@@ -937,3 +937,76 @@ test('uses the device with blocked or invalid theme storage', async ({ page }) =
   await page.getByRole('button', { name: map.use_dark }).press('Enter')
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
 })
+
+test('changing the theme repaints the map and its lights', async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
+    // Lets the map's pixels be read at any time.
+    HTMLCanvasElement.prototype.getContext = function (this: unknown, type: string, options) {
+      return getContext.call(this, type, { ...options, preserveDrawingBuffer: true })
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
+  await page.goto(`/?at=${place.at},16&flat=1`)
+  await expect(loaded(page)).toBeVisible()
+  /** How bright a Location's middle and the empty map beside it are. */
+  const brightness = () =>
+    page.evaluate(() => {
+      const map = document.querySelector<HTMLCanvasElement>('.maplibregl-canvas')!
+      const { right, top } = document.querySelector('.sheet, .panel')!.getBoundingClientRect()
+      const phone = innerWidth < 500
+      const x = phone ? innerWidth / 2 : (innerWidth + right) / 2
+      const y = phone ? top / 2 : innerHeight / 2
+      const scale = map.width / map.clientWidth
+      const copy = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+      const [light, empty] = [0, 90].map((aside) => {
+        copy.drawImage(map, (x + aside) * scale, (y + aside) * scale, 1, 1, 0, 0, 1, 1)
+        const [r, g, b] = copy.getImageData(0, 0, 1, 1).data
+        return r! + g! + b!
+      })
+      return { empty: empty!, lit: light! - empty! }
+    })
+  const look = async () => {
+    const { empty, lit } = await brightness()
+    return `${lit > 0 ? 'lighter' : 'darker'} on ${empty > 380 ? 'pale' : 'dark'}`
+  }
+  await expect.poll(look).toBe('lighter on dark')
+  await page.getByRole('button', { name: map.use_light }).click()
+  await expect.poll(look).toBe('darker on pale')
+  await page.getByRole('button', { name: map.use_dark }).click()
+  await expect.poll(look).toBe('lighter on dark')
+})
+
+test('changing the theme while the map has lost its graphics memory adds no error', async ({
+  page,
+}) => {
+  await page.goto(`/?at=${place.at},16&flat=1`)
+  await expect(loaded(page)).toBeVisible()
+  const added = await page.locator('body > *').count()
+  await page.evaluate(() => {
+    const lost = document
+      .querySelector<HTMLCanvasElement>('.maplibregl-canvas')!
+      .getContext('webgl2')!
+      .getExtension('WEBGL_lose_context')!
+    lost.loseContext()
+    Object.assign(window, { restore: () => lost.restoreContext() })
+  })
+  await page.waitForTimeout(500)
+  await page.getByRole('button', { name: map.use_light }).press('Enter')
+  await page.waitForTimeout(500)
+  await page.evaluate(() => (window as unknown as { restore: () => void }).restore())
+  await expect(page.getByRole('button', { name: map.use_dark })).toBeVisible()
+  await expect(loaded(page)).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(page.locator('body > *')).toHaveCount(added)
+})
+
+test('the message about finding you leaves the theme button clear', async ({ isMobile, page }) => {
+  if (isMobile) await page.setViewportSize({ height: 720, width: 320 })
+  await page.goto('/')
+  await page.getByRole('button', { name: words.location.use }).click()
+  const message = page.locator('.location-message')
+  await expect(message).toBeInViewport({ ratio: 1 })
+  await page.getByRole('button', { name: map.use_light }).click({ timeout: 2_000 })
+  await expect(message).toBeVisible()
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+})
