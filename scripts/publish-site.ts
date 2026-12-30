@@ -2,6 +2,7 @@
 // Cloudflare. See docs/publishing.md.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { gunzipSync } from 'node:zlib'
 
 import { siteDataDir } from '../site/data-dir.ts'
 import { type Command, main, readPublishing, releases, saidYes, Stop } from './publishing.ts'
@@ -46,6 +47,15 @@ export async function publishSite({ ask, env, log, root, run }: Command): Promis
     if (!existsSync(join(dataDir, file))) {
       throw new Stop(`No ${file} in ${dataDir}. Run uv run build-site-data first.`)
     }
+  }
+  // Without them the site still works, so nothing else would say that they are missing.
+  const names = JSON.parse(
+    gunzipSync(readFileSync(join(dataDir, 'names.json.gz'))).toString(),
+  ) as object
+  if (!('standout' in names)) {
+    throw new Stop(
+      `The files in ${dataDir} have no standout facts. Run uv run build-site-data first.`,
+    )
   }
   const { edition } = JSON.parse(readFileSync(join(dataDir, 'edition.json'), 'utf8')) as {
     edition: string
