@@ -2,7 +2,16 @@ import { firstYear, lastYear, years } from '@data/edition.json'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from '@ui-sdk/react/drawer'
 import words from '@words'
-import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import type { countByMonth } from './count'
 import { CrashGraph, type Period } from './crash-graph'
@@ -12,6 +21,7 @@ import { Leaving } from './leaving'
 import { linked } from './linked'
 import { heardLine, type LocationCount } from './location-details'
 import { Notice } from './notice'
+import { RankedList, type RankedListProps } from './ranked-list'
 import type { PlaceName } from './use-search'
 import { fill } from './words-shape'
 
@@ -96,6 +106,7 @@ interface MenuProps {
   panel?: Ref<HTMLElement>
   period?: Period
   phone: boolean
+  ranked?: Omit<RankedListProps, 'to'>
   reset: () => void
   resize: (height: Height) => void
   search?: ReactNode
@@ -120,6 +131,7 @@ export function Menu({
   panel,
   period,
   phone,
+  ranked,
   reset,
   resize,
   search,
@@ -132,7 +144,40 @@ export function Menu({
   const countRef = useRef<HTMLDivElement>(null)
   const filterButton = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
+  const sheetScroll = useRef<HTMLDivElement>(null)
+  const filterAreaRef = useRef<HTMLDivElement>(null)
+  const jumpToFilters = useRef(false)
   const controls = <FilterControls filters={filters} onChange={onFilterChange} />
+  function showFilters() {
+    filterAreaRef.current?.querySelector('button')?.focus({ preventScroll: true })
+    filterAreaRef.current?.scrollIntoView({ block: 'start' })
+  }
+  useLayoutEffect(() => {
+    if (height === 0 || !jumpToFilters.current) return
+    jumpToFilters.current = false
+    showFilters()
+  }, [height])
+  const listing = !crashLoad && !location && Boolean(ranked?.ranking.places.length)
+  /** The filters start below the list, so the first press goes to them and the next folds the sheet. */
+  function toggleFilters() {
+    if (height === 0) {
+      jumpToFilters.current = listing
+      resize(0.5)
+      return
+    }
+    const scroll = sheetScroll.current
+    const area = filterAreaRef.current
+    if (listing && scroll && area) {
+      const above = area.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+      const left = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop
+      // A tall sheet can reach its end before the filters reach the top.
+      if (Math.min(above, left) >= 1) {
+        showFilters()
+        return
+      }
+    }
+    resize(0)
+  }
   const shown = crashLoad ? undefined : location ? location.count.total : total
   // The lights can fail with a Location open, and then the details have nothing to show.
   const line = crashLoad
@@ -145,6 +190,7 @@ export function Menu({
         ? ''
         : countLine(total, filtered)
   // A Location waits for its name, so its count is heard once.
+  const listFailed = listing && Boolean(ranked?.failed) && (phone ? height !== 0 : !folded)
   const heard =
     crashLoad || !location
       ? line
@@ -152,17 +198,23 @@ export function Menu({
         ? `${errors.place_names} ${line}`
         : location.name && heardLine(line, location.name)
   const [announcement, announce] = useState('')
+  // The list's failure is heard once, not again with every count.
+  const failureHeard = useRef(false)
   /** Clears what was heard, so the same failure is heard again if the retry fails too. */
   const again = (retry: () => void) => () => {
+    failureHeard.current = false
     announce('')
     retry()
   }
   useEffect(() => {
     // A Location's count doesn't change as the map moves.
     if ((moving && !location) || heard === undefined) return
-    const timer = setTimeout(() => announce(heard), 250)
+    const timer = setTimeout(() => {
+      announce(listFailed && !failureHeard.current ? `${errors.place_names} ${heard}` : heard)
+      failureHeard.current = listFailed
+    }, 250)
     return () => clearTimeout(timer)
-  }, [heard, location, moving])
+  }, [heard, listFailed, location, moving])
   const digits = shown === undefined ? '' : number.format(shown)
   const start = line.indexOf(digits)
   const toCount = () => countRef.current
@@ -257,11 +309,12 @@ export function Menu({
           </Leaving>
         </div>
       )}
-      {graph}
       <div className="details">
         {!filters.includeParking && <p>{map.parking}</p>}
         {outside && <p>{map.outside}</p>}
       </div>
+      {!crashLoad && ranked && <RankedList {...ranked} retry={again(ranked.retry)} to={toCount} />}
+      {graph}
     </>
   )
   const live = (
@@ -300,18 +353,20 @@ export function Menu({
                   }
                   aria-expanded={height !== 0}
                   className="filter-button"
-                  onClick={() => resize(height === 0 ? 0.5 : 0)}
+                  onClick={toggleFilters}
                   ref={filterButton}
                 >
                   {words.filters.button}
                   {filtered && <strong aria-hidden="true">{number.format(active)}</strong>}
                 </Button>
               </div>
-              <div className="sheet-scroll" hidden={height === 0} id={filterArea}>
+              <div className="sheet-scroll" hidden={height === 0} id={filterArea} ref={sheetScroll}>
                 {height !== 0 && (
                   <Leaving to={() => filterButton.current}>
                     {details}
-                    {controls}
+                    <div className="filter-area" ref={filterAreaRef}>
+                      {controls}
+                    </div>
                   </Leaving>
                 )}
               </div>

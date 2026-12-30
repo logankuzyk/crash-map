@@ -179,6 +179,13 @@ const SHAPE = {
     outside: PLAIN,
     parking: PLAIN,
     phone_credit: PLAIN,
+    ranked: {
+      loading: PLAIN,
+      row: ['name', 'municipality', 'count'],
+      tied: ['count', 'crashes'],
+      tied_one: ['crashes'],
+      title: PLAIN,
+    },
     resize: PLAIN,
     separator: PLAIN,
     sheet: PLAIN,

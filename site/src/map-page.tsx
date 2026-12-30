@@ -17,6 +17,7 @@ import { type CrashMap, type MapProblem, openMap, type SavedView } from './map/c
 import type { InView } from './map/in-view'
 import { type ChosenLocation, type Height, Menu, phoneQuery, useFoldedHeight } from './menu'
 import { Notice } from './notice'
+import { type Ranking, rankLocations } from './rank'
 import { SearchBox } from './search-box'
 import { type SearchRow, targetFor } from './search-results'
 import { useSearch } from './use-search'
@@ -101,13 +102,31 @@ export function MapPage({ words }: { words: Words['map'] }) {
     total: number
   }>()
   const [period, setPeriod] = useState<Period>()
-  const applied = useRef<{ crashes: Crashes; filters: FilterState }>(undefined)
+  const applied = useRef<{
+    crashes: Crashes
+    filters: FilterState
+    perLocation: Uint32Array
+  }>(undefined)
+  const [ranking, setRanking] = useState<Ranking>()
   const [outside, setOutside] = useState(false)
   const [moving, setMoving] = useState(false)
   const recount = useRef<(filters: FilterState) => void>(undefined)
   const graphedAt = useRef(0)
   const report = useEffectEvent((crashMap: CrashMap, view: InView) => {
     const data = applied.current
+    if (data && !crashMap.map.isMoving()) {
+      const next = rankLocations(view.locations, data.perLocation)
+      setRanking((previous) =>
+        previous?.tied === next.tied &&
+        previous.places.length === next.places.length &&
+        next.places.every(
+          ({ count, location }, i) =>
+            count === previous.places[i]!.count && location === previous.places[i]!.location,
+        )
+          ? previous
+          : next,
+      )
+    }
     const graphed = data && activeFilterCount(data.filters) > 0
     // Sixty bars are slow to lay out again, so they follow a moving map less often than the count.
     const wait = graphed && moving && performance.now() - graphedAt.current < GRAPH_INTERVAL
@@ -139,6 +158,13 @@ export function MapPage({ words }: { words: Words['map'] }) {
   const [controlled, setControlled] = useState<CrashMap>()
   const search = useSearch(crashes, active?.map)
   const [location, setLocation] = useState<number>()
+  const listed = location === undefined && (phone ? height !== 0 : !folded)
+  const askRankedNames = useEffectEvent((places: Ranking['places']) => {
+    search.rank(places.map(({ location }) => location))
+  })
+  useEffect(() => {
+    if (active && listed && ranking?.places.length) askRankedNames(ranking.places)
+  }, [active, listed, ranking])
   const [chosen, setChosen] = useState<string>()
   const pending = useRef<SearchRow['target']>(undefined)
   function choose(text: string, row?: SearchRow) {
@@ -218,11 +244,11 @@ export function MapPage({ words }: { words: Words['map'] }) {
       crashMap.setCovered(start.covered)
       const result = count(start.filters)
       setAcross(result.total)
-      applied.current = { crashes, filters: start.filters }
+      applied.current = { crashes, filters: start.filters, perLocation: result.perLocation }
       crashMap.showCrashes(addLights, crashes, result.perLocation)
       recount.current = (filters) => {
         const next = count(filters)
-        applied.current = { crashes, filters }
+        applied.current = { crashes, filters, perLocation: next.perLocation }
         crashMap.setCounts(next.perLocation)
         setAcross(next.total)
       }
@@ -353,6 +379,20 @@ export function MapPage({ words }: { words: Words['map'] }) {
         panel={panel}
         period={period}
         phone={phone}
+        ranked={
+          active &&
+          ranking && {
+            failed: search.failed,
+            moving,
+            names: search.ranked,
+            onChoose: (location) => {
+              setChosen(undefined)
+              active.map.showSearch({ kind: 'location', location })
+            },
+            ranking,
+            retry: search.retry,
+          }
+        }
         reset={() => changeFilters(DEFAULT_FILTERS)}
         resize={resize}
         search={<SearchBox chosen={chosen} onChoose={choose} phone={phone} search={search} />}
