@@ -1,6 +1,6 @@
 # Crash map
 
-An explorable map of crashes reported in British Columbia. In planning: the site isn't built yet, but the data import is.
+An explorable map of crashes reported in British Columbia, live at [crashes.logankuzyk.com](https://crashes.logankuzyk.com).
 
 ## Data
 
@@ -30,7 +30,7 @@ When ICBC publishes a new Edition, follow [docs/yearly-update.md](docs/yearly-up
 
 ## Words
 
-Every word a visitor can read is in [words.toml](words.toml), grouped by where it appears. Some are for screens that aren't built yet. To change a sentence, edit it there and build the site again. The Highlights and the note under them are built into the data, so after changing those also run `uv run build-site-data`.
+Every word a visitor can read is in [words.toml](words.toml), grouped by where it appears. To change a sentence, edit it there and build the site again. The Highlights and the note under them are built into the data, so after changing those also run `uv run build-site-data`.
 
 `npm test` and `npm run build` fail on a missing message or a mistyped `{name}`.
 
