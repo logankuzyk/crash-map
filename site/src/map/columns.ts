@@ -3,6 +3,8 @@ import { DataFilterExtension, type DataFilterExtensionProps } from '@deck.gl/ext
 import { ColumnLayer, TextLayer } from '@deck.gl/layers'
 import type { Map } from 'maplibre-gl'
 
+import type { Theme } from '../theme'
+import { CRASH_COLOURS } from './colours'
 import { columnHit } from './column-hit'
 import { coreRadius, type locations } from './lights'
 import { LABELS_START } from './style'
@@ -21,7 +23,8 @@ export function columns(points: Points, counts: Uint32Array) {
   let area: ReturnType<Map['getBounds']> | undefined
   let direction: number | undefined
   const format = new Intl.NumberFormat('en-CA')
-  return (map: Map, rise: number, top: number, colours: Uint8Array) => {
+  return (map: Map, rise: number, top: number, colours: Uint8Array, theme: Theme) => {
+    const palette = CRASH_COLOURS[theme]
     const heightFor = (id: number) => Math.min(1.6, (counts[id]! / top) ** 0.7)
     const bounds = map.getBounds()
     const facing = Math.round(map.getBearing() / 15)
@@ -77,12 +80,12 @@ export function columns(points: Points, counts: Uint32Array) {
         getFilterValue: ({ id }) => points.distance[id]!,
         getPosition: (d) => d.at,
         id: 'columns',
-        material: { ambient: 0.62, diffuse: 0.5, shininess: 12, specularColor: [40, 48, 60] },
-        opacity: 0.86 * Math.min(1, rise * 2.5),
+        material: palette.material,
+        opacity: palette.columnOpacity * Math.min(1, rise * 2.5),
         parameters: { cullMode: 'back', depthCompare: 'less-equal', depthWriteEnabled: true },
         radius,
         radiusUnits: 'common',
-        updateTriggers: { getElevation: top, getFillColor: top },
+        updateTriggers: { getElevation: top, getFillColor: [top, theme] },
       })
     const view = new WebMercatorViewport({
       bearing: map.getBearing(),
@@ -129,14 +132,14 @@ export function columns(points: Points, counts: Uint32Array) {
         fontFamily: 'Geist Variable',
         fontSettings: { sdf: true },
         fontWeight: 600,
-        getColor: [236, 239, 244],
+        getColor: palette.label,
         getFilterValue: ({ id }) => points.distance[id]!,
         getPixelOffset: (d) => [0, d.offset],
         getPosition: (d) => d.at,
         getSize: 12,
         getText: (d) => d.text,
         id: 'counts',
-        outlineColor: [5, 7, 10, 230],
+        outlineColor: palette.labelHalo,
         outlineWidth: 3,
         parameters: { depthCompare: 'always', depthWriteEnabled: false },
       })

@@ -4,7 +4,10 @@ import { ScatterplotLayer } from '@deck.gl/layers'
 import { MapboxOverlay } from '@deck.gl/mapbox'
 import { type IControl, type Map as MapLibre, MercatorCoordinate } from 'maplibre-gl'
 
+import type { Theme } from '../theme'
+import { CRASH_COLOURS, INK_FLOOR } from './colours'
 import { columns } from './columns'
+import { lightOpacity } from './frost'
 import { coreRadius, FULL, lightData, type locations, nearest, radiusScale } from './lights'
 import { LABELS_START } from './style'
 
@@ -33,15 +36,41 @@ class Glow extends ScatterplotLayer<unknown, DataFilterExtensionProps & UnderLab
   }
 }
 
+const inkFloor = [...INK_FLOOR.map((channel) => channel / 255), 0] as [
+  number,
+  number,
+  number,
+  number,
+]
+
+class Ink extends ScatterplotLayer<unknown, DataFilterExtensionProps & UnderLabels> {
+  static layerName = 'Ink'
+  draw(options: Parameters<ScatterplotLayer['draw']>[0]) {
+    this.context.renderPass.setParameters({ blendConstant: inkFloor })
+    super.draw(options)
+  }
+  getShaders() {
+    const shaders = super.getShaders()
+    return {
+      ...shaders,
+      inject: {
+        ...shaders.inject,
+        // Multiply the distance to the ink floor, so overlapping crashes stay blue.
+        'fs:#main-end': 'fragColor.rgb = (vec3(1.0) - fragColor.rgb) * fragColor.a;',
+        'fs:DECKGL_FILTER_COLOR': `
+          float d = length(geometry.uv);
+          float centre = 1.0 - smoothstep(0.22, 0.34, d);
+          float bleed = 0.035 * pow(max(1.0 - d, 0.0), 2.0);
+          color.a *= max(centre, bleed);
+        `,
+      },
+    }
+  }
+}
+
 // Ignore depth left by the background map on the shared canvas.
 const flat = { depthCompare: 'always', depthWriteEnabled: false } as const
 const reveal = new DataFilterExtension({ filterSize: 1 })
-
-function opacity(z: number) {
-  if (z < 8) return 0.5 - (0.14 * Math.max(0, z - 4)) / 4
-  if (z < 10.5) return 0.36 + (0.14 * (z - 8)) / 2.5
-  return Math.min(1, 0.5 + (z - 10.5) / 7)
-}
 
 export function addLights(
   map: MapLibre,
@@ -51,6 +80,7 @@ export function addLights(
   selected?: number,
   /** deck.gl loads more of its code as it starts, and that can fail, so it draws nothing. */
   onFailed?: (error: Error) => void,
+  theme: Theme = 'dark',
 ) {
   // deck.gl 9.4 reads transform.height, no longer public in MapLibre 6.
   if (!('transform' in map)) {
@@ -104,15 +134,17 @@ export function addLights(
   function draw() {
     frame =
       rise() || map.getZoom() > 14.8
-        ? drawColumns(map, rise(), top, data.attributes.getFillColor.value)
+        ? drawColumns(map, rise(), top, data.attributes.getFillColor.value, theme)
         : undefined
     render()
   }
 
   function render() {
     const zoom = map.getZoom()
+    const light = theme === 'light'
+    const Light = light ? Ink : Glow
     const layers: LayersList = [
-      new Glow({
+      new Light({
         antialiasing: false,
         beforeId: LABELS_START,
         data,
@@ -120,40 +152,45 @@ export function addLights(
         filterEnabled: distance !== undefined,
         filterRange: [-1, distance ?? 1],
         filterSoftRange: [-1, (distance ?? 1) * FULL],
-        id: 'lights',
-        opacity: opacity(zoom) * (1 - 0.75 * rise()),
+        id: light ? 'ink' : 'lights',
+        opacity: lightOpacity(zoom, theme) * (1 - 0.75 * rise()),
         parameters: {
           ...flat,
           blendAlphaDstFactor: 'one',
           blendAlphaOperation: 'add',
           blendAlphaSrcFactor: 'zero',
-          blendColorDstFactor: 'one',
+          blendColorDstFactor: light ? 'one-minus-src' : 'one',
           blendColorOperation: 'add',
-          blendColorSrcFactor: 'src-alpha',
+          blendColorSrcFactor: light ? 'constant' : 'src-alpha',
         },
-        radiusScale: radiusScale(zoom),
+        radiusMinPixels: light ? 3 : 0,
+        radiusScale:
+          radiusScale(zoom) * (light ? Math.min(1, 0.48 + Math.max(0, zoom - 5) * 0.085) : 1),
         radiusUnits: 'pixels',
       }),
     ]
     if (frame) layers.push(frame.layers(distance === undefined ? undefined : distance * FULL))
     if (selected !== undefined && points.distance[selected]! <= (distance ?? Infinity)) {
       const i = selected
-      layers.push(
-        new ScatterplotLayer<number, UnderLabels>({
-          beforeId: LABELS_START,
-          data: [i],
-          filled: false,
-          getLineColor: [255, 255, 255],
-          getLineWidth: 2,
-          getPosition: [points.positions[2 * i]!, points.positions[2 * i + 1]!],
-          getRadius: coreRadius(counts[i]!, zoom, top) + 6,
-          id: 'picked',
-          lineWidthUnits: 'pixels',
-          parameters: flat,
-          radiusUnits: 'pixels',
-          stroked: true,
-        }),
-      )
+      const { ring, ringHalo } = CRASH_COLOURS[theme]
+      const outline = new ScatterplotLayer<number, UnderLabels>({
+        beforeId: LABELS_START,
+        data: [i],
+        filled: false,
+        getLineColor: ring,
+        getLineWidth: light ? 2.5 : 2,
+        getPosition: [points.positions[2 * i]!, points.positions[2 * i + 1]!],
+        getRadius: coreRadius(counts[i]!, zoom, top) + 6,
+        id: 'picked',
+        lineWidthUnits: 'pixels',
+        parameters: flat,
+        radiusUnits: 'pixels',
+        stroked: true,
+      })
+      if (ringHalo) {
+        layers.push(outline.clone({ getLineColor: ringHalo, getLineWidth: 6, id: 'picked-halo' }))
+      }
+      layers.push(outline)
     }
     overlay.setProps({ layers })
   }
@@ -181,13 +218,18 @@ export function addLights(
     setCounts(values: Uint32Array, white: number) {
       counts = values
       top = white
-      data = lightData(points, counts, top)
+      data = lightData(points, counts, top, theme)
       drawColumns = columns(points, counts)
+      draw()
+    },
+    setTheme(next: Theme) {
+      theme = next
+      data = lightData(points, counts, top, theme)
       draw()
     },
     setTop(white: number) {
       top = white
-      data = lightData(points, counts, top)
+      data = lightData(points, counts, top, theme)
       draw()
     },
     showWithin(km?: number) {

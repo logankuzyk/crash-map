@@ -1,4 +1,4 @@
-/* Obsidian & Frost, dark only. Taken from the design system of logankuzyk.com. */
+/* Obsidian & Frost. Taken from the design system of logankuzyk.com. */
 :root {
   color-scheme: dark;
 
@@ -49,4 +49,21 @@
   --font-weight-mono-label: 500;
 
   --radius: 0;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  --obsidian: #eceff4;
+  --carbon: #f8f9fb;
+  --snow: #2e3440;
+  --glacier: #69778c;
+  --glacier-medium: #4c566a;
+  --frost: #345b88;
+  --border-dim: #cbd2de;
+  --location-lines-background: color-mix(in srgb, var(--frost) 10%, var(--obsidian));
+  --location-lines-border: color-mix(in srgb, var(--frost) 35%, var(--obsidian));
+  --graph-bar: #54749c;
+  --aurora-orange: #a94026;
+  --aurora-red: #a63c4c;
 }

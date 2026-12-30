@@ -438,10 +438,11 @@ export function MapPage({ words }: { words: Words['map'] }) {
         retry={retryMap}
         to={() => opened.current?.map.getCanvas()}
       />
-      {scale !== undefined && (
+      {scale !== undefined && controlled && (
         <ColourKey
           bottom={phone && height !== 0 ? `calc(${height * 100}dvh + 10px)` : undefined}
           covered={covered}
+          crashMap={controlled}
           top={scale}
           words={words.key}
         />

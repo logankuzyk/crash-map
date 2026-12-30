@@ -152,6 +152,15 @@ test('the build tells the host which headers to send', async () => {
 test.each(['about.html', '404.html'])('%s has none of the map’s code', async (file) => {
   const html = await page(file)
 
-  expect(html).not.toContain('<script')
+  expect(html.match(/<script[^>]*>/g)).toEqual(['<script src="/theme.js">'])
   expect(html).not.toContain('modulepreload')
 })
+
+test.each(['index.html', 'about.html', '404.html'])(
+  '%s sets the theme in the head',
+  async (file) => {
+    const html = await page(file)
+    expect(html.split('</head>')[0]).toContain('<script src="/theme.js"></script>')
+    expect(await page('theme.js')).toContain('prefers-color-scheme')
+  },
+)

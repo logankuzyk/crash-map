@@ -96,7 +96,11 @@ export function SearchBox({ chosen, onChoose, phone, search: places }: SearchPro
             return details.cancel()
           setOpen(next)
           if (!next) {
-            setDraft(undefined)
+            const event = details.event
+            const target = event instanceof FocusEvent ? event.relatedTarget : event?.target
+            if (!(target instanceof Element && target.closest('.theme-control'))) {
+              setDraft(undefined)
+            }
             find('')
           } else if (details.reason !== 'input-change') find(query)
         }}
