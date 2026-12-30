@@ -45,7 +45,7 @@ beforeEach(async () => {
   await writeFile(join(root, '.gitignore'), 'dist/\n')
   await configure({ backgroundMapUrl: MAP })
   commit('start')
-  git(root, 'push', 'origin', 'HEAD:main')
+  release('v1.0.0')
 }, 30_000)
 
 afterEach(() => rm(folder, { force: true, recursive: true }))
@@ -57,6 +57,11 @@ function git(cwd: string, ...args: string[]) {
 function commit(message: string) {
   git(root, 'add', '.')
   git(root, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', message)
+}
+
+/** Pushes what is committed to main, and tags it as a release. */
+function release(tag: string) {
+  git(root, 'push', 'origin', 'HEAD:main', `HEAD:refs/tags/${tag}`)
 }
 
 function configure(changes: object) {
@@ -104,6 +109,7 @@ test('builds from the real data, says what it will publish, and publishes on yes
   const summary = said.join('\n')
   expect(summary).toContain('start')
   expect(summary).toContain(git(root, 'rev-parse', '--short', 'HEAD').trim())
+  expect(summary).toContain('About to publish v1.0.0 to https://crashes.example')
   expect(summary).toContain('2021-2025_2026-05-26')
   expect(summary).toContain('2 files, 3 kB')
   expect(summary).toContain(MAP)
@@ -113,6 +119,47 @@ test('builds from the real data, says what it will publish, and publishes on yes
   expect(deployed()[0]!.args.slice(0, 3)).toEqual(['--yes', WRANGLER, 'deploy'])
   expect(WRANGLER).toMatch(/^wrangler@\d+\.\d+\.\d+$/)
 })
+
+/** What Cloudflare is told to record. */
+function recorded() {
+  expect(deployed()).toHaveLength(1)
+  const { args } = deployed()[0]!
+  const value = (flag: string) => args[args.indexOf(flag) + 1]
+  return { message: value('--message'), tag: value('--tag') }
+}
+
+const short = () => git(root, 'rev-parse', '--short', 'HEAD').trim()
+
+test('has Cloudflare record the version and the commit', async () => {
+  await publish()
+
+  expect(recorded()).toEqual({ message: `v1.0.0 ${short()} start`, tag: 'v1.0.0' })
+})
+
+test('publishes an earlier release from its tag', async () => {
+  const first = short()
+  commitEmpty('next')
+  release('v1.1.0')
+  git(root, 'switch', '--detach', 'origin/main~1')
+
+  await publish()
+
+  expect(recorded()).toEqual({ message: `v1.0.0 ${first} start`, tag: 'v1.0.0' })
+})
+
+function commitEmpty(message: string) {
+  git(
+    root,
+    '-c',
+    'user.name=T',
+    '-c',
+    'user.email=t@example.com',
+    'commit',
+    '--allow-empty',
+    '-m',
+    message,
+  )
+}
 
 test.each(['', 'n', 'no', 'maybe'])('publishes nothing when the answer is “%s”', async (reply) => {
   answer = reply
@@ -134,6 +181,36 @@ test('stops on a branch other than main', async () => {
   await refuses(/Check out main/)
 })
 
+test('stops when main has moved past the last release', async () => {
+  commitEmpty('next')
+  git(root, 'push', 'origin', 'HEAD:main')
+
+  await refuses(/has no release.*last one is v1\.0\.0.*draft-release/s)
+})
+
+test('stops when there is no release on origin, whatever tags are here', async () => {
+  git(root, 'push', 'origin', ':refs/tags/v1.0.0')
+  git(root, 'tag', 'v1.0.0')
+
+  await refuses(/has no release/)
+})
+
+test('stops on a detached commit with no release', async () => {
+  commitEmpty('next')
+  git(root, 'push', 'origin', 'HEAD:main')
+  git(root, 'switch', '--detach')
+
+  await refuses(/no release/)
+})
+
+test('stops at a release tagged off main', async () => {
+  git(root, 'switch', '--detach')
+  commitEmpty('elsewhere')
+  git(root, 'push', 'origin', 'HEAD:refs/tags/v1.1.0')
+
+  await refuses(/v1\.1\.0 isn’t on main/)
+})
+
 test('stops when a file is changed', async () => {
   await configure({ backgroundMapUrl: MAP, bucket: 'other' })
 
@@ -150,7 +227,7 @@ test.each(['raw.csv', '.DS_Store'])('stops when an ignored %s could be published
   await mkdir(join(root, 'site/public'), { recursive: true })
   await writeFile(join(root, '.gitignore'), 'dist/\n*.csv\n.DS_Store\n')
   commit('ignore')
-  git(root, 'push', 'origin', 'HEAD:main')
+  release('v1.0.1')
   await writeFile(join(root, 'site/public', name), 'x')
 
   await refuses(/site\/public/)
@@ -189,17 +266,7 @@ test('stops when main is behind origin', async () => {
 })
 
 test('stops when main has commits origin doesn’t', async () => {
-  git(
-    root,
-    '-c',
-    'user.name=T',
-    '-c',
-    'user.email=t@example.com',
-    'commit',
-    '--allow-empty',
-    '-m',
-    'mine',
-  )
+  commitEmpty('mine')
 
   await refuses(/not the same as origin/)
 })
@@ -221,7 +288,7 @@ test.each([undefined, '', '/background-map/bc.pmtiles', 'http://tiles.example/bc
   async (backgroundMapUrl) => {
     await configure({ backgroundMapUrl })
     commit('address')
-    git(root, 'push', 'origin', 'HEAD:main')
+    release('v1.0.1')
 
     await refuses(/backgroundMapUrl/)
   },

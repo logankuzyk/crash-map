@@ -1,5 +1,7 @@
 import type { Map } from 'maplibre-gl'
 
+import { limitedBearing } from './limits'
+
 export const START = 12.8
 const END = 14.6
 
@@ -46,9 +48,12 @@ export function followZoom(
   let flat = !tilt.depth
   let manual = false
   let animation = 0
-  map.setTransformCameraUpdate(({ pitch, zoom }) => {
+  map.setTransformCameraUpdate(({ bearing, pitch, zoom }) => {
     if (!tilt.depth) return { bearing: 0, pitch: tilt.pitch(zoom) }
-    return { pitch: manual && zoom > START ? pitch : tilt.pitch(zoom) }
+    return {
+      bearing: limitedBearing(bearing, zoom, map.getMinZoom()),
+      pitch: manual && zoom > START ? pitch : tilt.pitch(zoom),
+    }
   })
   map.on('pitchstart', (event) => {
     manual = !!event.originalEvent

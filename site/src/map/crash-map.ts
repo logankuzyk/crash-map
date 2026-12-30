@@ -1,23 +1,22 @@
 // The map itself, kept out of React: React makes one, holds it and removes it. The crashes, the
 // panel and the controls on the map plug in through `map`.
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { addProtocol, Map as MapLibre, Marker, setWorkerUrl } from 'maplibre-gl'
-import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
+import { addProtocol, Map as MapLibre, Marker, MercatorCoordinate, setWorkerUrl } from 'maplibre-gl'
+import workerSource from 'maplibre-gl/dist/maplibre-gl-worker.mjs?raw'
 
 import type { Crashes } from '../crashes'
 import { MAX_TILT, type View, ZOOM } from '../links'
 import type { SearchTarget } from '../search'
+import type { Bounds } from './bounds'
 import { fadeTop, scaleTop } from './frost'
 import { type CoveredEdges, groundInView, type InView, locateInView } from './in-view'
-import { locations } from './lights'
+import { locations, spreadReach } from './lights'
+import { ABOVE_SHEET, limitedBearing, limits, shifted } from './limits'
 import type { addLights } from './overlay'
 import { followPosition, type Position } from './position'
 import { backgroundStyle, SOURCE } from './style'
 import { PROTOCOL, tileProtocol } from './tiles'
 import { followZoom, START } from './tilt'
-
-/** West, south, east and north. */
-export type Bounds = [number, number, number, number]
 
 /** The whole of Vancouver, which the map opens on. */
 export const VANCOUVER: Bounds = [-123.235, 49.195, -123.015, 49.32]
@@ -49,8 +48,8 @@ export interface MapOptions {
   backgroundMap: string
   /** What the menu covers as the map opens. */
   covered?: CoveredEdges
-  /** What the address asked for. The map opens on it without the opening motion, with its
-   * position in the middle of what the menu leaves, or else on its Location. */
+  /** What the address asked for. The map opens with its position in the middle of what the menu
+   * leaves, or else on its Location, and the lights spread from there. */
   link?: View
   onInView?: (view: InView) => void
   /** The browser took back the graphics memory and gave it out again. MapLibre redraws its own
@@ -107,6 +106,8 @@ export class CrashMap {
   private linked?: { bearing: number; latitude: number; longitude: number; zoom: number }
   private lookedAt = -Infinity
   private readonly opening = new AbortController()
+  /** Where the opening spreads from, if a link gave it. */
+  private readonly origin?: { latitude: number; longitude: number }
   private panelShift = 0
   private readonly position: ReturnType<typeof followPosition>
   private scaleFrame = 0
@@ -119,7 +120,9 @@ export class CrashMap {
     private readonly options: MapOptions,
   ) {
     if (!protocolAdded) {
-      setWorkerUrl(workerUrl)
+      // Tiles wait for the worker. Ship it with the map so it never queues behind the crash file.
+      // Keep one URL for the page, including any map opened again after a failure.
+      setWorkerUrl(URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' })))
       addProtocol(
         PROTOCOL,
         tileProtocol({ wait: () => (shown?.isMoving() ? WAIT_WHILE_MOVING : 0) }),
@@ -130,22 +133,29 @@ export class CrashMap {
     const { view } = options
     const link = view ? undefined : options.link
     const at = link?.position ?? (link?.location ? { ...link.location, zoom: STREET } : undefined)
+    this.origin = at
     this.covered = options.covered ?? {}
+    const { constrain, minZoom } = limits(
+      container.clientWidth,
+      container.clientHeight,
+      this.padding(),
+      () => this.map?.getBearing() ?? view?.bearing ?? link?.turn ?? 0,
+    )
     this.map = new MapLibre({
       attributionControl: false,
       ...(view
         ? { bearing: view.bearing, center: view.center, pitch: view.pitch, zoom: view.zoom }
         : at
-          ? { center: [at.longitude, at.latitude], zoom: at.zoom }
+          ? { bearing: link?.turn, center: [at.longitude, at.latitude], zoom: at.zoom }
           : { bounds: VANCOUVER, fitBoundsOptions: { padding: around(options.covered) } }),
       container,
       locale: { 'Map.Title': options.title },
-      maxBounds: [-175, 25, -75, 74],
       maxPitch: MAX_TILT,
       maxZoom: ZOOM.max,
-      minZoom: ZOOM.min,
+      minZoom,
       pixelRatio: Math.min(devicePixelRatio, 2),
       style: backgroundStyle(tiles),
+      transformConstrain: constrain,
     })
     this.view = followZoom(
       this.map,
@@ -156,6 +166,7 @@ export class CrashMap {
             hand: at && link.tilt !== undefined ? { pitch: link.tilt, zoom: at.zoom } : undefined,
           },
     )
+    this.map.on('resize', () => this.resizeLimits())
     this.position = followPosition(
       {
         getCenter: () => this.map.getCenter(),
@@ -169,7 +180,7 @@ export class CrashMap {
       },
     )
     if (view?.here) this.mark(view.here.at, view.here.label)
-    if (view || link) this.opening.abort()
+    if (view) this.opening.abort()
     if (at) this.hold({ ...at, bearing: link!.turn ?? 0 })
     if (view ? view.atStart : !at) this.startedAt = this.camera()
     this.map.on('webglcontextrestored', () => options.onLost?.(this.save()))
@@ -236,11 +247,18 @@ export class CrashMap {
     const sheet = this.sheet()
     if (!sheet || !this.crashes) return
     const { positions } = this.crashes.points
-    const { y } = this.map.project([positions[location * 2]!, positions[location * 2 + 1]!])
-    const { clientHeight } = this.map.getContainer()
+    const point: [number, number] = [positions[location * 2]!, positions[location * 2 + 1]!]
+    const { x, y } = this.map.project(point)
+    const { clientHeight, clientWidth } = this.map.getContainer()
     if (y < clientHeight - sheet - 40) return
     const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 500
-    this.map.panBy([0, y - (clientHeight - sheet) * 0.7], { duration }, { search: true })
+    const { revealCamera } = limits(clientWidth, clientHeight, this.padding(), () =>
+      this.map.getBearing(),
+    )
+    const camera = revealCamera(MercatorCoordinate.fromLngLat(point), x, this.map.getZoom())
+    if (camera) this.map.easeTo({ ...camera, duration }, { search: true })
+    else
+      this.map.panBy([0, y - (clientHeight - sheet) * ABOVE_SHEET], { duration }, { search: true })
   }
 
   save(): SavedView {
@@ -283,6 +301,7 @@ export class CrashMap {
     this.top = scaleTop(Uint32Array.from(view.locations, (i) => counts[i]!))
     this.lights?.setCounts(counts, this.top)
     this.options.onScale?.(this.top)
+    return view
   }
 
   /**
@@ -293,9 +312,10 @@ export class CrashMap {
     const { folded, left: previous } = this.covered
     const folding = folded !== covered.folded
     this.covered = covered
+    const fitting = this.resizeLimits()
     // What the menu covers is only known for sure once it has its words and counts.
-    if (this.linked) this.place()
-    else if (!folding && previous && covered.left && previous !== covered.left) {
+    if (!fitting && this.linked) this.place()
+    else if (!fitting && !folding && previous && covered.left && previous !== covered.left) {
       // Don't interrupt a flight from search.
       this.panelShift += (previous - covered.left) / 2
       if (this.map.isMoving()) this.map.once('moveend', this.shiftMap)
@@ -309,7 +329,7 @@ export class CrashMap {
 
   /** Attach the overlay once the crash file and deck.gl have both arrived. */
   showCrashes(add: typeof addLights, crashes: Crashes, counts: Uint32Array) {
-    const points = locations(crashes)
+    const points = locations(crashes, this.origin)
     this.crashes = { counts, found: new Uint32Array(counts.length), points }
     this.lights = add(
       this.map,
@@ -322,13 +342,16 @@ export class CrashMap {
     )
     const play =
       !this.opening.signal.aborted && !matchMedia('(prefers-reduced-motion: reduce)').matches
-    this.setCounts(counts)
+    const view = this.setCounts(counts)!
     if (!play) return this.opening.abort()
+    const { end, start: from } = this.origin
+      ? spreadReach(points.distance, counts, view.locations)
+      : { end: 45.2, start: 0.2 }
     const start = performance.now()
     const tick = () => {
       const t = (performance.now() - start) / 2600
       if (t >= 1) return this.skip()
-      this.lights?.showWithin(0.2 + 45 * t ** 2.2)
+      this.lights?.showWithin(from + (end - from) * t ** 2.2)
       this.frame = requestAnimationFrame(tick)
     }
     tick()
@@ -417,6 +440,15 @@ export class CrashMap {
     const { bearing, latitude, longitude, zoom } = this.linked!
     const { bottom = 0, left = 0 } = this.covered
     const flat = this.view.isFlat()
+    // easeTo constrains its target before applying the offset. On a flat map, put
+    // the offset into the camera centre first so a link at an edge opens unchanged.
+    if (zoom <= START) {
+      const turn = flat ? 0 : limitedBearing(bearing, zoom, this.map.getMinZoom())
+      const point = MercatorCoordinate.fromLngLat([longitude, latitude])
+      const center = shifted(point, -left / 2, bottom / 2, zoom, turn).toLngLat()
+      this.map.jumpTo({ bearing: turn, center, pitch: 0, zoom }, { search: true })
+      return
+    }
     this.map.easeTo(
       {
         bearing: flat ? 0 : bearing,
@@ -449,6 +481,34 @@ export class CrashMap {
       if (t < 1) this.scaleFrame = requestAnimationFrame(tick)
     }
     tick(start)
+  }
+
+  private resizeLimits() {
+    const { map } = this
+    const { clientHeight, clientWidth } = map.getContainer()
+    const { constrain, minZoom } = limits(clientWidth, clientHeight, this.padding(), () =>
+      map.getBearing(),
+    )
+    // A link rounds zoom to two decimal places. Keep a whole-province view through a resize.
+    const previous = map.getMinZoom()
+    const fitting = map.getZoom() <= previous + 0.005
+    map.setTransformConstrain(constrain)
+    map.setMinZoom(minZoom)
+    if (fitting || map.getZoom() <= minZoom) {
+      // A change to the folded sheet can arrive just as a flight starts.
+      const refit = () => {
+        if (
+          !map.isMoving() &&
+          (map.getZoom() <= map.getMinZoom() + 0.005 || Math.abs(map.getZoom() - previous) <= 0.005)
+        ) {
+          map.jumpTo({ bearing: 0, zoom: map.getMinZoom() }, { search: true })
+        }
+      }
+      if (map.isMoving()) map.once('moveend', refit)
+      else refit()
+      return true
+    }
+    return false
   }
 
   private settle = () => {

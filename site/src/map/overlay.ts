@@ -5,8 +5,12 @@ import { MapboxOverlay } from '@deck.gl/mapbox'
 import { type IControl, type Map as MapLibre, MercatorCoordinate } from 'maplibre-gl'
 
 import { columns } from './columns'
-import { coreRadius, lightData, type locations, nearest, radiusScale } from './lights'
+import { coreRadius, FULL, lightData, type locations, nearest, radiusScale } from './lights'
 import { LABELS_START } from './style'
+
+// deck.gl asks for this once it starts, which is after the crashes arrive. Asking now, by the same
+// path, saves that round trip. deck.gl reports it if it can't load.
+import('../../../node_modules/@luma.gl/webgl/dist/adapter/webgl-device.js').catch(() => {})
 
 type UnderLabels = { beforeId: string }
 
@@ -91,12 +95,21 @@ export function addLights(
   })
   map.addControl(overlay as unknown as IControl)
   let drawColumns: ReturnType<typeof columns>
+  let frame: ReturnType<typeof drawColumns> | undefined
   let counts: Uint32Array
   let top: number
   let data: ReturnType<typeof lightData>
   let distance: number | undefined
 
   function draw() {
+    frame =
+      rise() || map.getZoom() > 14.8
+        ? drawColumns(map, rise(), top, data.attributes.getFillColor.value)
+        : undefined
+    render()
+  }
+
+  function render() {
     const zoom = map.getZoom()
     const layers: LayersList = [
       new Glow({
@@ -106,7 +119,7 @@ export function addLights(
         extensions: [reveal],
         filterEnabled: distance !== undefined,
         filterRange: [-1, distance ?? 1],
-        filterSoftRange: [-1, (distance ?? 1) * 0.72],
+        filterSoftRange: [-1, (distance ?? 1) * FULL],
         id: 'lights',
         opacity: opacity(zoom) * (1 - 0.75 * rise()),
         parameters: {
@@ -122,9 +135,8 @@ export function addLights(
         radiusUnits: 'pixels',
       }),
     ]
-    if (rise() || zoom > 14.8)
-      layers.push(drawColumns(map, rise(), top, data.attributes.getFillColor.value))
-    if (selected !== undefined) {
+    if (frame) layers.push(frame.layers(distance === undefined ? undefined : distance * FULL))
+    if (selected !== undefined && points.distance[selected]! <= (distance ?? Infinity)) {
       const i = selected
       layers.push(
         new ScatterplotLayer<number, UnderLabels>({
@@ -153,11 +165,12 @@ export function addLights(
   }
 
   map.on('click', (event) => {
-    if (rise()) {
-      const { x, y } = event.point
-      const hit = overlay.pickObject({ layerIds: ['columns'], radius: 8, x, y })
-      if (hit?.object) return pick(hit.object.id)
-    }
+    const { x, y } = event.point
+    const pointer = event.originalEvent
+    const touch = 'pointerType' in pointer && pointer.pointerType === 'touch'
+    // Pressing the map has already ended the opening, so every light can be chosen.
+    const hit = rise() ? frame?.pick(x, y, touch ? 16 : 8) : undefined
+    if (hit !== undefined) return pick(hit)
     pick(nearest(points, counts, MercatorCoordinate.fromLngLat(event.lngLat), map.getZoom(), top))
   })
   map.on('move', draw)
@@ -179,7 +192,7 @@ export function addLights(
     },
     showWithin(km?: number) {
       distance = km
-      draw()
+      render()
     },
   }
 }
