@@ -57,6 +57,22 @@ test('shares the filtered total across BC and scales up a nonzero year to at lea
 https://crashes.logankuzyk.com/?involved=cyclist`)
 })
 
+test('shares the map for chosen years, naming them', () => {
+  expect(
+    makeShare({
+      byYear: Uint32Array.of(2, 3),
+      filters: { ...DEFAULT_FILTERS, years: [2025] },
+      query: '?year=2025',
+      years: [2024, 2025],
+    }).text,
+  ).toBe(`BC Crash Map
+3 crashes on the map in 2025
+
+https://crashes.logankuzyk.com/?year=2025
+
+Look up an intersection you know.`)
+})
+
 test('shares the site with an invitation and one square per Crash when those squares fit', () => {
   expect(
     makeShare({

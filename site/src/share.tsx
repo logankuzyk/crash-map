@@ -73,7 +73,13 @@ export function Share({
         </svg>
         {!phone && share.button}
       </PopoverTrigger>
-      <PopoverContent align="end" className="share-card" side={phone ? 'top' : 'bottom'}>
+      {/* Outside the phone's sheet, which would take a drag on the text as its own. */}
+      <PopoverContent
+        align="end"
+        className="share-card"
+        container={document.body}
+        side={phone ? 'top' : 'bottom'}
+      >
         <PopoverTitle>{title}</PopoverTitle>
         <p className="share-text" ref={preview}>
           {shared?.text}
