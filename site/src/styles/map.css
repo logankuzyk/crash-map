@@ -735,7 +735,7 @@ html {
 .graph-bar {
   position: relative;
   width: 100%;
-  background: #6fa3c0;
+  background: var(--graph-bar);
   transform-origin: bottom;
   animation: graph-grow 420ms cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
   transition: height 260ms ease-out;

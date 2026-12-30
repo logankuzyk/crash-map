@@ -124,8 +124,8 @@ body {
   }
 
   body {
-    background: #fff;
-    color: #000;
+    background: var(--print-paper);
+    color: var(--print-ink);
   }
 
   .page {
@@ -139,12 +139,12 @@ body {
     .tagline,
     a,
     .coverage thead th {
-      color: #000;
+      color: var(--print-ink);
     }
   }
 
   .coverage th,
   .coverage td {
-    border-bottom-color: #888;
+    border-bottom-color: var(--print-border);
   }
 }
