@@ -11,7 +11,7 @@ import { type Crashes, readCrashes } from './crashes'
 import { DEFAULT_FILTERS, type FilterState, sameFilters } from './filters'
 import { findLocation, readView, writeView } from './links'
 import { scaleTop } from './map/frost'
-import { readNames } from './names'
+import { locationName, readNames } from './names'
 import { createSearch, searchPlaces, type SearchResult } from './search'
 import { type Bounds, buildSearchIndex, type Point, type SearchIndex } from './search-index'
 import { nameWords, streetWords } from './search-words'
@@ -163,6 +163,61 @@ test('how long a recount takes', () => {
     `Median recount: ${times[times.length >> 1]!.toFixed(2)} ms over ${times.length} recounts` +
       ` of ${crashes.codes.length} groups at ${crashes.latitudes.length} Locations.`,
   )
+})
+
+test('picks the Default view standout facts for the current Edition', async () => {
+  const names = await readNames(new Uint8Array(await read('names.json.gz')).buffer, crashes)
+  const facts = Object.entries(names.standout ?? {}).flatMap(([id, fact]) =>
+    fact ? [[Number(id), fact] as const] : [],
+  )
+  expect(facts).toHaveLength(1_479)
+  const examples = [
+    ['Highway 1 at 264 St', 'Langley', 2_081, 'heavy-vehicle', 13, 7],
+    ['Highway 1 at Port Mann Bridge', 'Surrey', 819, 'overnight', 7, 4],
+    ['E Broadway and Commercial Dr', 'Vancouver', 381, 'pedestrian', 8, 3],
+    ['Mission Rd and Commonage Rd', 'Vernon', 20, 'animal', 40, 5],
+    ['900–1000 Beach Ave', 'Vancouver', 11, 'cyclist', 45, 3],
+  ]
+  for (const example of examples) {
+    const [name, municipality, total] = example
+    const results = facts.flatMap(([location, [kind, count, crashes, rest]]) => {
+      if (
+        crashes !== total ||
+        names.municipalities[names.municipalityId[location]!] !== municipality
+      )
+        return []
+      if (locationName(names, location) !== name) return []
+      return [
+        [
+          name,
+          municipality,
+          crashes,
+          kind,
+          Math.round((100 * count) / crashes),
+          Math.round(100 * rest),
+        ],
+      ]
+    })
+    expect(results, String(name)).toEqual([example])
+  }
+})
+
+test('counts morning Crashes at Port Mann Bridge and across the rest of Surrey', async () => {
+  const names = await readNames(new Uint8Array(await read('names.json.gz')).buffer, crashes)
+  const location = findLocation({ latitude: 49.211315, longitude: -122.808608 }, crashes)!
+  const surrey = names.municipalityId[location]!
+  const share = (filters: FilterState) => {
+    const { perLocation } = count(filters)
+    return [
+      perLocation[location],
+      perLocation.reduce(
+        (rest, n, i) => (i !== location && names.municipalityId[i] === surrey ? rest + n : rest),
+        0,
+      ),
+    ]
+  }
+  expect(share(DEFAULT_FILTERS)).toEqual([819, 86_846])
+  expect(share({ ...DEFAULT_FILTERS, times: ['morning'] })).toEqual([371, 23_518])
 })
 
 test('finds Places in the real data', async () => {

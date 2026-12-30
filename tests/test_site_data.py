@@ -166,6 +166,10 @@ def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
         "More crashes doesn't mean more dangerous."
     )
     monkeypatch.setattr(site_data, "NOTE", note)
+    # Give the small browser fixture an invented comparison without changing its count journeys.
+    monkeypatch.setattr(
+        site_data, "build_standout", lambda rows, ordered: {0: ("pedestrian", 6, 6, 0.01)}
+    )
 
     build(kept, out)
 
@@ -274,6 +278,37 @@ def test_builds_the_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert gzip.decompress((out / "names.json.gz").read_bytes()) == gzip.decompress(
         (FIXTURE / "names.json.gz").read_bytes()
     ), message
+
+
+def test_builds_a_standout_fact_from_default_view_crashes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    kept = kept_edition(tmp_path, monkeypatch)
+    plain = ROWS[0] | {
+        "PEDESTRIAN_FLAG": "N",
+        "CYCLIST_FLAG": "N",
+        "CRASH_SEVERITY": "PROPERTY DAMAGE ONLY",
+    }
+    rest: dict[str, int | str] = plain | {"LATITUDE": "49.150000", "TOTAL_CRASHES": 990}
+    write_export(
+        kept,
+        [
+            plain | {"TOTAL_CRASHES": 5},
+            plain | {"TOTAL_CRASHES": 5, "PEDESTRIAN_FLAG": "Y"},
+            rest,
+            rest | {"TOTAL_CRASHES": 10, "PEDESTRIAN_FLAG": "Y"},
+            rest | {"TOTAL_CRASHES": 500, "PEDESTRIAN_FLAG": "Y", "PARKED_VEHICLE_FLAG": "Y"},
+        ],
+    )
+    (kept / "edition.json").write_text(
+        json.dumps({"counts": {"rows": 5, "crashes": 1510, "located_rows": 5}})
+    )
+
+    out = tmp_path / "site"
+    build(kept, out, highlights=())
+
+    names = json.loads(gzip.decompress((out / "names.json.gz").read_bytes()))
+    assert names["standout"] == {"0": ["pedestrian", 5, 10, 0.01]}
 
 
 def test_builds_names_in_crash_file_order(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

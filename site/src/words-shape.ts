@@ -241,6 +241,27 @@ const SHAPE = {
     with_filters: ['line', 'filters'],
   },
   site: { name: PLAIN, open_map: PLAIN, preview_alt: PLAIN, tagline: PLAIN },
+  standout: {
+    fact: ['count', 'total', 'what', 'share', 'other', 'municipality'],
+    facts: {
+      afternoon: PLAIN,
+      animal: PLAIN,
+      casualty: PLAIN,
+      cyclist: PLAIN,
+      evening: PLAIN,
+      'head-on': PLAIN,
+      'heavy-vehicle': PLAIN,
+      morning: PLAIN,
+      motorcycle: PLAIN,
+      overnight: PLAIN,
+      pedestrian: PLAIN,
+      'rear-end': PLAIN,
+      'side-impact': PLAIN,
+      sideswipe: PLAIN,
+      'single-vehicle': PLAIN,
+    },
+    under_one: PLAIN,
+  },
 } as const
 
 export type Words = WordsOf<typeof SHAPE>

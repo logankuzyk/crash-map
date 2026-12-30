@@ -238,6 +238,40 @@ test('searches for a Location, then closes it', async ({ page }) => {
   await expect(heading).toBeHidden()
 })
 
+test('shows and announces a Location fact once, and hides it with filters', async ({ page }) => {
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  const searchBox = page.getByRole('combobox', { name: search.prompt })
+  const live = page.locator('span[aria-atomic="true"][aria-live="polite"]')
+  const count = fill(map.details.count, { count: 6, first_year: 2024, last_year: 2025 })
+  const line =
+    '6 of 6 crashes here involved a pedestrian: 100%, compared with 1% across the rest of Juniper Bay.'
+  await searchBox.fill('Kite Lane')
+  await page.getByRole('option', { name: place.name }).click()
+  await expect(shown(page, line)).toBeVisible()
+  await expect(live).toHaveText(
+    `${fill(map.details.heard, { line: count, municipality: 'Juniper Bay', name: place.name })}. ${line}`,
+  )
+  await expect(page.locator('.location-lines svg')).toHaveAttribute('aria-hidden', 'true')
+
+  const parking = page.getByRole('switch', { name: filters.include_parking })
+  await parking.click()
+  await expect(page.locator('.location-lines')).toHaveCount(0)
+  await expect(live).not.toContainText(line)
+  await parking.click()
+  await expect(shown(page, line)).toBeVisible()
+
+  await page.getByRole('button', { name: filters.involvement.pedestrian }).click()
+  await expect(page.locator('.location-lines')).toHaveCount(0)
+  await page.getByRole('button', { name: filters.reset }).click()
+  await expect(shown(page, line)).toBeVisible()
+
+  await searchBox.fill('Bramble Path')
+  await page.getByRole('option', { name: 'Bramble Path and Tern Way' }).click()
+  await expect(page.getByRole('heading', { name: 'Bramble Path and Tern Way' })).toBeVisible()
+  await expect(page.locator('.location-lines')).toHaveCount(0)
+})
+
 test('opens a link, and picks its Location on the map', async ({ isMobile, page }) => {
   await page.goto(`/?involved=pedestrian&at=${place.at},16&flat=1&place=${place.at}`)
   const heading = page.getByRole('heading', { name: place.name })
