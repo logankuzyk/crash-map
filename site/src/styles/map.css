@@ -367,6 +367,29 @@ html {
 .panel[data-folded] .place h2 {
   font-size: 1.1rem;
 }
+.location-lines {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-block: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--location-lines-border);
+  background: var(--location-lines-background);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+
+  p + p {
+    margin-top: 4px;
+  }
+
+  svg {
+    flex: none;
+    margin-top: 1px;
+    color: var(--location-lines-icon);
+  }
+}
+
 .details {
   color: var(--glacier-medium);
   font-size: var(--text-sm);

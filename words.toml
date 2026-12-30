@@ -377,3 +377,25 @@ named_filter = "{filter} crashes"
 with_filters = "{line} ({filters})"
 place = "{name}, {municipality}"
 invite = "Look up an intersection you know."
+
+
+[standout]
+fact = "{count} of {total} crashes here {what}: {share}%, compared with {other}% across the rest of {municipality}."
+under_one = "under 1"
+
+[standout.facts]
+pedestrian = "involved a pedestrian"
+cyclist = "involved a cyclist"
+motorcycle = "involved a motorcycle"
+heavy-vehicle = "involved a heavy vehicle"
+animal = "involved an animal"
+rear-end = "were rear-end crashes"
+single-vehicle = "were single-vehicle crashes"
+side-impact = "were side-impact crashes"
+sideswipe = "were sideswipes"
+head-on = "were head-on crashes"
+overnight = "happened overnight, between midnight and 6 am"
+morning = "happened in the morning, between 6 am and noon"
+afternoon = "happened in the afternoon, between noon and 6 pm"
+evening = "happened in the evening, between 6 pm and midnight"
+casualty = "injured or killed someone"

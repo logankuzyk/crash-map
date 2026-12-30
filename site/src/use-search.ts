@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { Crashes } from './crashes'
 import type { CrashMap } from './map/crash-map'
 import type { Results } from './search-results'
-import type { PlaceName, Query, Reply } from './search-worker'
+import type { LocationName, PlaceName, Query, Reply } from './search-worker'
 
 export type { PlaceName }
 
 interface Callbacks {
   fail: () => void
-  name: (name: PlaceName) => void
+  name: (name: LocationName) => void
   rank: (names: PlaceName[]) => void
   show: (results: Results) => void
 }
@@ -74,7 +74,7 @@ export function useSearch(crashes?: Crashes, crashMap?: CrashMap) {
   const [failed, setFailed] = useState(false)
   const [waiting, setWaiting] = useState(false)
   const [results, show] = useState<Results>()
-  const [named, setNamed] = useState<PlaceName>()
+  const [named, setNamed] = useState<LocationName>()
   const [ranked, setRanked] = useState<ReadonlyMap<number, PlaceName>>(() => new Map())
   const [used, setUsed] = useState(false)
   const current = useRef<ReturnType<typeof start>>(undefined)

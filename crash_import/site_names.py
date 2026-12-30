@@ -10,6 +10,7 @@ from pathlib import Path
 
 from crash_import.errors import ImportStopped
 from crash_import.site_rows import PARKING_BIT, Groups, Location, Names
+from crash_import.standout import Standout
 
 MAX_FILE_BYTES = 1_500_000
 BLOCK = re.compile(r"(.+) # ([0-9]+) TO ([0-9]+)(?: (odd|even))?")
@@ -308,7 +309,12 @@ def _name(intersection: _Streets, shown: list[str]) -> LocationName:
     return LocationName(text, intersection.listed, None, omitted)
 
 
-def write_names(path: Path, names: Names, location_names: dict[Location, LocationName]) -> None:
+def write_names(
+    path: Path,
+    names: Names,
+    location_names: dict[Location, LocationName],
+    standout: dict[int, Standout],
+) -> None:
     streets: dict[str, int] = {}
     municipalities: dict[str, int] = {}
     kinds: list[str] = []
@@ -347,6 +353,7 @@ def write_names(path: Path, names: Names, location_names: dict[Location, Locatio
         "locationName": texts,
         "omittedStreetIds": omitted_ids,
         "streetAliases": aliases,
+        "standout": standout,
     }
     raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     compressed = gzip.compress(raw, mtime=0)

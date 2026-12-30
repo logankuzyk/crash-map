@@ -1,7 +1,7 @@
 import { years } from '@data/edition.json'
 
 import type { Crashes } from './crashes'
-import { loadNames, locationName } from './names'
+import { loadNames, locationName, type Standout } from './names'
 import { createSearch } from './search'
 import { type Bounds, buildSearchIndex } from './search-index'
 import { results, type Results } from './search-results'
@@ -19,8 +19,12 @@ export interface PlaceName {
   name: string
 }
 
+export interface LocationName extends PlaceName {
+  standout?: Standout
+}
+
 export type Reply =
-  'failed' | 'ready' | { id: number; results: Results } | { ranked: PlaceName[] } | PlaceName
+  'failed' | 'ready' | { id: number; results: Results } | { ranked: PlaceName[] } | LocationName
 
 self.onmessage = async ({ data }: MessageEvent<{ crashes: Crashes; url: string }>) => {
   try {
@@ -36,7 +40,7 @@ self.onmessage = async ({ data }: MessageEvent<{ crashes: Crashes; url: string }
       data,
     }: MessageEvent<{ location: number } | { ranked: number[] } | Query>) => {
       if ('location' in data) {
-        self.postMessage(name(data.location))
+        self.postMessage({ ...name(data.location), standout: names.standout?.[data.location] })
       } else if ('ranked' in data) {
         self.postMessage({ ranked: data.ranked.map(name) })
       } else {

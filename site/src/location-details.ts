@@ -4,6 +4,7 @@ import words from '@words'
 import { countByMonth } from './count'
 import type { Crashes } from './crashes'
 import { activeFilterCount, type FilterState } from './filters'
+import type { Standout } from './names'
 import { fill } from './words-shape'
 
 const { details } = words.map
@@ -82,6 +83,25 @@ export function locationDetails(
 }
 
 /** What a screen reader hears when a Location is chosen. */
-export function heardLine(line: string, place?: { municipality: string; name: string }): string {
-  return place ? fill(details.heard, { ...place, line }) : line
+export function heardLine(
+  line: string,
+  place?: { municipality: string; name: string },
+  standout?: string,
+): string {
+  const count = place ? fill(details.heard, { ...place, line }) : line
+  return standout ? `${count}. ${standout}` : count
+}
+
+export function standoutLine([kind, count, total, rest]: Standout, municipality: string): string {
+  const { fact, facts, under_one } = words.standout
+  const percent = (share: number) =>
+    share > 0 && share < 0.005 ? under_one : Math.round(share * 100)
+  return fill(fact, {
+    count: number.format(count),
+    municipality,
+    other: percent(rest),
+    share: percent(count / total),
+    total: number.format(total),
+    what: facts[kind],
+  })
 }

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 
 import { CF, publishSite } from './publish-site.ts'
@@ -32,9 +33,8 @@ beforeEach(async () => {
   built = { _headers: 10, 'assets/app.js': 2000, 'index.html': 1000 }
 
   await mkdir(join(dataDir, 'site'), { recursive: true })
-  for (const file of ['crashes.bin.gz', 'names.json.gz']) {
-    await writeFile(join(dataDir, 'site', file), 'x')
-  }
+  await writeFile(join(dataDir, 'site', 'crashes.bin.gz'), 'x')
+  await writeFile(join(dataDir, 'site', 'names.json.gz'), gzipSync('{"standout":{}}'))
   await writeFile(
     join(dataDir, 'site', 'edition.json'),
     JSON.stringify({ edition: '2021-2025_2026-05-26' }),
@@ -276,6 +276,12 @@ test('stops when the data is missing', async () => {
   await rm(join(dataDir, 'site', 'names.json.gz'))
 
   await refuses(/names\.json\.gz/)
+})
+
+test('stops when the data was built before standout facts', async () => {
+  await writeFile(join(dataDir, 'site', 'names.json.gz'), gzipSync('{}'))
+
+  await refuses(/no standout facts\. Run uv run build-site-data first/)
 })
 
 test('stops rather than build from a folder named by CRASH_MAP_SITE_DATA', async () => {

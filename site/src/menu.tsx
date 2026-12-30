@@ -19,11 +19,11 @@ import { FilterControls } from './filter-controls'
 import { activeFilterCount, type FilterState } from './filters'
 import { Leaving } from './leaving'
 import { linked } from './linked'
-import { heardLine, type LocationCount } from './location-details'
+import { heardLine, type LocationCount, standoutLine } from './location-details'
 import { Notice } from './notice'
 import { RankedList, type RankedListProps } from './ranked-list'
+import type { LocationName } from './search-worker'
 import { Share, type Sharing } from './share'
-import type { PlaceName } from './use-search'
 import { fill } from './words-shape'
 
 const { errors, loading, map, site } = words
@@ -77,6 +77,22 @@ function Credit({ phone }: { phone: boolean }) {
   )
 }
 
+function LocationLines({ children }: { children: ReactNode }) {
+  return (
+    <div className="location-lines">
+      <div>{children}</div>
+      <svg aria-hidden="true" fill="none" height="18" viewBox="0 0 24 24" width="18">
+        <path
+          d="M9 18h6M10 21.5h4M8.5 14.5A6.5 6.5 0 1 1 15.5 14.5c-.6.5-.9 1.2-.9 2V18H9.4v-1.5c0-.8-.3-1.5-.9-2Z"
+          stroke="currentColor"
+          strokeLinejoin="round"
+          strokeWidth="1.8"
+        />
+      </svg>
+    </div>
+  )
+}
+
 /** A chosen Location, shown in the count's place. */
 export interface ChosenLocation {
   close: () => void
@@ -84,7 +100,7 @@ export interface ChosenLocation {
   /** The names file didn't load. */
   failed: boolean
   /** Undefined while the names file loads. */
-  name?: PlaceName
+  name?: LocationName
   retry: () => void
   showParking: () => void
 }
@@ -192,6 +208,11 @@ export function Menu({
       : total === undefined
         ? ''
         : countLine(total, filtered)
+  const named = location?.name
+  const standout =
+    !filtered && !crashLoad && named?.standout
+      ? standoutLine(named.standout, named.municipality)
+      : undefined
   // A Location waits for its name, so its count is heard once.
   const listFailed = listing && Boolean(ranked?.failed) && (phone ? height !== 0 : !folded)
   const heard =
@@ -199,7 +220,7 @@ export function Menu({
       ? line
       : location.failed
         ? `${errors.place_names} ${line}`
-        : location.name && heardLine(line, location.name)
+        : named && heardLine(line, named, standout)
   const [announcement, announce] = useState('')
   // The list's failure is heard once, not again with every count.
   const failureHeard = useRef(false)
@@ -282,6 +303,11 @@ export function Menu({
   const hidden = location?.count.hidden
   const details = location ? (
     <>
+      {standout && (
+        <LocationLines>
+          <p>{standout}</p>
+        </LocationLines>
+      )}
       {filtered && (
         <div className="details">
           <Leaving to={toCount}>

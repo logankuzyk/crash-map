@@ -7,6 +7,13 @@ import { fill } from './words-shape'
 
 export type BlockRange = [first: number, last: number, side: 'all' | 'even' | 'odd']
 
+export type Standout = [
+  kind: keyof typeof words.standout.facts,
+  count: number,
+  total: number,
+  rest: number,
+]
+
 export interface Names {
   block: (BlockRange | null)[]
   kind: ('block' | 'intersection' | 'named')[]
@@ -14,6 +21,7 @@ export interface Names {
   municipalities: string[]
   municipalityId: number[]
   omittedStreetIds: (number[] | null)[]
+  standout?: Partial<Record<number, Standout>>
   streetAliases: Record<number, string>
   streetIds: number[][]
   streets: string[]

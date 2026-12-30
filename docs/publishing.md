@@ -52,7 +52,7 @@ After `npm ci`, with the data [built](site-data.md), on a clean, up to date `mai
 npm run publish-site
 ```
 
-It stops unless the checkout is clean, the commit has a release, the data is in the shared folder, and the background map is uploaded and readable by the site. Then it builds, lists the files, says which version, commit, Edition, data folder and map address it is about to publish, and asks. Only `y` or `yes` publishes. Cloudflare records the version as the Worker version's tag, and the version and commit as its message.
+It stops unless the checkout is clean, the commit has a release, the data is in the shared folder and was built with the standout facts, and the background map is uploaded and readable by the site. Then it builds, lists the files, says which version, commit, Edition, data folder and map address it is about to publish, and asks. Only `y` or `yes` publishes. Cloudflare records the version as the Worker version's tag, and the version and commit as its message.
 
 If `main` has moved on since the release you want, publish from its tag. This works for releases made since `npm run draft-release` was added ([older ones](#go-back)):
 
