@@ -159,6 +159,13 @@ test('ranks Locations before names arrive, retries names, and opens a row', asyn
   await expect(
     page.locator('[aria-live]').filter({ hasText: words.errors.place_names }),
   ).toHaveCount(1)
+  // The failure isn't heard again with the next count.
+  const heard = page.locator('[aria-live]').filter({ hasText: words.errors.place_names })
+  const parking = page.getByRole('switch', { name: filters.include_parking })
+  await parking.click()
+  await expect(heard).toHaveCount(0)
+  await expect(ranking.getByText(words.errors.place_names)).toBeAttached()
+  await parking.click()
   await expect(loaded(page)).toBeVisible()
   await ranking.getByRole('button', { name: words.errors.retry }).click()
   const first = ranking.getByRole('button', {
@@ -675,6 +682,27 @@ test('uses native sharing on a phone and offers the preview if native sharing fa
   await trigger.click()
   await expect(preview).toBeVisible()
   await expect(preview).toContainText(words.share.invite)
+})
+
+test('dragging across the shared text leaves the sheet still', async ({ isMobile, page }) => {
+  test.skip(!isMobile, 'only a phone has the sheet')
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined })
+  })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  await page.getByRole('button', { name: words.share.site }).click()
+  const text = page.getByRole('dialog', { name: words.share.site }).locator('.share-text')
+  const sheet = page.locator('.sheet')
+  await expect(text).toBeVisible()
+  const top = (await sheet.boundingBox())!.y
+  const { height, width, x, y } = (await text.boundingBox())!
+  await page.mouse.move(x + 14, y + height - 20)
+  await page.mouse.down()
+  await page.mouse.move(x + width / 2, y + 20, { steps: 8 })
+  expect((await sheet.boundingBox())!.y).toBe(top)
+  await page.mouse.up()
+  expect(await page.evaluate(() => getSelection()?.toString())).toContain('crashes on the map')
 })
 
 test('copies either the full share or only the link', async ({ page }) => {

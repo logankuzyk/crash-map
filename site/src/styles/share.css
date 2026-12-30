@@ -47,6 +47,36 @@
   }
 }
 
+/* With large text on a small phone, the count needs the width, so Share goes under Filters. */
+.sheet-body {
+  container-type: inline-size;
+}
+@container (max-width: 11rem) {
+  .sheet .sheet-first-row.with-share {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    .filter-button {
+      grid-column: 2;
+    }
+    .share-button {
+      grid-area: 2 / 2;
+      margin-top: 8px;
+    }
+    .count {
+      grid-row: 1 / 4;
+    }
+    .count span {
+      grid-row: 3;
+    }
+    .place + .count {
+      grid-row: 2 / 5;
+    }
+    .place ~ .share-button {
+      grid-row: 3;
+    }
+  }
+}
+
 .share-card {
   box-sizing: border-box;
   width: min(420px, 100vw - 20px);
