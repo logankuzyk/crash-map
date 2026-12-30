@@ -272,6 +272,73 @@ test('shows and announces a Location fact once, and hides it with filters', asyn
   await expect(page.locator('.location-lines')).toHaveCount(0)
 })
 
+test('keeps the Municipality rank with the current Location count', async ({ context, page }) => {
+  await page.route(/crashes.*\.gz/, async (route) => {
+    const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
+    const { counts } = await readCrashes(bytes.buffer)
+    counts[0] = counts[1] = 6
+    counts[3] = 12
+    await route.fulfill({ body: Buffer.from(bytes) })
+  })
+  let namesRequests = 0
+  await context.route(/names.*\.gz/, async (route) => {
+    namesRequests++
+    const names = JSON.parse(
+      gunzipSync(await readFile('site/fixtures/data/names.json.gz')).toString(),
+    )
+    names.standout[0] = ['pedestrian', 12, 12, 0.01]
+    await route.fulfill({ json: names })
+  })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  const searchBox = page.getByRole('combobox', { name: search.prompt })
+  await searchBox.fill('Kite Lane')
+  const option = page.getByRole('option', { name: place.name })
+  await expect(option).toBeVisible()
+
+  const live = page.locator('span[aria-atomic="true"][aria-live="polite"]')
+  const announcements: string[] = []
+  await page.exposeFunction('recordAnnouncement', (text: string) => {
+    if (text.startsWith(place.name)) announcements.push(text)
+  })
+  await live.evaluate((node) => {
+    const record = Reflect.get(window, 'recordAnnouncement') as (text: string) => void
+    new MutationObserver(() => {
+      if (node.textContent) record(node.textContent)
+    }).observe(node, {
+      childList: true,
+      subtree: true,
+    })
+  })
+
+  await option.click()
+  const lines = page.locator('.location-lines p')
+  const fact =
+    '12 of 12 crashes here involved a pedestrian: 100%, compared with 1% across the rest of Juniper Bay.'
+  const tied = 'Tied for most crashes in Juniper Bay.'
+  await expect(lines).toHaveText([tied, fact])
+  const count = fill(map.details.count, { count: 12, first_year: 2024, last_year: 2025 })
+  const heard = (line: string) =>
+    fill(map.details.heard, { line, municipality: 'Juniper Bay', name: place.name })
+  await expect(live).toHaveText(`${heard(count)}. ${tied} ${fact}`)
+
+  await page.getByRole('switch', { name: filters.include_parking }).click()
+  const filtered = 'Most crashes in Juniper Bay that match your filters.'
+  await expect(lines).toHaveText([filtered])
+  const filteredCount = fill(map.details.filtered, { count: 13 })
+  const filteredAnnouncement = `${heard(filteredCount)}. ${filtered}`
+  await expect(live).toHaveText(filteredAnnouncement)
+
+  await page.getByRole('button', { name: filters.involvement.motorcycle }).click()
+  const zero = heard(fill(map.details.filtered, { count: 0 }))
+  await expect(live).toHaveText(zero)
+  await expect(lines).toHaveCount(0)
+  await expect
+    .poll(() => announcements)
+    .toEqual([`${heard(count)}. ${tied} ${fact}`, filteredAnnouncement, zero])
+  expect(namesRequests).toBe(1)
+})
+
 test('opens a link, and picks its Location on the map', async ({ isMobile, page }) => {
   await page.goto(`/?involved=pedestrian&at=${place.at},16&flat=1&place=${place.at}`)
   const heading = page.getByRole('heading', { name: place.name })

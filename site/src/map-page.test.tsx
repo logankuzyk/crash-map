@@ -71,6 +71,7 @@ const location: ChosenLocation = {
   },
   failed: false,
   name: { location: 0, municipality: 'Burnaby', name: 'Oak St and 1st Ave' },
+  rankPending: false,
   retry: () => {},
   showParking: () => {},
 }

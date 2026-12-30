@@ -8,7 +8,7 @@ import { countByMonth, createCounter } from './count'
 import type { Period } from './crash-graph'
 import { crashLoader } from './crash-load'
 import { type Crashes, loadCrashes } from './crashes'
-import { activeFilterCount, DEFAULT_FILTERS, type FilterState } from './filters'
+import { activeFilterCount, DEFAULT_FILTERS, type FilterState, sameFilters } from './filters'
 import { findLocation, writeView } from './links'
 import { locationDetails } from './location-details'
 import { ColourKey } from './map/colour-key'
@@ -319,10 +319,12 @@ export function MapPage({ words }: { words: Words['map'] }) {
   useEffect(() => controlled?.setCovered(covered), [controlled, covered])
   useEffect(() => recount.current?.(filters), [filters])
   useAddress(active, filters, location, covered)
-  const askName = useEffectEvent((location: number) => search.name(location))
+  const askName = useEffectEvent((location: number, filters: FilterState) =>
+    search.name({ filters, location }),
+  )
   useEffect(() => {
-    if (location !== undefined) askName(location)
-  }, [location])
+    if (location !== undefined) askName(location, filters)
+  }, [location, filters])
   const count = useMemo(
     () =>
       crashes && location !== undefined
@@ -348,11 +350,15 @@ export function MapPage({ words }: { words: Words['map'] }) {
     document.addEventListener('keydown', listen, true)
     return () => document.removeEventListener('keydown', listen, true)
   }, [])
+  const named = search.named?.location === location ? search.named : undefined
+  const currentRank = named && sameFilters(named.filters, filters) ? named : undefined
   const details: ChosenLocation | undefined = count && {
     close,
     count,
     failed: search.failed,
-    name: search.named?.location === location ? search.named : undefined,
+    municipalityRank: currentRank?.municipalityRank,
+    name: named,
+    rankPending: !currentRank,
     retry: search.retry,
     showParking: () => changeFilters({ includeParking: true }),
   }

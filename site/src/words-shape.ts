@@ -192,6 +192,17 @@ const SHAPE = {
     title: PLAIN,
     view: PLAIN,
   },
+  municipality_rank: {
+    first: ['municipality'],
+    later: ['place'],
+    matching: ['rank'],
+    nth: ['place', 'municipality'],
+    second: PLAIN,
+    sentence: ['rank'],
+    third: PLAIN,
+    tied_first: ['municipality'],
+    tied_nth: ['place', 'municipality'],
+  },
   not_found: { text: PLAIN, title: PLAIN },
   search: {
     also_street: ['municipality', 'street'],
