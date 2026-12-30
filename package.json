@@ -17,7 +17,7 @@
     "test:data": "vitest run --mode data",
     "test:browser": "playwright test",
     "link-preview": "node scripts/link-preview.ts",
-    "lint": "eslint .",
+    "lint": "eslint . && stylelint \"**/*.css\"",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit"
@@ -37,6 +37,7 @@
     "globals": "^17.15.1",
     "prettier": "^3.10.3",
     "smol-toml": "^1.9.1",
+    "stylelint": "^17.16.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0",
     "vite": "^8.4.6",

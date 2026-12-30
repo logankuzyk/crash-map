@@ -7,16 +7,23 @@ import type {
   StyleSpecification,
 } from 'maplibre-gl'
 
+import {
+  BORDER,
+  HALO,
+  HIGHWAY,
+  LAND,
+  PLACE_LABEL,
+  SEA,
+  STREET,
+  STREET_LABEL,
+  WATER_LABEL,
+} from './colours'
+
 export const SOURCE = 'background'
 
 /** Crashes go just under this layer, so place names stay readable over them. */
 export const LABELS_START = 'street-names'
 
-const LAND = '#07090d'
-const SEA = '#12243a'
-const STREET = '#141a24'
-const HIGHWAY = '#1c2533'
-const HALO = '#05070a'
 const FONT = ['Geist Variable']
 const NAME: ExpressionSpecification = ['coalesce', ['get', 'name:en'], ['get', 'name']]
 
@@ -31,7 +38,7 @@ export function backgroundStyle(tiles: string): StyleSpecification {
         filter: ['<=', 'kind_detail', 4],
         id: 'borders',
         paint: {
-          'line-color': '#4c566a',
+          'line-color': BORDER,
           'line-dasharray': [3, 3],
           'line-opacity': 0.7,
           'line-width': 0.8,
@@ -53,7 +60,7 @@ export function backgroundStyle(tiles: string): StyleSpecification {
           'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 17, 13],
         },
         minzoom: 14.5,
-        paint: { 'text-color': '#7d8798', 'text-halo-color': HALO, 'text-halo-width': 1.4 },
+        paint: { 'text-color': STREET_LABEL, 'text-halo-color': HALO, 'text-halo-width': 1.4 },
         source: SOURCE,
         'source-layer': 'roads',
         type: 'symbol',
@@ -70,7 +77,7 @@ export function backgroundStyle(tiles: string): StyleSpecification {
           'text-size': 11,
         },
         minzoom: 8,
-        paint: { 'text-color': '#6f8bb0' },
+        paint: { 'text-color': WATER_LABEL },
         source: SOURCE,
         'source-layer': 'water',
         type: 'symbol',
@@ -87,7 +94,7 @@ export function backgroundStyle(tiles: string): StyleSpecification {
           'text-size': ['interpolate', ['linear'], ['zoom'], 5, 10, 12, 15],
         },
         maxzoom: 15,
-        paint: { 'text-color': '#a3adbc', 'text-halo-color': HALO, 'text-halo-width': 1.6 },
+        paint: { 'text-color': PLACE_LABEL, 'text-halo-color': HALO, 'text-halo-width': 1.6 },
         source: SOURCE,
         'source-layer': 'places',
         type: 'symbol',

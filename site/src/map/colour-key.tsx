@@ -1,5 +1,6 @@
 import { fill, type Words } from '../words-shape'
-import { countAt, FROST } from './frost'
+import { FROST } from './colours'
+import { countAt } from './frost'
 import type { CoveredEdges } from './in-view'
 
 const number = new Intl.NumberFormat('en-CA')

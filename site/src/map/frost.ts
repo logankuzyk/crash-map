@@ -1,4 +1,5 @@
-export const FROST = ['#2c4263', '#4a6d9c', '#6fa3c0', '#a5d8e3', '#f4fbfd']
+import { FROST } from './colours'
+
 const stops = FROST.map((hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)))
 const POWER = 0.42
 

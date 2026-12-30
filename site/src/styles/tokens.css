@@ -11,6 +11,11 @@
   --frost: #88c0d0;
   --border-dim: color-mix(in srgb, var(--snow) 10%, transparent);
 
+  --graph-bar: #6fa3c0;
+  --print-paper: #fff;
+  --print-ink: #000;
+  --print-border: #888;
+
   /* Nord aurora */
   --aurora-red: #bf616a;
   --aurora-orange: #d08770;
