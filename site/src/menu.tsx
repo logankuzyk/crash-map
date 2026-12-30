@@ -226,12 +226,10 @@ export function Menu({
       ? municipalityRankLine(location.municipalityRank, named.municipality, filtered)
       : undefined
   // Announce the count with the lines for the same filters.
-  const listFailed = listing && ranked?.failed && (!phone || height !== 0)
+  const listFailed = listing && Boolean(ranked?.failed) && (phone ? height !== 0 : !folded)
   const heard =
     crashLoad || !location
-      ? listFailed
-        ? `${errors.place_names} ${line}`
-        : line
+      ? line
       : location.failed
         ? `${errors.place_names} ${line}`
         : named && !location.rankPending
@@ -239,17 +237,25 @@ export function Menu({
           : undefined
   const announcementKey = named && `${named.location}:${filterKey(filters)}`
   const [announcement, announce] = useState<{ key?: string; text: string }>()
+  // The list's failure is heard once, not again with every count.
+  const failureHeard = useRef(false)
   /** Clears what was heard, so the same failure is heard again if the retry fails too. */
   const again = (retry: () => void) => () => {
+    failureHeard.current = false
     announce(undefined)
     retry()
   }
   const movingWithoutLocation = moving && !location
   useEffect(() => {
+    // A Location's count doesn't change as the map moves.
     if (movingWithoutLocation || heard === undefined) return
-    const timer = setTimeout(() => announce({ key: announcementKey, text: heard }), 250)
+    const timer = setTimeout(() => {
+      const text = listFailed && !failureHeard.current ? `${errors.place_names} ${heard}` : heard
+      announce({ key: announcementKey, text })
+      failureHeard.current = listFailed
+    }, 250)
     return () => clearTimeout(timer)
-  }, [announcementKey, heard, movingWithoutLocation])
+  }, [announcementKey, heard, listFailed, movingWithoutLocation])
   const digits = shown === undefined ? '' : number.format(shown)
   const start = line.indexOf(digits)
   const toCount = () => countRef.current

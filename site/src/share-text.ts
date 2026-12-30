@@ -1,13 +1,6 @@
 import words from '@words'
 
-import {
-  activeFilterCount,
-  CRASH_TYPES,
-  FILTER_NAMES,
-  type FilterState,
-  INVOLVED,
-  TIMES,
-} from './filters'
+import { CRASH_TYPES, FILTER_NAMES, type FilterState, INVOLVED, TIMES } from './filters'
 import { ENOUGH_FOR_GRAPH, yearList } from './location-details'
 import { fill } from './words-shape'
 
@@ -59,7 +52,8 @@ export function makeShare({ byYear, filters, place, query, years }: ShareView) {
       : chosen.map(({ year }) => year)
   const names = filterNames(filters)
   const named = { filters: names.join(', ') }
-  const filtered = activeFilterCount(filters) > 0
+  // Years are named in the line, so choosing them alone still shares the map.
+  const filtered = names.length > 0
   let title = site.name
   if (place) title = fill(share.place, place)
   else if (names.length === 1 && !filters.casualtyOnly && !filters.includeParking)
