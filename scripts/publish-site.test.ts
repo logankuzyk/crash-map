@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, test } from 'vitest'
 
-import { publishSite, WRANGLER } from './publish-site.ts'
+import { CF, publishSite } from './publish-site.ts'
 import { type Run, run } from './publishing.ts'
 
 const MAP = 'https://tiles.example/bc-20261224.pmtiles'
@@ -116,8 +116,9 @@ test('builds from the real data, says what it will publish, and publishes on yes
   expect(summary).toContain(dataDir)
   expect(summary).toContain('assets/app.js')
   expect(deployed()).toHaveLength(1)
-  expect(deployed()[0]!.args.slice(0, 3)).toEqual(['--yes', WRANGLER, 'deploy'])
-  expect(WRANGLER).toMatch(/^wrangler@\d+\.\d+\.\d+$/)
+  expect(deployed()[0]!.args.slice(0, 4)).toEqual(['--yes', CF, 'deploy', './dist'])
+  expect(deployed()[0]!.env).toMatchObject({ CF_SEND_TELEMETRY: 'false' })
+  expect(CF).toMatch(/^cf@\d+\.\d+\.\d+$/)
 })
 
 /** What Cloudflare is told to record. */

@@ -11,7 +11,7 @@ const hexColour = /(?<![\w#-])#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\w-])/i
 const colourMessage = 'Define hex colours in site/src/styles/tokens.css or site/src/map/colours.ts.'
 
 export default defineConfig([
-  globalIgnores(['.agents/', '.claude/', '.venv/', '.wrangler/', 'dist/']),
+  globalIgnores(['.agents/', '.claude/', '.cloudflare/', '.venv/', 'dist/']),
   js.configs.recommended,
   tseslint.configs.recommended,
   jsxA11y.flatConfigs.recommended,
