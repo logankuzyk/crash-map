@@ -2,17 +2,34 @@ import { firstYear, lastYear, years } from '@data/edition.json'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from '@ui-sdk/react/drawer'
 import words from '@words'
-import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import type { countByMonth } from './count'
 import { CrashGraph, type Period } from './crash-graph'
 import { FilterControls } from './filter-controls'
-import { activeFilterCount, type FilterState } from './filters'
+import { activeFilterCount, filterKey, type FilterState, sameFilters } from './filters'
 import { Leaving } from './leaving'
 import { linked } from './linked'
-import { heardLine, type LocationCount } from './location-details'
+import {
+  heardLine,
+  type LocationCount,
+  municipalityRankLine,
+  standoutLine,
+} from './location-details'
+import type { MunicipalityRank } from './municipality-rank'
 import { Notice } from './notice'
-import type { PlaceName } from './use-search'
+import { RankedList, type RankedListProps } from './ranked-list'
+import type { LocationName } from './search-worker'
+import { Share, type Sharing } from './share'
 import { fill } from './words-shape'
 
 const { errors, loading, map, site } = words
@@ -66,14 +83,33 @@ function Credit({ phone }: { phone: boolean }) {
   )
 }
 
+function LocationLines({ children }: { children: ReactNode }) {
+  return (
+    <div className="location-lines">
+      <div>{children}</div>
+      <svg aria-hidden="true" fill="none" height="18" viewBox="0 0 24 24" width="18">
+        <path
+          d="M9 18h6M10 21.5h4M8.5 14.5A6.5 6.5 0 1 1 15.5 14.5c-.6.5-.9 1.2-.9 2V18H9.4v-1.5c0-.8-.3-1.5-.9-2Z"
+          stroke="currentColor"
+          strokeLinejoin="round"
+          strokeWidth="1.8"
+        />
+      </svg>
+    </div>
+  )
+}
+
 /** A chosen Location, shown in the count's place. */
 export interface ChosenLocation {
   close: () => void
   count: LocationCount
   /** The names file didn't load. */
   failed: boolean
+  /** The filters the rank is for. A change of filters keeps the old card until the new rank arrives. */
+  linesFor?: FilterState
+  municipalityRank?: MunicipalityRank
   /** Undefined while the names file loads. */
-  name?: PlaceName
+  name?: LocationName
   retry: () => void
   showParking: () => void
 }
@@ -96,9 +132,11 @@ interface MenuProps {
   panel?: Ref<HTMLElement>
   period?: Period
   phone: boolean
+  ranked?: Omit<RankedListProps, 'to'>
   reset: () => void
   resize: (height: Height) => void
   search?: ReactNode
+  sharing?: Sharing
   toggle: () => void
   total?: number
 }
@@ -120,9 +158,11 @@ export function Menu({
   panel,
   period,
   phone,
+  ranked,
   reset,
   resize,
   search,
+  sharing,
   toggle,
   total,
 }: MenuProps) {
@@ -132,7 +172,40 @@ export function Menu({
   const countRef = useRef<HTMLDivElement>(null)
   const filterButton = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
+  const sheetScroll = useRef<HTMLDivElement>(null)
+  const filterAreaRef = useRef<HTMLDivElement>(null)
+  const jumpToFilters = useRef(false)
   const controls = <FilterControls filters={filters} onChange={onFilterChange} />
+  function showFilters() {
+    filterAreaRef.current?.querySelector('button')?.focus({ preventScroll: true })
+    filterAreaRef.current?.scrollIntoView({ block: 'start' })
+  }
+  useLayoutEffect(() => {
+    if (height === 0 || !jumpToFilters.current) return
+    jumpToFilters.current = false
+    showFilters()
+  }, [height])
+  const listing = !crashLoad && !location && Boolean(ranked?.ranking.places.length)
+  /** The filters start below the list, so the first press goes to them and the next folds the sheet. */
+  function toggleFilters() {
+    if (height === 0) {
+      jumpToFilters.current = listing
+      resize(0.5)
+      return
+    }
+    const scroll = sheetScroll.current
+    const area = filterAreaRef.current
+    if (listing && scroll && area) {
+      const above = area.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+      const left = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop
+      // A tall sheet can reach its end before the filters reach the top.
+      if (Math.min(above, left) >= 1) {
+        showFilters()
+        return
+      }
+    }
+    resize(0)
+  }
   const shown = crashLoad ? undefined : location ? location.count.total : total
   // The lights can fail with a Location open, and then the details have nothing to show.
   const line = crashLoad
@@ -144,25 +217,48 @@ export function Menu({
       : total === undefined
         ? ''
         : countLine(total, filtered)
-  // A Location waits for its name, so its count is heard once.
+  const named = location?.name
+  const linesFor = crashLoad ? undefined : location?.linesFor
+  const linesFiltered = linesFor && activeFilterCount(linesFor) > 0
+  const standout =
+    linesFor && !linesFiltered && named?.standout
+      ? standoutLine(named.standout, named.municipality)
+      : undefined
+  const rank =
+    linesFor && named && location?.municipalityRank
+      ? municipalityRankLine(location.municipalityRank, named.municipality, Boolean(linesFiltered))
+      : undefined
+  // Announce the count with the lines for the same filters.
+  const listFailed = listing && Boolean(ranked?.failed) && (phone ? height !== 0 : !folded)
   const heard =
     crashLoad || !location
       ? line
       : location.failed
         ? `${errors.place_names} ${line}`
-        : location.name && heardLine(line, location.name)
-  const [announcement, announce] = useState('')
+        : named && linesFor && sameFilters(linesFor, filters)
+          ? heardLine(line, named, rank, standout)
+          : undefined
+  const announcementKey = named && `${named.location}:${filterKey(filters)}`
+  const [announcement, announce] = useState<{ key?: string; text: string }>()
+  // The list's failure is heard once, not again with every count.
+  const failureHeard = useRef(false)
   /** Clears what was heard, so the same failure is heard again if the retry fails too. */
   const again = (retry: () => void) => () => {
-    announce('')
+    failureHeard.current = false
+    announce(undefined)
     retry()
   }
+  const movingWithoutLocation = moving && !location
   useEffect(() => {
     // A Location's count doesn't change as the map moves.
-    if ((moving && !location) || heard === undefined) return
-    const timer = setTimeout(() => announce(heard), 250)
+    if (movingWithoutLocation || heard === undefined) return
+    const timer = setTimeout(() => {
+      const text = listFailed && !failureHeard.current ? `${errors.place_names} ${heard}` : heard
+      announce({ key: announcementKey, text })
+      failureHeard.current = listFailed
+    }, 250)
     return () => clearTimeout(timer)
-  }, [heard, location, moving])
+  }, [announcementKey, heard, listFailed, movingWithoutLocation])
   const digits = shown === undefined ? '' : number.format(shown)
   const start = line.indexOf(digits)
   const toCount = () => countRef.current
@@ -182,6 +278,9 @@ export function Menu({
         </>
       )}
     </div>
+  )
+  const share = sharing && shown !== undefined && (!location || location.name) && (
+    <Share kind={location ? 'location' : filtered ? 'view' : 'site'} make={sharing} phone={phone} />
   )
   const place = location && (
     <Leaving className="place" to={toCount}>
@@ -224,6 +323,12 @@ export function Menu({
   const hidden = location?.count.hidden
   const details = location ? (
     <>
+      {(rank || standout) && (
+        <LocationLines>
+          {rank && <p>{rank}</p>}
+          {standout && <p>{standout}</p>}
+        </LocationLines>
+      )}
       {filtered && (
         <div className="details">
           <Leaving to={toCount}>
@@ -257,16 +362,17 @@ export function Menu({
           </Leaving>
         </div>
       )}
-      {graph}
       <div className="details">
         {!filters.includeParking && <p>{map.parking}</p>}
         {outside && <p>{map.outside}</p>}
       </div>
+      {!crashLoad && ranked && <RankedList {...ranked} retry={again(ranked.retry)} to={toCount} />}
+      {graph}
     </>
   )
   const live = (
     <span aria-atomic="true" aria-live="polite" className="visually-hidden">
-      {announcement}
+      {announcement?.key === announcementKey && announcement?.text}
     </span>
   )
   if (phone)
@@ -288,9 +394,10 @@ export function Menu({
             <div className="sheet-body" data-folded={height === 0 || undefined} ref={measure}>
               <DrawerHandle aria-label={map.resize} className="grip" />
               <DrawerTitle className="visually-hidden">{map.sheet}</DrawerTitle>
-              <div className="sheet-first-row">
+              <div className={share ? 'sheet-first-row with-share' : 'sheet-first-row'}>
                 {place}
                 {count}
+                {share}
                 <Button
                   aria-controls={filterArea}
                   aria-description={
@@ -300,18 +407,20 @@ export function Menu({
                   }
                   aria-expanded={height !== 0}
                   className="filter-button"
-                  onClick={() => resize(height === 0 ? 0.5 : 0)}
+                  onClick={toggleFilters}
                   ref={filterButton}
                 >
                   {words.filters.button}
                   {filtered && <strong aria-hidden="true">{number.format(active)}</strong>}
                 </Button>
               </div>
-              <div className="sheet-scroll" hidden={height === 0} id={filterArea}>
+              <div className="sheet-scroll" hidden={height === 0} id={filterArea} ref={sheetScroll}>
                 {height !== 0 && (
                   <Leaving to={() => filterButton.current}>
                     {details}
-                    {controls}
+                    <div className="filter-area" ref={filterAreaRef}>
+                      {controls}
+                    </div>
                   </Leaving>
                 )}
               </div>
@@ -337,7 +446,10 @@ export function Menu({
         {search}
         {!folded && <p>{site.tagline}</p>}
         {place}
-        {count}
+        <div className="count-row">
+          {count}
+          {!folded && share}
+        </div>
         {live}
         {!folded && (
           <>

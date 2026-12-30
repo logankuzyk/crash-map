@@ -1,6 +1,8 @@
+import { useSyncExternalStore } from 'react'
+
+import { getTheme, subscribeTheme } from '../theme'
 import { fill, type Words } from '../words-shape'
-import { FROST } from './colours'
-import { countAt } from './frost'
+import { countAt, keyRamp } from './frost'
 import type { CoveredEdges } from './in-view'
 
 const number = new Intl.NumberFormat('en-CA')
@@ -16,6 +18,8 @@ export function ColourKey({
   top: number
   words: Words['map']['key']
 }) {
+  const theme = useSyncExternalStore(subscribeTheme, getTheme)
+  const ramp = keyRamp(theme, top)
   return (
     <figure
       className="colour-key"
@@ -25,7 +29,7 @@ export function ColourKey({
       <div
         aria-hidden="true"
         className="colour-ramp"
-        style={{ background: `linear-gradient(in srgb to right, ${FROST.join(', ')})` }}
+        style={{ background: `linear-gradient(in srgb to right, ${ramp.join(', ')})` }}
       />
       <div className="colour-ticks">
         <span>{fill(words.number, { count: number.format(countAt(0, top)) })}</span>

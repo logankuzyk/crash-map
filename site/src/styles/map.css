@@ -80,6 +80,41 @@ html {
   }
 }
 
+.theme-control {
+  position: absolute;
+  top: 0;
+  right: 54px;
+}
+
+[data-theme='light'] {
+  .map-controls > * > *,
+  .graph-period {
+    border-color: var(--glacier-medium);
+  }
+
+  .graph-period [data-checked] {
+    background: var(--frost);
+    color: var(--obsidian);
+  }
+
+  .graph-period [data-checked]:focus-visible {
+    outline-color: var(--frost);
+  }
+
+  .graph-years [data-off] {
+    opacity: 0.92;
+  }
+
+  .graph-bars [data-off] .graph-bar {
+    opacity: 0.78;
+  }
+
+  .colour-key {
+    background: var(--obsidian);
+    border: 1px solid var(--border-dim);
+  }
+}
+
 .map-controls > * > *,
 .graph-period {
   display: flex;
@@ -152,19 +187,19 @@ html {
   }
 }
 
-/* Beside the “Use my location” button, clear of the search box and the count. */
+/* Beside the light mode and “Use my location” buttons, clear of the search box and the count. */
 [data-slot='toast-region'] {
   /* Nothing of its own to see, even while empty. */
   border: 0;
   padding: 0;
   background: none;
   top: 12px;
-  inset-inline-end: 64px;
-  width: min(300px, 100vw - 72px);
+  inset-inline-end: 118px;
+  width: min(300px, 100vw - 126px);
 
   @media (max-width: 760px), (pointer: coarse) and (max-height: 500px) {
     top: 64px;
-    inset-inline-end: 62px;
+    inset-inline-end: 116px;
   }
 }
 
@@ -367,6 +402,29 @@ html {
 .panel[data-folded] .place h2 {
   font-size: 1.1rem;
 }
+.location-lines {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-block: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--location-lines-border);
+  background: var(--location-lines-background);
+  font-size: 0.9rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+
+  p + p {
+    margin-top: 4px;
+  }
+
+  svg {
+    flex: none;
+    margin-top: 1px;
+    color: var(--location-lines-icon);
+  }
+}
+
 .details {
   color: var(--glacier-medium);
   font-size: var(--text-sm);
@@ -426,6 +484,9 @@ html {
     flex: 1;
     overflow-y: auto;
     overscroll-behavior: contain;
+  }
+  .filter-area {
+    display: flow-root;
   }
   .attribution {
     position: static;

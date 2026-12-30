@@ -78,7 +78,7 @@ The words, and `highlightsNote`, are in `words.toml`; `crash_import/highlights.p
 
 ## `names.json.gz`
 
-Decompress the gzip member and read the UTF-8 JSON object. Search and Location details load it on demand. The Location columns align with the positions in `crashes.bin.gz`. IDs are zero-based and local to this file. The compressed size limit is 1.5 MB.
+Decompress the gzip member and read the UTF-8 JSON object. Search, Location details and the list of Locations with the most crashes in view load it when first shown, so on a wide screen it loads with the page. The Location columns align with the positions in `crashes.bin.gz`. IDs are zero-based and local to this file. The compressed size limit is 1.5 MB.
 
 | Field              | Value                                                                                               |
 | ------------------ | --------------------------------------------------------------------------------------------------- |
@@ -90,6 +90,7 @@ Decompress the gzip member and read the UTF-8 JSON object. Search and Location d
 | `municipalityId`   | Per Location, an ID into `municipalities` from ICBC's `MUNICIPALITY_NAME`                           |
 | `locationName`     | Per Location, the Location name or `null` when it can be read from the first street and Block range |
 | `omittedStreetIds` | Per Location, IDs of listed streets left out of the Location name, or `null`                        |
+| `standout`         | Sparse map from a Location index to `[kind, count, total, restShare]`                               |
 | `streetAliases`    | Map from a street ID to another spelling search recognizes, such as a ramp's street name            |
 
 Block house numbers are integers and the side is `all`, `odd` or `even`. For a null Location name, use the first street alone or put its Block range before it with the templates in `words.toml`. The site's `locationName()` reads either form.
@@ -98,9 +99,13 @@ The build picks the description with the most Crashes, breaking ties alphabetica
 
 Location names favour numbered highways and streets with off-ramps there, then use Default view Crash counts for streets within the Municipality. A third street can distinguish Locations with the same name. Search uses the Location name and can return the omitted street that matched. Location details use the Location name alone.
 
+A standout fact compares the share of Crashes of one kind at a Location with the share across the rest of its Municipality. Both counts use the Default view. The tuple gives the kind, count of that kind at the Location, total at the Location, and the rest of the Municipality's share as a fraction rounded to five decimal places. The fact kinds are the five Involved flags, the five Crash types through Head on, the four Times of day, and `casualty`. The site fills the sentence from `words.toml` and uses the Municipality from this same file. Older files without `standout` still load and can show a rank.
+
+The build tests all 15 kinds for each Location with at least 10 Crashes and at least 1,000 in the rest of its Municipality. It applies Benjamini–Hochberg at 1% to the one-sided binomial p-values from all those tests together. A passing fact must also count at least five Crashes and have a share at least 1.5 times as high or 15 percentage points higher. The build keeps the largest ratio, breaking ties in the order above.
+
 ## Fixture
 
-`site/fixtures/data/` contains invented Crashes. To refresh it after changing the fixture rows or the file format, run:
+`site/fixtures/data/` contains invented Crashes and one supplied standout comparison for browser tests. To refresh it after changing the fixture rows or the file format, run:
 
 ```bash
 REFRESH_SITE_FIXTURE=1 uv run pytest tests/test_site_data.py -k fixture

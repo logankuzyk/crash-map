@@ -7,6 +7,7 @@ import workerSource from 'maplibre-gl/dist/maplibre-gl-worker.mjs?raw'
 import type { Crashes } from '../crashes'
 import { MAX_TILT, type View, ZOOM } from '../links'
 import type { SearchTarget } from '../search'
+import { getTheme, subscribeTheme } from '../theme'
 import type { Bounds } from './bounds'
 import { fadeTop, scaleTop } from './frost'
 import { type CoveredEdges, groundInView, type InView, locateInView } from './in-view'
@@ -14,7 +15,7 @@ import { locations, spreadReach } from './lights'
 import { ABOVE_SHEET, limitedBearing, limits, shifted } from './limits'
 import type { addLights } from './overlay'
 import { followPosition, type Position } from './position'
-import { backgroundStyle, SOURCE } from './style'
+import { backgroundStyle, paintBackground, SOURCE } from './style'
 import { PROTOCOL, tileProtocol } from './tiles'
 import { followZoom, START } from './tilt'
 
@@ -141,6 +142,7 @@ export class CrashMap {
       this.padding(),
       () => this.map?.getBearing() ?? view?.bearing ?? link?.turn ?? 0,
     )
+    const theme = getTheme()
     this.map = new MapLibre({
       attributionControl: false,
       ...(view
@@ -154,7 +156,7 @@ export class CrashMap {
       maxZoom: ZOOM.max,
       minZoom,
       pixelRatio: Math.min(devicePixelRatio, 2),
-      style: backgroundStyle(tiles),
+      style: backgroundStyle(tiles, theme),
       transformConstrain: constrain,
     })
     this.view = followZoom(
@@ -166,6 +168,17 @@ export class CrashMap {
             hand: at && link.tilt !== undefined ? { pitch: link.tilt, zoom: at.zoom } : undefined,
           },
     )
+    this.map.once('style.load', () => {
+      if (getTheme() !== theme) paintBackground(this.map, getTheme())
+    })
+    const unsubscribeTheme = subscribeTheme(() => {
+      // The map opens again with the new theme once its graphics memory is back.
+      if (this.map.getCanvas().getContext('webgl2')?.isContextLost()) return
+      const next = getTheme()
+      if (this.map.getLayer('sea')) paintBackground(this.map, next)
+      this.lights?.setTheme(next)
+    })
+    this.map.once('remove', unsubscribeTheme)
     this.map.on('resize', () => this.resizeLimits())
     this.position = followPosition(
       {
@@ -339,6 +352,7 @@ export class CrashMap {
       this.options.view?.picked,
       // deck.gl has logged it.
       () => this.options.onProblem?.('lights'),
+      getTheme(),
     )
     const play =
       !this.opening.signal.aborted && !matchMedia('(prefers-reduced-motion: reduce)').matches

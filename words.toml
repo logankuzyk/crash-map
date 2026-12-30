@@ -97,6 +97,8 @@ view = "Map view"
 flat = "Flat"
 columns = "3D"
 north = "Face north"
+use_light = "Use light mode"
+use_dark = "Use dark mode"
 # What screen readers call the map.
 title = "Map"
 credit = "Contains information licensed under ICBC’s Open Data Licence. Not affiliated with ICBC."
@@ -157,6 +159,13 @@ pandemic = "Numbers for 2021 may be affected by the pandemic."
 title = "Crashes"
 number = "{count}"
 highest = "{count}+"
+
+[map.ranked]
+title = "Most crashes in view"
+tied = "{count} more with {crashes} crashes each."
+tied_one = "1 more with {crashes} crashes."
+row = "{name}, {municipality}: {count} crashes"
+loading = "Loading names…"
 
 # ─── Filters ────────────────────────────────────────────────────────────────
 
@@ -346,3 +355,60 @@ no_webgl = "Your browser can't draw this map, because WebGL is off or missing. T
 [not_found]
 title = "Page not found"
 text = "There's nothing at this address."
+
+
+[share]
+button = "Share"
+location = "Share this location"
+site = "Share this map"
+view = "Share these crashes"
+copy = "Copy"
+copy_link = "Copy link only"
+copied = "Copied"
+link_copied = "Link copied"
+copy_failed = "Couldn’t copy. Select the text above instead."
+filters = "Crashes: {filters}"
+parking = "Parking included"
+one = "{count} crash"
+many = "{count} crashes"
+across = "{crashes} across BC"
+on_map = "{crashes} on the map"
+range = "{line}, {first_year}–{last_year}"
+in_years = "{line} in {years}"
+named_filter = "{filter} crashes"
+with_filters = "{line} ({filters})"
+place = "{name}, {municipality}"
+invite = "Look up an intersection you know."
+
+
+[municipality_rank]
+first = "Most crashes in {municipality}"
+nth = "{place} most crashes in {municipality}"
+tied_first = "Tied for most crashes in {municipality}"
+tied_nth = "Tied for {place} most crashes in {municipality}"
+matching = "{rank} that match your filters"
+sentence = "{rank}."
+second = "2nd"
+third = "3rd"
+later = "{place}th"
+
+[standout]
+fact = "{count} of {total} crashes here {what}: {share}%, compared with {other}% across the rest of {municipality}."
+under_one = "under 1"
+
+[standout.facts]
+pedestrian = "involved a pedestrian"
+cyclist = "involved a cyclist"
+motorcycle = "involved a motorcycle"
+heavy-vehicle = "involved a heavy vehicle"
+animal = "involved an animal"
+rear-end = "were rear-end crashes"
+single-vehicle = "were single-vehicle crashes"
+side-impact = "were side-impact crashes"
+sideswipe = "were sideswipes"
+head-on = "were head-on crashes"
+overnight = "happened overnight, between midnight and 6 am"
+morning = "happened in the morning, between 6 am and noon"
+afternoon = "happened in the afternoon, between noon and 6 pm"
+evening = "happened in the evening, between 6 pm and midnight"
+casualty = "injured or killed someone"

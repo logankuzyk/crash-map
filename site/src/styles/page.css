@@ -119,7 +119,8 @@ body {
 
 /* Paper: black on white, links underlined, no dark background. */
 @media print {
-  :root {
+  :root,
+  :root[data-theme] {
     color-scheme: light;
   }
 

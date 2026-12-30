@@ -18,6 +18,7 @@ from crash_import.paths import data_dir
 from crash_import.site_binary import read_totals, write_crashes
 from crash_import.site_names import build_location_names, write_names
 from crash_import.site_rows import SiteRows, read_site_rows
+from crash_import.standout import build_standout
 
 EDITION_NAME = re.compile(r"(\d{4})-(\d{4})_(\d{4}-\d{2}-\d{2})")
 CRASHES = "crashes.bin.gz"
@@ -121,7 +122,7 @@ def build_site_data(kept: Path, out: Path, highlights: tuple[Highlight, ...]) ->
         ordered = sorted(rows.groups, key=lambda point: (point[1], point[0]))
         write_crashes(stage / CRASHES, rows.groups, ordered)
         location_names = build_location_names(rows.names, rows.groups, ordered)
-        write_names(stage / NAMES, rows.names, location_names)
+        write_names(stage / NAMES, rows.names, location_names, build_standout(rows, ordered))
         expected_totals = (rows.located, rows.default_by_year.total(), rows.casualty)
         totals = read_totals(stage / CRASHES)
         if totals != expected_totals:

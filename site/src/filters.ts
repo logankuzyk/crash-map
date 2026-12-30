@@ -71,10 +71,10 @@ export const DEFAULT_FILTERS: FilterState = {
 
 /** Whether two states choose the same things, in whatever order they were chosen. */
 export function sameFilters(a: FilterState, b: FilterState): boolean {
-  return key(a) === key(b)
+  return filterKey(a) === filterKey(b)
 }
 
-function key(filters: FilterState): string {
+export function filterKey(filters: FilterState): string {
   const { casualtyOnly, includeParking, involved, times, types, years } = filters
   return JSON.stringify([
     casualtyOnly,

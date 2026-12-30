@@ -108,6 +108,135 @@ test('opens the map, filters it and resets', async ({ isMobile, page }) => {
   await expect(page).not.toHaveURL(/involved/)
 })
 
+test('ranks Locations before names arrive, retries names, and opens a row', async ({
+  context,
+  isMobile,
+  page,
+}) => {
+  await page.route(/crashes.*\.gz/, async (route) => {
+    const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
+    const { counts, firstGroup, longitudes } = await readCrashes(bytes.buffer)
+    // Give six Locations the same count, including Blocks.
+    for (let i = 4; i <= 9; i++) counts[firstGroup[i]!] = 4
+    // On desktop the first tied Location starts near the right edge and drops out after zooming.
+    if (!isMobile) longitudes[4] = -123_169_561
+    await route.fulfill({ body: Buffer.from(bytes) })
+  })
+  let namesRequests = 0
+  let fail = () => {}
+  const held = new Promise<void>((resolve) => (fail = resolve))
+  await context.route(/names.*\.gz/, async (route) => {
+    if (++namesRequests > 1) return route.continue()
+    await held
+    await route.fulfill({ body: '{}' })
+  })
+  await page.goto('/?at=49.132,-123.234561,12&flat=1')
+  await expect(loaded(page)).toBeVisible()
+  const ranking = page.getByRole('region', { name: map.ranked.title })
+  const grip = page.getByRole('button', { name: map.resize })
+  const filtersButton = page.getByRole('button', { exact: true, name: filters.button })
+  if (isMobile) {
+    await expect(ranking).toBeHidden()
+    expect(namesRequests).toBe(0)
+    const { width, x, y } = (await grip.boundingBox())!
+    const finger = await context.newCDPSession(page)
+    const touch = { x: x + width / 2, y: y + 12 }
+    await finger.send('Input.dispatchTouchEvent', { touchPoints: [touch], type: 'touchStart' })
+    const up = { ...touch, y: touch.y - 230 }
+    await finger.send('Input.dispatchTouchEvent', { touchPoints: [up], type: 'touchMove' })
+    // Holding still before letting go: a flick could open the sheet all the way.
+    await page.waitForTimeout(200)
+    await finger.send('Input.dispatchTouchEvent', {
+      touchPoints: [{ ...up, y: up.y - 1 }],
+      type: 'touchMove',
+    })
+    await finger.send('Input.dispatchTouchEvent', { touchPoints: [], type: 'touchEnd' })
+    await expect(ranking).toBeInViewport()
+  }
+
+  await expect(ranking.getByRole('button', { name: map.ranked.loading })).toHaveCount(5)
+  await expect(ranking.locator('.ranked-count')).toHaveText(['6', '4', '4', '4', '4'])
+  await expect(ranking.locator('.ranked-place')).toHaveText(['1', '2', '2', '2', '2'])
+  await expect(ranking.getByText(fill(map.ranked.tied, { count: 2, crashes: 4 }))).toBeVisible()
+  fail()
+  await expect(ranking.getByText(words.errors.place_names)).toBeVisible()
+  await expect(
+    page.locator('[aria-live]').filter({ hasText: words.errors.place_names }),
+  ).toHaveCount(1)
+  // The failure isn't heard again with the next count.
+  const heard = page.locator('[aria-live]').filter({ hasText: words.errors.place_names })
+  const parking = page.getByRole('switch', { name: filters.include_parking })
+  await parking.click()
+  await expect(heard).toHaveCount(0)
+  await expect(ranking.getByText(words.errors.place_names)).toBeAttached()
+  await parking.click()
+  await expect(loaded(page)).toBeVisible()
+  await ranking.getByRole('button', { name: words.errors.retry }).click()
+  const first = ranking.getByRole('button', {
+    name: fill(map.ranked.row, { count: 6, municipality: 'Juniper Bay', name: place.name }),
+  })
+  await expect(first).toBeVisible()
+  await expectAccessible(page)
+
+  const casualty = page.getByRole('switch', { name: filters.casualty_only })
+  if (isMobile) {
+    const firstYear = page.getByRole('button', { exact: true, name: '2024' })
+    await filtersButton.tap()
+    await expect(firstYear).toBeInViewport()
+    await expect(ranking).not.toBeInViewport()
+    // Moving the map folds the sheet away.
+    const finger = await context.newCDPSession(page)
+    await finger.send('Input.dispatchTouchEvent', {
+      touchPoints: [{ x: 150, y: 200 }],
+      type: 'touchStart',
+    })
+    for (const x of [160, 170, 180])
+      await finger.send('Input.dispatchTouchEvent', {
+        touchPoints: [{ x, y: 200 }],
+        type: 'touchMove',
+      })
+    await finger.send('Input.dispatchTouchEvent', { touchPoints: [], type: 'touchEnd' })
+    await expect(ranking).toBeHidden()
+    await filtersButton.tap()
+    await expect(firstYear).toBeInViewport()
+    await expect(ranking).not.toBeInViewport()
+    // On a tall sheet the filters can't reach the top, and the button still folds it.
+    await grip.press('End')
+    await page
+      .locator('.sheet-scroll')
+      .evaluate((scroll) => scroll.scrollTo(0, scroll.scrollHeight))
+    await filtersButton.tap()
+    await expect(ranking).toBeHidden()
+    await filtersButton.tap()
+    await expect(firstYear).toBeInViewport()
+  }
+  await casualty.click()
+  await expect(ranking).toBeHidden()
+  await casualty.click()
+  await expect(first).toBeVisible()
+
+  if (isMobile) {
+    await first.tap()
+    // The sheet stays open on the Location's details.
+    await expect(page.getByText(map.details.approximate)).toBeVisible()
+  } else {
+    // The second row's Location changes as the map zooms, while the button stays focused.
+    const second = ranking.getByRole('button').nth(1)
+    const before = await second.getAttribute('aria-label')
+    await second.focus()
+    const canvas = page.locator('.maplibregl-canvas')
+    const box = (await canvas.boundingBox())!
+    await page.mouse.move((box.width + 360 + 16) / 2, box.height / 2)
+    await page.mouse.wheel(0, -500)
+    await expect(second).not.toHaveAttribute('aria-label', before!)
+    await expect(second).toBeFocused()
+    await first.focus()
+    await page.keyboard.press('Enter')
+  }
+  await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+  await expect(ranking).toBeHidden()
+})
+
 test('searches for a Location, then closes it', async ({ page }) => {
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()
@@ -118,6 +247,122 @@ test('searches for a Location, then closes it', async ({ page }) => {
   await expect(heading).toBeVisible()
   await page.getByRole('button', { exact: true, name: map.details.close }).click()
   await expect(heading).toBeHidden()
+})
+
+test('shows and announces a Location fact once, and hides it with filters', async ({ page }) => {
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  const searchBox = page.getByRole('combobox', { name: search.prompt })
+  const live = page.locator('span[aria-atomic="true"][aria-live="polite"]')
+  const count = fill(map.details.count, { count: 6, first_year: 2024, last_year: 2025 })
+  const line =
+    '6 of 6 crashes here involved a pedestrian: 100%, compared with 1% across the rest of Juniper Bay.'
+  await searchBox.fill('Kite Lane')
+  await page.getByRole('option', { name: place.name }).click()
+  await expect(shown(page, line)).toBeVisible()
+  await expect(live).toHaveText(
+    `${fill(map.details.heard, { line: count, municipality: 'Juniper Bay', name: place.name })}. ${line}`,
+  )
+  await expect(page.locator('.location-lines svg')).toHaveAttribute('aria-hidden', 'true')
+
+  const parking = page.getByRole('switch', { name: filters.include_parking })
+  await parking.click()
+  await expect(page.locator('.location-lines')).toHaveCount(0)
+  await expect(live).not.toContainText(line)
+  await parking.click()
+  await expect(shown(page, line)).toBeVisible()
+
+  await page.getByRole('button', { name: filters.involvement.pedestrian }).click()
+  await expect(page.locator('.location-lines')).toHaveCount(0)
+  await page.getByRole('button', { name: filters.reset }).click()
+  await expect(shown(page, line)).toBeVisible()
+
+  await searchBox.fill('Bramble Path')
+  await page.getByRole('option', { name: 'Bramble Path and Tern Way' }).click()
+  await expect(page.getByRole('heading', { name: 'Bramble Path and Tern Way' })).toBeVisible()
+  await expect(page.locator('.location-lines')).toHaveCount(0)
+})
+
+test('keeps the Municipality rank with the current Location count', async ({ context, page }) => {
+  await page.route(/crashes.*\.gz/, async (route) => {
+    const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
+    const { counts } = await readCrashes(bytes.buffer)
+    counts[0] = counts[1] = 6
+    counts[3] = 12
+    await route.fulfill({ body: Buffer.from(bytes) })
+  })
+  // Replies arrive after the count is ready to be heard, so an old rank would be heard with it.
+  await page.addInitScript(() => {
+    window.Worker = class extends Worker {
+      override set onmessage(hear: (event: MessageEvent) => void) {
+        super.onmessage = (event) => setTimeout(() => hear(event), 400)
+      }
+    }
+  })
+  let namesRequests = 0
+  await context.route(/names.*\.gz/, async (route) => {
+    namesRequests++
+    const names = JSON.parse(
+      gunzipSync(await readFile('site/fixtures/data/names.json.gz')).toString(),
+    )
+    names.standout[0] = ['pedestrian', 12, 12, 0.01]
+    await route.fulfill({ json: names })
+  })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  const searchBox = page.getByRole('combobox', { name: search.prompt })
+  await searchBox.fill('Kite Lane')
+  const option = page.getByRole('option', { name: place.name })
+  await expect(option).toBeVisible()
+
+  const live = page.locator('span[aria-atomic="true"][aria-live="polite"]')
+  const announcements: string[] = []
+  await page.exposeFunction('recordAnnouncement', (text: string) => {
+    if (text.startsWith(place.name)) announcements.push(text)
+  })
+  await live.evaluate((node) => {
+    const record = Reflect.get(window, 'recordAnnouncement') as (text: string) => void
+    new MutationObserver(() => {
+      if (node.textContent) record(node.textContent)
+    }).observe(node, {
+      childList: true,
+      subtree: true,
+    })
+  })
+
+  await option.click()
+  const lines = page.locator('.location-lines p')
+  const fact =
+    '12 of 12 crashes here involved a pedestrian: 100%, compared with 1% across the rest of Juniper Bay.'
+  const tied = 'Tied for most crashes in Juniper Bay.'
+  await expect(lines).toHaveText([tied, fact])
+  const count = fill(map.details.count, { count: 12, first_year: 2024, last_year: 2025 })
+  const heard = (line: string) =>
+    fill(map.details.heard, { line, municipality: 'Juniper Bay', name: place.name })
+  await expect(live).toHaveText(`${heard(count)}. ${tied} ${fact}`)
+
+  // The card changes in place, with no moment without it.
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (!document.querySelector('.location-lines')) document.body.dataset.gap = ''
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  await page.getByRole('switch', { name: filters.include_parking }).click()
+  const filtered = 'Most crashes in Juniper Bay that match your filters.'
+  await expect(lines).toHaveText([filtered])
+  const filteredCount = fill(map.details.filtered, { count: 13 })
+  const filteredAnnouncement = `${heard(filteredCount)}. ${filtered}`
+  await expect(live).toHaveText(filteredAnnouncement)
+  await expect(page.locator('body')).not.toHaveAttribute('data-gap')
+
+  await page.getByRole('button', { name: filters.involvement.motorcycle }).click()
+  const zero = heard(fill(map.details.filtered, { count: 0 }))
+  await expect(live).toHaveText(zero)
+  await expect(lines).toHaveCount(0)
+  await expect
+    .poll(() => announcements)
+    .toEqual([`${heard(count)}. ${tied} ${fact}`, filteredAnnouncement, zero])
+  expect(namesRequests).toBe(1)
 })
 
 test('opens a link, and picks its Location on the map', async ({ isMobile, page }) => {
@@ -464,4 +709,304 @@ test.describe('the opening from a link', () => {
 
 test('a link shows every light at once with reduced motion', async ({ page }) => {
   expect(await watchLights(page, `/?at=${place.at},16&flat=1`, 16)).toBeLessThan(300)
+})
+
+test('shares a Location from the keyboard even when search has text and copying is refused', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined })
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async () => Promise.reject(new DOMException('', 'NotAllowedError')) },
+    })
+  })
+  await page.goto(`/?place=${place.at}`)
+  const trigger = page.getByRole('button', { name: words.share.location })
+  await expect(trigger).toBeVisible()
+  await page.getByRole('combobox').fill('private search text')
+  await trigger.press('Enter')
+
+  const preview = page.getByRole('dialog', { name: words.share.location })
+  await expect(preview).toBeVisible()
+  await expect(preview).toContainText(place.name)
+  await expect(preview).toContainText(`https://crashes.logankuzyk.com/?place=${place.at}`)
+  await expect(preview).not.toContainText('private search text')
+  const copy = preview.getByRole('button', { exact: true, name: words.share.copy })
+  await expect(copy).toBeFocused()
+  await copy.press('Enter')
+  await expect(preview.getByRole('status')).toHaveText(words.share.copy_failed)
+  expect(await page.evaluate(() => getSelection()?.toString())).toContain(place.name)
+  await page.keyboard.press('Escape')
+  await expect(preview).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+})
+
+test('uses native sharing on a phone and offers the preview if native sharing fails', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(!isMobile)
+  await page.addInitScript(() => {
+    let cancelled = false
+    Object.defineProperty(navigator, 'share', {
+      value: async (data: ShareData) => {
+        document.body.dataset.shared = data.text
+        if (cancelled) throw new DOMException('', 'NotAllowedError')
+        cancelled = true
+        throw new DOMException('', 'AbortError')
+      },
+    })
+  })
+  await page.goto('/')
+  const trigger = page.getByRole('button', { name: words.share.site })
+  const preview = page.getByRole('dialog', { name: words.share.site })
+  await trigger.click()
+  await expect(page.locator('body')).toHaveAttribute('data-shared', /BC Crash Map/)
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(preview).toBeHidden()
+  await trigger.click()
+  await expect(preview).toBeVisible()
+  await expect(preview).toContainText(words.share.invite)
+})
+
+test('dragging across the shared text leaves the sheet still', async ({ isMobile, page }) => {
+  test.skip(!isMobile, 'only a phone has the sheet')
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined })
+  })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  await page.getByRole('button', { name: words.share.site }).click()
+  const text = page.getByRole('dialog', { name: words.share.site }).locator('.share-text')
+  const sheet = page.locator('.sheet')
+  await expect(text).toBeVisible()
+  const top = (await sheet.boundingBox())!.y
+  const { height, width, x, y } = (await text.boundingBox())!
+  await page.mouse.move(x + 14, y + height - 20)
+  await page.mouse.down()
+  await page.mouse.move(x + width / 2, y + 20, { steps: 8 })
+  expect((await sheet.boundingBox())!.y).toBe(top)
+  await page.mouse.up()
+  expect(await page.evaluate(() => getSelection()?.toString())).toContain('crashes on the map')
+})
+
+test('copies either the full share or only the link', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined })
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text
+        },
+      },
+    })
+  })
+  await page.goto('/?involved=cyclist')
+  await page.getByRole('button', { name: words.share.view }).click()
+  const preview = page.getByRole('dialog', { name: words.share.view })
+  await preview.getByRole('button', { exact: true, name: words.share.copy }).click()
+  await expect(preview.getByRole('status')).toHaveText(words.share.copied)
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /^Cyclist crashes\n/)
+  await preview.getByRole('button', { name: words.share.copy_link }).click()
+  await expect(preview.getByRole('status')).toHaveText(words.share.link_copied)
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-copied',
+    'https://crashes.logankuzyk.com/?involved=cyclist',
+  )
+  await page.goto(new URL((await page.locator('body').getAttribute('data-copied'))!).search)
+  await expect(page.getByRole('button', { name: words.share.view })).toBeVisible()
+})
+
+test('follows the device live until the visitor chooses a theme', async ({ errors, page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto(`/?place=${place.at}&at=${place.at},16&flat=1`)
+  const root = page.locator('html')
+  const chosen = page.getByRole('heading', { name: place.name })
+  const searchBox = page.getByRole('combobox')
+  await expect(chosen).toBeVisible()
+  await expect(root).toHaveCSS('color-scheme', 'light')
+  await searchBox.fill('unfinished search')
+  const key = page.locator('.colour-ramp')
+  const lightRamp = await key.evaluate((element) => element.style.background)
+  await expect(page).toHaveURL(/\?at=49\.12345,[^&]+&flat=1&place=/)
+  const address = page.url()
+  const keyBottom = await page.locator('.colour-key').evaluate((element) => element.style.bottom)
+
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(root).toHaveCSS('color-scheme', 'dark')
+  await expect.poll(() => key.evaluate((element) => element.style.background)).not.toBe(lightRamp)
+  await expect(searchBox).toBeFocused()
+  await expect(searchBox).toHaveValue('unfinished search')
+
+  const useLight = page.getByRole('button', { name: map.use_light })
+  await useLight.press('Enter')
+  const useDark = page.getByRole('button', { name: map.use_dark })
+  await expect(useDark).toBeFocused()
+  await expect(useDark).not.toHaveAttribute('aria-pressed', /.+/)
+  await expect(root).toHaveCSS('color-scheme', 'light')
+  await expect.poll(() => key.evaluate((element) => element.style.background)).toBe(lightRamp)
+  await expect(chosen).toBeVisible()
+  expect(await page.locator('.colour-key').evaluate((element) => element.style.bottom)).toBe(
+    keyBottom,
+  )
+  await expect(searchBox).toHaveValue('unfinished search')
+  await expect(page).toHaveURL(address)
+
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expect(root).toHaveCSS('color-scheme', 'light')
+  for (const path of ['/about', '/page-not-found']) {
+    const response = await page.goto(path)
+    if (path === '/page-not-found') {
+      expect(response?.status()).toBe(404)
+      const missing = errors.findIndex(
+        (message) => message.endsWith(path) && message.includes('404'),
+      )
+      if (missing !== -1) errors.splice(missing, 1)
+    }
+    await expect(root).toHaveCSS('color-scheme', 'light')
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#eceff4')
+    await expectAccessible(page)
+  }
+  await page.goto(address)
+  await expect(useDark).toBeVisible()
+})
+
+test('light mode covers the filtered map, Location and Share preview', async ({
+  isMobile,
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.addInitScript(() => Object.defineProperty(navigator, 'share', { value: undefined }))
+  await page.goto(`/?involved=pedestrian&at=${place.at},16&flat=1&place=${place.at}`)
+  await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+  await expectAccessible(page)
+  const preview = page.getByRole('dialog', { name: words.share.location })
+  await page.getByRole('button', { name: words.share.location }).click()
+  await expect(preview).toBeVisible()
+  await expectAccessible(page)
+  await expect(preview).toContainText(/https:\/\/crashes\.logankuzyk\.com\/\?/)
+  await expect(preview).not.toContainText(/theme=/)
+  await page.keyboard.press('Escape')
+  await expect(preview).toBeHidden()
+  if (isMobile) {
+    await page.setViewportSize({ height: 720, width: 320 })
+    await page.locator('html').evaluate((element) => (element.style.fontSize = '200%'))
+  }
+  const toggle = page.getByRole('button', { name: map.use_dark })
+  const others = page.locator('.map-controls').getByRole('button')
+  await expect(toggle).toBeInViewport()
+  const box = (await toggle.boundingBox())!
+  expect(box.width).toBeGreaterThanOrEqual(44)
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  for (const other of await others.all()) {
+    if ((await other.getAttribute('aria-label')) === map.use_dark) continue
+    const neighbour = (await other.boundingBox())!
+    expect(
+      box.x + box.width <= neighbour.x ||
+        neighbour.x + neighbour.width <= box.x ||
+        box.y + box.height <= neighbour.y ||
+        neighbour.y + neighbour.height <= box.y,
+    ).toBe(true)
+  }
+  await toggle.press('Enter')
+  await expect(page.getByRole('button', { name: map.use_light })).toBeFocused()
+  await expect(page).toHaveURL(/involved=pedestrian/)
+})
+
+test('uses the device with blocked or invalid theme storage', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'light' })
+  await page.goto('/about')
+  await page.evaluate(() => localStorage.setItem('crash-map-theme', 'paper'))
+  await page.reload()
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+  await page.addInitScript(() => {
+    Object.defineProperty(Storage.prototype, 'getItem', {
+      value: () => {
+        throw new DOMException('', 'SecurityError')
+      },
+    })
+    Object.defineProperty(Storage.prototype, 'setItem', {
+      value: () => {
+        throw new DOMException('', 'SecurityError')
+      },
+    })
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: map.use_dark }).press('Enter')
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
+})
+
+test('changing the theme repaints the map and its lights', async ({ page }) => {
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
+    // Lets the map's pixels be read at any time.
+    HTMLCanvasElement.prototype.getContext = function (this: unknown, type: string, options) {
+      return getContext.call(this, type, { ...options, preserveDrawingBuffer: true })
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
+  await page.goto(`/?at=${place.at},16&flat=1`)
+  await expect(loaded(page)).toBeVisible()
+  /** How bright a Location's middle and the empty map beside it are. */
+  const brightness = () =>
+    page.evaluate(() => {
+      const map = document.querySelector<HTMLCanvasElement>('.maplibregl-canvas')!
+      const { right, top } = document.querySelector('.sheet, .panel')!.getBoundingClientRect()
+      const phone = innerWidth < 500
+      const x = phone ? innerWidth / 2 : (innerWidth + right) / 2
+      const y = phone ? top / 2 : innerHeight / 2
+      const scale = map.width / map.clientWidth
+      const copy = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+      const [light, empty] = [0, 90].map((aside) => {
+        copy.drawImage(map, (x + aside) * scale, (y + aside) * scale, 1, 1, 0, 0, 1, 1)
+        const [r, g, b] = copy.getImageData(0, 0, 1, 1).data
+        return r! + g! + b!
+      })
+      return { empty: empty!, lit: light! - empty! }
+    })
+  const look = async () => {
+    const { empty, lit } = await brightness()
+    return `${lit > 0 ? 'lighter' : 'darker'} on ${empty > 380 ? 'pale' : 'dark'}`
+  }
+  await expect.poll(look).toBe('lighter on dark')
+  await page.getByRole('button', { name: map.use_light }).click()
+  await expect.poll(look).toBe('darker on pale')
+  await page.getByRole('button', { name: map.use_dark }).click()
+  await expect.poll(look).toBe('lighter on dark')
+})
+
+test('changing the theme while the map has lost its graphics memory adds no error', async ({
+  page,
+}) => {
+  await page.goto(`/?at=${place.at},16&flat=1`)
+  await expect(loaded(page)).toBeVisible()
+  const added = await page.locator('body > *').count()
+  await page.evaluate(() => {
+    const lost = document
+      .querySelector<HTMLCanvasElement>('.maplibregl-canvas')!
+      .getContext('webgl2')!
+      .getExtension('WEBGL_lose_context')!
+    lost.loseContext()
+    Object.assign(window, { restore: () => lost.restoreContext() })
+  })
+  await page.waitForTimeout(500)
+  await page.getByRole('button', { name: map.use_light }).press('Enter')
+  await page.waitForTimeout(500)
+  await page.evaluate(() => (window as unknown as { restore: () => void }).restore())
+  await expect(page.getByRole('button', { name: map.use_dark })).toBeVisible()
+  await expect(loaded(page)).toBeVisible()
+  await page.waitForTimeout(500)
+  await expect(page.locator('body > *')).toHaveCount(added)
+})
+
+test('the message about finding you leaves the theme button clear', async ({ isMobile, page }) => {
+  if (isMobile) await page.setViewportSize({ height: 720, width: 320 })
+  await page.goto('/')
+  await page.getByRole('button', { name: words.location.use }).click()
+  const message = page.locator('.location-message')
+  await expect(message).toBeInViewport({ ratio: 1 })
+  await page.getByRole('button', { name: map.use_light }).click({ timeout: 2_000 })
+  await expect(message).toBeVisible()
+  await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
 })

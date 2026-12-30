@@ -21,6 +21,7 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${port}`,
     channel: 'chrome',
+    colorScheme: 'dark',
     contextOptions: { reducedMotion: 'reduce' },
     // WebGL in software, for machines without a graphics card.
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
