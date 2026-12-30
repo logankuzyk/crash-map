@@ -291,6 +291,14 @@ test('keeps the Municipality rank with the current Location count', async ({ con
     counts[3] = 12
     await route.fulfill({ body: Buffer.from(bytes) })
   })
+  // Replies arrive after the count is ready to be heard, so an old rank would be heard with it.
+  await page.addInitScript(() => {
+    window.Worker = class extends Worker {
+      override set onmessage(hear: (event: MessageEvent) => void) {
+        super.onmessage = (event) => setTimeout(() => hear(event), 400)
+      }
+    }
+  })
   let namesRequests = 0
   await context.route(/names.*\.gz/, async (route) => {
     namesRequests++
@@ -333,12 +341,19 @@ test('keeps the Municipality rank with the current Location count', async ({ con
     fill(map.details.heard, { line, municipality: 'Juniper Bay', name: place.name })
   await expect(live).toHaveText(`${heard(count)}. ${tied} ${fact}`)
 
+  // The card changes in place, with no moment without it.
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (!document.querySelector('.location-lines')) document.body.dataset.gap = ''
+    }).observe(document.body, { childList: true, subtree: true })
+  })
   await page.getByRole('switch', { name: filters.include_parking }).click()
   const filtered = 'Most crashes in Juniper Bay that match your filters.'
   await expect(lines).toHaveText([filtered])
   const filteredCount = fill(map.details.filtered, { count: 13 })
   const filteredAnnouncement = `${heard(filteredCount)}. ${filtered}`
   await expect(live).toHaveText(filteredAnnouncement)
+  await expect(page.locator('body')).not.toHaveAttribute('data-gap')
 
   await page.getByRole('button', { name: filters.involvement.motorcycle }).click()
   const zero = heard(fill(map.details.filtered, { count: 0 }))

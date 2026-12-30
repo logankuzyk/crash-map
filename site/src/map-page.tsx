@@ -8,7 +8,7 @@ import { countByMonth, createCounter } from './count'
 import type { Period } from './crash-graph'
 import { crashLoader } from './crash-load'
 import { type Crashes, loadCrashes } from './crashes'
-import { activeFilterCount, DEFAULT_FILTERS, type FilterState, sameFilters } from './filters'
+import { activeFilterCount, DEFAULT_FILTERS, type FilterState } from './filters'
 import { findLocation, writeView } from './links'
 import { locationDetails } from './location-details'
 import { ColourKey } from './map/colour-key'
@@ -351,14 +351,13 @@ export function MapPage({ words }: { words: Words['map'] }) {
     return () => document.removeEventListener('keydown', listen, true)
   }, [])
   const named = search.named?.location === location ? search.named : undefined
-  const currentRank = named && sameFilters(named.filters, filters) ? named : undefined
   const details: ChosenLocation | undefined = count && {
     close,
     count,
     failed: search.failed,
-    municipalityRank: currentRank?.municipalityRank,
+    linesFor: named?.filters,
+    municipalityRank: named?.municipalityRank,
     name: named,
-    rankPending: !currentRank,
     retry: search.retry,
     showParking: () => changeFilters({ includeParking: true }),
   }
