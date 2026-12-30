@@ -4,6 +4,7 @@ import words from '@words'
 import { countByMonth } from './count'
 import type { Crashes } from './crashes'
 import { activeFilterCount, type FilterState } from './filters'
+import type { MunicipalityRank } from './municipality-rank'
 import type { Standout } from './names'
 import { fill } from './words-shape'
 
@@ -86,10 +87,11 @@ export function locationDetails(
 export function heardLine(
   line: string,
   place?: { municipality: string; name: string },
-  standout?: string,
+  ...lines: (string | undefined)[]
 ): string {
   const count = place ? fill(details.heard, { ...place, line }) : line
-  return standout ? `${count}. ${standout}` : count
+  const extra = lines.filter(Boolean).join(' ')
+  return extra ? `${count}. ${extra}` : count
 }
 
 export function standoutLine([kind, count, total, rest]: Standout, municipality: string): string {
@@ -104,4 +106,18 @@ export function standoutLine([kind, count, total, rest]: Standout, municipality:
     total: number.format(total),
     what: facts[kind],
   })
+}
+
+export function municipalityRankLine(
+  { place, tied }: MunicipalityRank,
+  municipality: string,
+  filtered: boolean,
+): string {
+  const text = words.municipality_rank
+  const ordinal = place === 2 ? text.second : place === 3 ? text.third : fill(text.later, { place })
+  const rank =
+    place === 1
+      ? fill(tied ? text.tied_first : text.first, { municipality })
+      : fill(tied ? text.tied_nth : text.nth, { municipality, place: ordinal })
+  return fill(text.sentence, { rank: filtered ? fill(text.matching, { rank }) : rank })
 }

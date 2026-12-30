@@ -379,6 +379,17 @@ place = "{name}, {municipality}"
 invite = "Look up an intersection you know."
 
 
+[municipality_rank]
+first = "Most crashes in {municipality}"
+nth = "{place} most crashes in {municipality}"
+tied_first = "Tied for most crashes in {municipality}"
+tied_nth = "Tied for {place} most crashes in {municipality}"
+matching = "{rank} that match your filters"
+sentence = "{rank}."
+second = "2nd"
+third = "3rd"
+later = "{place}th"
+
 [standout]
 fact = "{count} of {total} crashes here {what}: {share}%, compared with {other}% across the rest of {municipality}."
 under_one = "under 1"

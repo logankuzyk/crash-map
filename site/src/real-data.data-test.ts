@@ -11,6 +11,7 @@ import { type Crashes, readCrashes } from './crashes'
 import { DEFAULT_FILTERS, type FilterState, sameFilters } from './filters'
 import { findLocation, readView, writeView } from './links'
 import { scaleTop } from './map/frost'
+import { rankInMunicipalities } from './municipality-rank'
 import { locationName, readNames } from './names'
 import { createSearch, searchPlaces, type SearchResult } from './search'
 import { type Bounds, buildSearchIndex, type Point, type SearchIndex } from './search-index'
@@ -1062,4 +1063,17 @@ test('Locations reopen from their own coordinates', () => {
 test('Frost adjusts to the Default view and Cyclist', () => {
   expect(scaleTop(count(DEFAULT_FILTERS).perLocation)).toBe(500)
   expect(scaleTop(count({ ...DEFAULT_FILTERS, involved: ['cyclist'] }).perLocation)).toBe(20)
+})
+
+test('ranks Locations in their Municipality across the current filters', async () => {
+  const names = await readNames(new Uint8Array(await read('names.json.gz')).buffer, crashes)
+  const ranked = (patch: Partial<FilterState>) =>
+    rankInMunicipalities(count({ ...DEFAULT_FILTERS, ...patch }).perLocation, names)
+  const defaults = ranked({})
+  expect(defaults.size).toBe(895)
+  expect(new Set([...defaults.keys()].map((location) => names.municipalityId[location])).size).toBe(
+    158,
+  )
+  expect(ranked({ involved: ['cyclist'] }).size).toBe(29)
+  expect(ranked({ involved: ['pedestrian'] }).size).toBe(28)
 })

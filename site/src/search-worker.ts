@@ -1,6 +1,9 @@
 import { years } from '@data/edition.json'
 
+import { createCounter } from './count'
 import type { Crashes } from './crashes'
+import { type FilterState, sameFilters } from './filters'
+import { type MunicipalityRank, rankInMunicipalities } from './municipality-rank'
 import { loadNames, locationName, type Standout } from './names'
 import { createSearch } from './search'
 import { type Bounds, buildSearchIndex } from './search-index'
@@ -19,28 +22,48 @@ export interface PlaceName {
   name: string
 }
 
+export interface LocationRequest {
+  filters: FilterState
+  location: number
+}
+
 export interface LocationName extends PlaceName {
   standout?: Standout
 }
 
+export interface LocationReply extends LocationName {
+  filters: FilterState
+  municipalityRank?: MunicipalityRank
+}
+
 export type Reply =
-  'failed' | 'ready' | { id: number; results: Results } | { ranked: PlaceName[] } | LocationName
+  'failed' | 'ready' | { id: number; results: Results } | { ranked: PlaceName[] } | LocationReply
 
 self.onmessage = async ({ data }: MessageEvent<{ crashes: Crashes; url: string }>) => {
   try {
     const names = await loadNames(data.url, data.crashes)
     const { crashes } = data
+    let count: ReturnType<typeof createCounter> | undefined
+    let cached: { filters: FilterState; ranks: ReturnType<typeof rankInMunicipalities> } | undefined
     let search: ReturnType<typeof createSearch> | undefined
     const name = (location: number): PlaceName => ({
       location,
       municipality: names.municipalities[names.municipalityId[location]!]!,
       name: locationName(names, location),
     })
-    self.onmessage = ({
-      data,
-    }: MessageEvent<{ location: number } | { ranked: number[] } | Query>) => {
+    self.onmessage = ({ data }: MessageEvent<{ ranked: number[] } | LocationRequest | Query>) => {
       if ('location' in data) {
-        self.postMessage({ ...name(data.location), standout: names.standout?.[data.location] })
+        const { filters, location } = data
+        if (!cached || !sameFilters(cached.filters, filters)) {
+          count ??= createCounter(crashes, years)
+          cached = { filters, ranks: rankInMunicipalities(count(filters).perLocation, names) }
+        }
+        self.postMessage({
+          ...name(location),
+          filters,
+          municipalityRank: cached.ranks.get(location),
+          standout: names.standout?.[location],
+        } satisfies LocationReply)
       } else if ('ranked' in data) {
         self.postMessage({ ranked: data.ranked.map(name) })
       } else {

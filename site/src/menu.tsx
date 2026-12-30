@@ -16,10 +16,16 @@ import {
 import type { countByMonth } from './count'
 import { CrashGraph, type Period } from './crash-graph'
 import { FilterControls } from './filter-controls'
-import { activeFilterCount, type FilterState } from './filters'
+import { activeFilterCount, filterKey, type FilterState, sameFilters } from './filters'
 import { Leaving } from './leaving'
 import { linked } from './linked'
-import { heardLine, type LocationCount, standoutLine } from './location-details'
+import {
+  heardLine,
+  type LocationCount,
+  municipalityRankLine,
+  standoutLine,
+} from './location-details'
+import type { MunicipalityRank } from './municipality-rank'
 import { Notice } from './notice'
 import { RankedList, type RankedListProps } from './ranked-list'
 import type { LocationName } from './search-worker'
@@ -99,6 +105,9 @@ export interface ChosenLocation {
   count: LocationCount
   /** The names file didn't load. */
   failed: boolean
+  /** The filters the rank is for. A change of filters keeps the old card until the new rank arrives. */
+  linesFor?: FilterState
+  municipalityRank?: MunicipalityRank
   /** Undefined while the names file loads. */
   name?: LocationName
   retry: () => void
@@ -209,36 +218,47 @@ export function Menu({
         ? ''
         : countLine(total, filtered)
   const named = location?.name
+  const linesFor = crashLoad ? undefined : location?.linesFor
+  const linesFiltered = linesFor && activeFilterCount(linesFor) > 0
   const standout =
-    !filtered && !crashLoad && named?.standout
+    linesFor && !linesFiltered && named?.standout
       ? standoutLine(named.standout, named.municipality)
       : undefined
-  // A Location waits for its name, so its count is heard once.
+  const rank =
+    linesFor && named && location?.municipalityRank
+      ? municipalityRankLine(location.municipalityRank, named.municipality, Boolean(linesFiltered))
+      : undefined
+  // Announce the count with the lines for the same filters.
   const listFailed = listing && Boolean(ranked?.failed) && (phone ? height !== 0 : !folded)
   const heard =
     crashLoad || !location
       ? line
       : location.failed
         ? `${errors.place_names} ${line}`
-        : named && heardLine(line, named, standout)
-  const [announcement, announce] = useState('')
+        : named && linesFor && sameFilters(linesFor, filters)
+          ? heardLine(line, named, rank, standout)
+          : undefined
+  const announcementKey = named && `${named.location}:${filterKey(filters)}`
+  const [announcement, announce] = useState<{ key?: string; text: string }>()
   // The list's failure is heard once, not again with every count.
   const failureHeard = useRef(false)
   /** Clears what was heard, so the same failure is heard again if the retry fails too. */
   const again = (retry: () => void) => () => {
     failureHeard.current = false
-    announce('')
+    announce(undefined)
     retry()
   }
+  const movingWithoutLocation = moving && !location
   useEffect(() => {
     // A Location's count doesn't change as the map moves.
-    if ((moving && !location) || heard === undefined) return
+    if (movingWithoutLocation || heard === undefined) return
     const timer = setTimeout(() => {
-      announce(listFailed && !failureHeard.current ? `${errors.place_names} ${heard}` : heard)
+      const text = listFailed && !failureHeard.current ? `${errors.place_names} ${heard}` : heard
+      announce({ key: announcementKey, text })
       failureHeard.current = listFailed
     }, 250)
     return () => clearTimeout(timer)
-  }, [heard, listFailed, location, moving])
+  }, [announcementKey, heard, listFailed, movingWithoutLocation])
   const digits = shown === undefined ? '' : number.format(shown)
   const start = line.indexOf(digits)
   const toCount = () => countRef.current
@@ -303,9 +323,10 @@ export function Menu({
   const hidden = location?.count.hidden
   const details = location ? (
     <>
-      {standout && (
+      {(rank || standout) && (
         <LocationLines>
-          <p>{standout}</p>
+          {rank && <p>{rank}</p>}
+          {standout && <p>{standout}</p>}
         </LocationLines>
       )}
       {filtered && (
@@ -351,7 +372,7 @@ export function Menu({
   )
   const live = (
     <span aria-atomic="true" aria-live="polite" className="visually-hidden">
-      {announcement}
+      {announcement?.key === announcementKey && announcement?.text}
     </span>
   )
   if (phone)

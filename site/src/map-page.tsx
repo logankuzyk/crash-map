@@ -319,10 +319,12 @@ export function MapPage({ words }: { words: Words['map'] }) {
   useEffect(() => controlled?.setCovered(covered), [controlled, covered])
   useEffect(() => recount.current?.(filters), [filters])
   useAddress(active, filters, location, covered)
-  const askName = useEffectEvent((location: number) => search.name(location))
+  const askName = useEffectEvent((location: number, filters: FilterState) =>
+    search.name({ filters, location }),
+  )
   useEffect(() => {
-    if (location !== undefined) askName(location)
-  }, [location])
+    if (location !== undefined) askName(location, filters)
+  }, [location, filters])
   const count = useMemo(
     () =>
       crashes && location !== undefined
@@ -348,11 +350,14 @@ export function MapPage({ words }: { words: Words['map'] }) {
     document.addEventListener('keydown', listen, true)
     return () => document.removeEventListener('keydown', listen, true)
   }, [])
+  const named = search.named?.location === location ? search.named : undefined
   const details: ChosenLocation | undefined = count && {
     close,
     count,
     failed: search.failed,
-    name: search.named?.location === location ? search.named : undefined,
+    linesFor: named?.filters,
+    municipalityRank: named?.municipalityRank,
+    name: named,
     retry: search.retry,
     showParking: () => changeFilters({ includeParking: true }),
   }
