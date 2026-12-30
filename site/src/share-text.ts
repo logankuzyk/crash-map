@@ -46,10 +46,11 @@ export function makeShare({ byYear, filters, place, query, years }: ShareView) {
     .filter(({ year }) => !filters.years.length || filters.years.includes(year))
   const total = chosen.reduce((sum, { count }) => sum + count, 0)
   const few = total < ENOUGH_FOR_GRAPH
-  const listed =
-    place && few
-      ? chosen.filter(({ count }) => count).map(({ year }) => year)
-      : chosen.map(({ year }) => year)
+  // A quiet Location names the years it has Crashes in, unless it has none at all.
+  const quiet = place && few && total > 0
+  const listed = quiet
+    ? chosen.filter(({ count }) => count).map(({ year }) => year)
+    : chosen.map(({ year }) => year)
   const names = filterNames(filters)
   const named = { filters: names.join(', ') }
   // Years are named in the line, so choosing them alone still shares the map.
@@ -63,7 +64,7 @@ export function makeShare({ byYear, filters, place, query, years }: ShareView) {
   const crashes = fill(total === 1 ? share.one : share.many, { count: number.format(total) })
   let line = place ? crashes : fill(filtered ? share.across : share.on_map, { crashes })
   line =
-    listed.length && (filters.years.length || (place && few))
+    filters.years.length || quiet
       ? fill(share.in_years, { line, years: yearList(listed) })
       : fill(share.range, { first_year: years[0]!, last_year: years.at(-1)!, line })
   if (place && names.length) line = fill(share.with_filters, { line, ...named })

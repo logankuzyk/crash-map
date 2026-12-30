@@ -81,6 +81,14 @@ _Avoid_: Visible, on screen
 A finding offered as a suggestion in the search box, which opens a set view of the map.
 _Avoid_: Hotspot, insight, story
 
+**Standout fact**:
+The one kind of Crash that makes up a much larger share of a Location's Crashes than of the rest of its Municipality's, in the Default view. Most Locations have none.
+_Avoid_: Insight, anomaly, risk
+
+**Rank**:
+A Location's place among those in its Municipality by number of Crashes, for the chosen filters. It is shown only near the top, and says nothing about danger.
+_Avoid_: Rating, score, most dangerous
+
 **Edition**:
 One release of ICBC's crash data, covering five years. It is named for those years and the date ICBC made the data file, such as `2021-2025_2026-05-26`, and a copy of each is kept.
 _Avoid_: Version, snapshot, dataset
