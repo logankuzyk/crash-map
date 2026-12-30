@@ -16,7 +16,7 @@ import {
 import type { countByMonth } from './count'
 import { CrashGraph, type Period } from './crash-graph'
 import { FilterControls } from './filter-controls'
-import { activeFilterCount, filterKey, type FilterState } from './filters'
+import { activeFilterCount, filterKey, type FilterState, sameFilters } from './filters'
 import { Leaving } from './leaving'
 import { linked } from './linked'
 import {
@@ -105,10 +105,11 @@ export interface ChosenLocation {
   count: LocationCount
   /** The names file didn't load. */
   failed: boolean
+  /** The filters the rank is for. A change of filters keeps the old card until the new rank arrives. */
+  linesFor?: FilterState
   municipalityRank?: MunicipalityRank
   /** Undefined while the names file loads. */
   name?: LocationName
-  rankPending: boolean
   retry: () => void
   showParking: () => void
 }
@@ -217,13 +218,15 @@ export function Menu({
         ? ''
         : countLine(total, filtered)
   const named = location?.name
+  const linesFor = crashLoad ? undefined : location?.linesFor
+  const linesFiltered = linesFor && activeFilterCount(linesFor) > 0
   const standout =
-    !filtered && !crashLoad && named?.standout
+    linesFor && !linesFiltered && named?.standout
       ? standoutLine(named.standout, named.municipality)
       : undefined
   const rank =
-    !crashLoad && named && location?.municipalityRank
-      ? municipalityRankLine(location.municipalityRank, named.municipality, filtered)
+    linesFor && named && location?.municipalityRank
+      ? municipalityRankLine(location.municipalityRank, named.municipality, Boolean(linesFiltered))
       : undefined
   // Announce the count with the lines for the same filters.
   const listFailed = listing && Boolean(ranked?.failed) && (phone ? height !== 0 : !folded)
@@ -232,7 +235,7 @@ export function Menu({
       ? line
       : location.failed
         ? `${errors.place_names} ${line}`
-        : named && !location.rankPending
+        : named && linesFor && sameFilters(linesFor, filters)
           ? heardLine(line, named, rank, standout)
           : undefined
   const announcementKey = named && `${named.location}:${filterKey(filters)}`

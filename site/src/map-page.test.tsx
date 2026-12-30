@@ -70,8 +70,8 @@ const location: ChosenLocation = {
     total: 0,
   },
   failed: false,
+  linesFor: DEFAULT_FILTERS,
   name: { location: 0, municipality: 'Burnaby', name: 'Oak St and 1st Ave' },
-  rankPending: false,
   retry: () => {},
   showParking: () => {},
 }
