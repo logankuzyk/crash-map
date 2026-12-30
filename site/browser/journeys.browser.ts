@@ -156,6 +156,9 @@ test('ranks Locations before names arrive, retries names, and opens a row', asyn
   await expect(ranking.getByText(fill(map.ranked.tied, { count: 2, crashes: 4 }))).toBeVisible()
   fail()
   await expect(ranking.getByText(words.errors.place_names)).toBeVisible()
+  await expect(
+    page.locator('[aria-live]').filter({ hasText: words.errors.place_names }),
+  ).toHaveCount(1)
   await expect(loaded(page)).toBeVisible()
   await ranking.getByRole('button', { name: words.errors.retry }).click()
   const first = ranking.getByRole('button', {
@@ -186,6 +189,15 @@ test('ranks Locations before names arrive, retries names, and opens a row', asyn
     await filtersButton.tap()
     await expect(firstYear).toBeInViewport()
     await expect(ranking).not.toBeInViewport()
+    // On a tall sheet the filters can't reach the top, and the button still folds it.
+    await grip.press('End')
+    await page
+      .locator('.sheet-scroll')
+      .evaluate((scroll) => scroll.scrollTo(0, scroll.scrollHeight))
+    await filtersButton.tap()
+    await expect(ranking).toBeHidden()
+    await filtersButton.tap()
+    await expect(firstYear).toBeInViewport()
   }
   await casualty.click()
   await expect(ranking).toBeHidden()
@@ -194,6 +206,8 @@ test('ranks Locations before names arrive, retries names, and opens a row', asyn
 
   if (isMobile) {
     await first.tap()
+    // The sheet stays open on the Location's details.
+    await expect(page.getByText(map.details.approximate)).toBeVisible()
   } else {
     // The second row's Location changes as the map zooms, while the button stays focused.
     const second = ranking.getByRole('button').nth(1)

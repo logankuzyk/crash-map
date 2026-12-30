@@ -160,23 +160,24 @@ export function Menu({
     jumpToFilters.current = false
     showFilters()
   }, [height])
+  const listing = !crashLoad && !location && Boolean(ranked?.ranking.places.length)
+  /** The filters start below the list, so the first press goes to them and the next folds the sheet. */
   function toggleFilters() {
     if (height === 0) {
-      jumpToFilters.current = true
+      jumpToFilters.current = listing
       resize(0.5)
       return
     }
     const scroll = sheetScroll.current
     const area = filterAreaRef.current
-    if (
-      !location &&
-      ranked?.ranking.places.length &&
-      scroll &&
-      area &&
-      Math.round(area.getBoundingClientRect().top) > Math.round(scroll.getBoundingClientRect().top)
-    ) {
-      showFilters()
-      return
+    if (listing && scroll && area) {
+      const above = area.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+      const left = scroll.scrollHeight - scroll.clientHeight - scroll.scrollTop
+      // A tall sheet can reach its end before the filters reach the top.
+      if (Math.min(above, left) >= 1) {
+        showFilters()
+        return
+      }
     }
     resize(0)
   }
@@ -192,9 +193,12 @@ export function Menu({
         ? ''
         : countLine(total, filtered)
   // A Location waits for its name, so its count is heard once.
+  const listFailed = listing && ranked?.failed && (!phone || height !== 0)
   const heard =
     crashLoad || !location
-      ? line
+      ? listFailed
+        ? `${errors.place_names} ${line}`
+        : line
       : location.failed
         ? `${errors.place_names} ${line}`
         : location.name && heardLine(line, location.name)
@@ -311,7 +315,7 @@ export function Menu({
         {!filters.includeParking && <p>{map.parking}</p>}
         {outside && <p>{map.outside}</p>}
       </div>
-      {!crashLoad && ranked && <RankedList {...ranked} to={toCount} />}
+      {!crashLoad && ranked && <RankedList {...ranked} retry={again(ranked.retry)} to={toCount} />}
       {graph}
     </>
   )
