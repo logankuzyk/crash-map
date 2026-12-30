@@ -6,8 +6,8 @@ import { join, relative } from 'node:path'
 import { siteDataDir } from '../site/data-dir.ts'
 import { type Command, main, readPublishing, releases, saidYes, Stop } from './publishing.ts'
 
-/** Run with npx, not installed: with its runtime it is about 200 MB in every checkout. */
-export const WRANGLER = 'wrangler@4.177.0'
+/** Run with npx, not installed: with its runtime it is about 230 MB in every checkout. */
+export const CF = 'cf@1.4.0'
 
 // Cloudflare's limits for static assets on the free plan.
 const MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -81,10 +81,12 @@ ${files.map(({ bytes, name }) => `  ${size(bytes).padStart(8)}  ${name}`).join('
     log('Nothing was published.')
     return
   }
-  run('npx', ['--yes', WRANGLER, 'deploy', '--tag', version, '--message', `${version} ${commit}`], {
-    cwd: root,
-    env,
-  })
+  // Naming the folder uploads the files listed above. Without it, cf would build again.
+  run(
+    'npx',
+    ['--yes', CF, 'deploy', './dist', '--tag', version, '--message', `${version} ${commit}`],
+    { cwd: root, env: { ...env, CF_SEND_TELEMETRY: 'false' } },
+  )
 }
 
 /** The release this commit is. Only a release on main can be published. */

@@ -4,11 +4,11 @@ The site is static files on [Cloudflare Workers](https://developers.cloudflare.c
 
 Only Logan publishes. Merging into `main` changes nothing on the live site, because the crash data isn't in git: it is built into the site on the Mac.
 
-| File                                  | What it holds                                                                |
-| ------------------------------------- | ---------------------------------------------------------------------------- |
-| [publishing.json](../publishing.json) | The site's address, the map's address and the R2 bucket. None of it secret   |
-| [wrangler.jsonc](../wrangler.jsonc)   | The host's setup: the folder, the custom domain, `/about` and the 404 page   |
-| [site/headers.ts](../site/headers.ts) | The caching and security headers, written into each build as `dist/_headers` |
+| File                                            | What it holds                                                                |
+| ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| [publishing.json](../publishing.json)           | The site's address, the map's address and the R2 bucket. None of it secret   |
+| [cloudflare.config.ts](../cloudflare.config.ts) | The host's setup: the custom domain, `/about` and the 404 page               |
+| [site/headers.ts](../site/headers.ts)           | The caching and security headers, written into each build as `dist/_headers` |
 
 ## Releases
 
@@ -66,7 +66,7 @@ git switch main
 
 A new Edition needs no new release unless code changed with it: publishing the same release again builds it with the new data.
 
-It runs a pinned `npx wrangler`, so nothing is installed in the repo. To move to a newer one, change `WRANGLER` in [scripts/publish-site.ts](../scripts/publish-site.ts) and the commands on this page.
+It uploads the built `dist/` with a pinned `npx cf`, [Cloudflare's CLI](https://developers.cloudflare.com/cf/), so nothing is installed in the repo. Log in once with `npx cf@1.4.0 auth login`. Releases up to `v1.1.0` publish with Wrangler instead, which has its own login: `npx wrangler@4.177.0 login`. To move to a newer `cf`, change `CF` in [scripts/publish-site.ts](../scripts/publish-site.ts) and the commands on this page.
 
 ## Upload a new background map
 
@@ -100,13 +100,13 @@ Once, in this order. Cloudflare's dashboard moves things around, so follow the l
 ### Before
 
 - [ ] `logankuzyk.com` is an active zone on the Cloudflare account, and neither `crashes` nor `tiles` has a DNS record yet. A [custom domain](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/) can't take over an existing `CNAME`.
-- [ ] Node 22.18 or later, `uv` and `rclone` are installed, and the data and background map are built.
-- [ ] Log in, which opens a browser: `npx wrangler@4.177.0 login`.
+- [ ] Node 22.19 or later, `uv` and `rclone` are installed, and the data and background map are built.
+- [ ] Log in, which opens a browser: `npx cf@1.4.0 auth login`.
 
 ### The background map
 
 - [ ] Add R2 to the account in the dashboard. It asks for [billing details](https://developers.cloudflare.com/r2/get-started/) even to use the free amount.
-- [ ] Make the bucket: `npx wrangler@4.177.0 r2 bucket create crash-map`.
+- [ ] Make the bucket: `npx cf@1.4.0 r2 buckets create --name crash-map`.
 - [ ] In the bucket's settings, [connect the custom domain](https://developers.cloudflare.com/r2/buckets/public-buckets/#connect-a-bucket-to-a-custom-domain) `tiles.logankuzyk.com`, and leave the `r2.dev` address off.
 - [ ] In the same settings, add this [CORS policy](https://developers.cloudflare.com/r2/buckets/cors/). It lets the site, and no other website, read the file a range at a time:
 
@@ -148,20 +148,19 @@ Cloudflare adds its [Web Analytics](https://developers.cloudflare.com/web-analyt
 
 ## Go back
 
-To put the site back as it was before the last publish:
+Find the version to go back to. Each has an `id`, and the release is in its annotations as `workers/tag`:
 
 ```bash
-npx wrangler@4.177.0 rollback
+npx cf@1.4.0 workers versions list --worker crash-map
 ```
 
-It shows the version it will go back to, with its tag and message, and asks. To go back further, find the version tagged with the release you want and name its ID:
+Then send all visitors to it, with its ID in place of `<version ID>`. Add `--dry-run` to see the request first, because this doesn't ask:
 
 ```bash
-npx wrangler@4.177.0 versions list
-npx wrangler@4.177.0 rollback <version ID> --message "Back to v1.1.0"
+npx cf@1.4.0 workers deployments create --worker crash-map --strategy percentage --versions '[{"version_id":"<version ID>","percentage":100}]'
 ```
 
-`versions list` shows the last 10. The dashboard shows more, under Workers & Pages, `crash-map`, Deployments. Cloudflare can [roll back](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) to the 100 most recent versions. `v1.0.0` has no tag there: look for the message that starts with `5d5e314`.
+`versions list` shows 10 at a time; add `--page 2` for more. The dashboard shows them too, under Workers & Pages, `crash-map`, Deployments. Cloudflare can [roll back](https://developers.cloudflare.com/workers/versions-and-deployments/rollbacks/) to the 100 most recent versions. `v1.0.0` has no tag there: look for the message that starts with `5d5e314`.
 
 A version keeps its own data and map address, so it works as long as its map file is still in the bucket.
 
