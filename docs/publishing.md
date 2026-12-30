@@ -66,7 +66,7 @@ git switch main
 
 A new Edition needs no new release unless code changed with it: publishing the same release again builds it with the new data.
 
-It uploads the built `dist/` with a pinned `npx cf`, [Cloudflare's CLI](https://developers.cloudflare.com/cf/), so nothing is installed in the repo. Log in once with `npx cf@1.4.0 auth login`. Releases up to `v1.1.0` publish with Wrangler instead, which has its own login: `npx wrangler@4.177.0 login`. To move to a newer `cf`, change `CF` in [scripts/publish-site.ts](../scripts/publish-site.ts) and the commands on this page.
+It uploads the built `dist/` with a pinned `npx cf`, [Cloudflare's CLI](https://developers.cloudflare.com/cf/), so nothing is installed in the repo. Log in once with `npx cf@1.4.0 auth login`. `v1.1.0` publishes with Wrangler instead, which has its own login: `npx wrangler@4.177.0 login`. To move to a newer `cf`, change `CF` in [scripts/publish-site.ts](../scripts/publish-site.ts) and the commands on this page.
 
 ## Upload a new background map
 
