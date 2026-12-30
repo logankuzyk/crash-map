@@ -41,7 +41,10 @@ async function main() {
     channel: 'chrome',
   })
   try {
-    const page = await browser.newPage({ viewport: { height: 630, width: 1200 } })
+    const page = await browser.newPage({
+      colorScheme: 'dark',
+      viewport: { height: 630, width: 1200 },
+    })
     page.on('pageerror', (error) => console.error(error))
     // Only the map: the page's words, the panel and controls go before it opens, so it fills the picture.
     await page.addInitScript(() => {

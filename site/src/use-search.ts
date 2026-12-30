@@ -69,7 +69,7 @@ function start(crashes: Crashes, view: () => Query['view'], { fail, name, rank, 
   }
 }
 
-/** Search, and the names of Locations, from the names file. It loads on first use of either. */
+/** Search, and the names and ranks of Locations, from the names file. It loads on first use: the list needs it as soon as it shows. */
 export function useSearch(crashes?: Crashes, crashMap?: CrashMap) {
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)

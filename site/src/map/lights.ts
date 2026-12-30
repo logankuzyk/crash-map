@@ -1,6 +1,7 @@
 import { MercatorCoordinate } from 'maplibre-gl'
 
 import type { Crashes } from '../crashes'
+import type { Theme } from '../theme'
 import { colour } from './frost'
 
 /** The lights are fully bright this far inside the moving edge. */
@@ -51,7 +52,12 @@ function size(count: number, top: number) {
   return count ? 0.16 + Math.min(1.25, Math.sqrt(count / top)) : 0
 }
 
-export function lightData(points: Locations, counts: Uint32Array, top: number) {
+export function lightData(
+  points: Locations,
+  counts: Uint32Array,
+  top: number,
+  theme: Theme = 'dark',
+) {
   const radii = new Float32Array(counts.length)
   const colours = new Uint8Array(counts.length * 4)
   const palette = new Map<number, number[]>()
@@ -59,7 +65,7 @@ export function lightData(points: Locations, counts: Uint32Array, top: number) {
     const n = counts[i]!
     if (!n) continue
     radii[i] = size(n, top)
-    if (!palette.has(n)) palette.set(n, colour(n, top))
+    if (!palette.has(n)) palette.set(n, colour(n, top, theme))
     colours.set(palette.get(n)!, 4 * i)
   }
   return {

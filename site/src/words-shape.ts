@@ -190,6 +190,8 @@ const SHAPE = {
     separator: PLAIN,
     sheet: PLAIN,
     title: PLAIN,
+    use_dark: PLAIN,
+    use_light: PLAIN,
     view: PLAIN,
   },
   municipality_rank: {

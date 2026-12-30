@@ -97,6 +97,8 @@ view = "Map view"
 flat = "Flat"
 columns = "3D"
 north = "Face north"
+use_light = "Use light mode"
+use_dark = "Use dark mode"
 # What screen readers call the map.
 title = "Map"
 credit = "Contains information licensed under ICBC’s Open Data Licence. Not affiliated with ICBC."

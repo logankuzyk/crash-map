@@ -78,7 +78,7 @@ The words, and `highlightsNote`, are in `words.toml`; `crash_import/highlights.p
 
 ## `names.json.gz`
 
-Decompress the gzip member and read the UTF-8 JSON object. Search and Location details load it on demand. The Location columns align with the positions in `crashes.bin.gz`. IDs are zero-based and local to this file. The compressed size limit is 1.5 MB.
+Decompress the gzip member and read the UTF-8 JSON object. Search, Location details and the list of Locations with the most crashes in view load it when first shown, so on a wide screen it loads with the page. The Location columns align with the positions in `crashes.bin.gz`. IDs are zero-based and local to this file. The compressed size limit is 1.5 MB.
 
 | Field              | Value                                                                                               |
 | ------------------ | --------------------------------------------------------------------------------------------------- |

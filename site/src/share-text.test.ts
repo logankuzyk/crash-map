@@ -91,3 +91,17 @@ https://crashes.logankuzyk.com/
 
 Look up an intersection you know.`)
 })
+
+test.each([
+  [[2023], '0 crashes in 2023'],
+  [[], '0 crashes, 2021–2025'],
+])('a Location with no Crashes in %j says which years were counted', (chosen, line) => {
+  const { text } = makeShare({
+    byYear: Uint32Array.of(4, 0, 0, 0, 0).fill(0, chosen.length ? 1 : 0),
+    filters: { ...DEFAULT_FILTERS, years: chosen },
+    place: { municipality: 'Vancouver', name: 'Yew St and W 38th Ave' },
+    query: '?place=49.237362,-123.158435',
+    years: [2021, 2022, 2023, 2024, 2025],
+  })
+  expect(text.split('\n')[1]).toBe(line)
+})
