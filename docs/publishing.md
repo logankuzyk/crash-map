@@ -140,7 +140,7 @@ Expect `206`, `access-control-allow-origin: https://crashes.logankuzyk.com` and 
 
 - [ ] With the work merged into `main` and [released](#releases): `git switch main && git pull && npm ci && npm run publish-site`. The first publish makes the DNS record and certificate for `crashes.logankuzyk.com`, which can take a few minutes.
 - [ ] Open the site on a computer and a phone, with the browser's console open. The map, the lights and search work.
-- [ ] Check in a real browser that the background map shows. Watch for requests to `tiles.logankuzyk.com` answered with `cf-mitigated: challenge`. A page can't answer a challenge meant for its map.
+- [ ] Check in a real browser that the background map shows. Watch for requests to `tiles.logankuzyk.com` answered with `cf-mitigated: challenge`. A page can't answer a challenge meant for its map, so the background map wouldn't show, and Bot Fight Mode would have to be off.
 - [ ] `/about` and `/about.html` both show About, and a made-up address shows "Page not found".
 - [ ] `curl -sI https://crashes.logankuzyk.com/` shows `content-security-policy`, and `cache-control: public, max-age=0, must-revalidate`.
 
