@@ -427,6 +427,9 @@ html {
     overflow-y: auto;
     overscroll-behavior: contain;
   }
+  .filter-area {
+    display: flow-root;
+  }
   .attribution {
     position: static;
     max-width: none;

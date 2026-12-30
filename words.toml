@@ -158,6 +158,13 @@ title = "Crashes"
 number = "{count}"
 highest = "{count}+"
 
+[map.ranked]
+title = "Most crashes in view"
+tied = "{count} more with {crashes} crashes each."
+tied_one = "1 more with {crashes} crashes."
+row = "{name}, {municipality}: {count} crashes"
+loading = "Loading names…"
+
 # ─── Filters ────────────────────────────────────────────────────────────────
 
 [filters]

@@ -108,6 +108,99 @@ test('opens the map, filters it and resets', async ({ isMobile, page }) => {
   await expect(page).not.toHaveURL(/involved/)
 })
 
+test('ranks Locations before names arrive, retries names, and opens a row', async ({
+  context,
+  isMobile,
+  page,
+}) => {
+  await page.route(/crashes.*\.gz/, async (route) => {
+    const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
+    const { counts, firstGroup, longitudes } = await readCrashes(bytes.buffer)
+    // Give six Locations the same count, including Blocks.
+    for (let i = 4; i <= 9; i++) counts[firstGroup[i]!] = 4
+    // On desktop the first tied Location starts near the right edge and drops out after zooming.
+    if (!isMobile) longitudes[4] = -123_169_561
+    await route.fulfill({ body: Buffer.from(bytes) })
+  })
+  let namesRequests = 0
+  let fail = () => {}
+  const held = new Promise<void>((resolve) => (fail = resolve))
+  await context.route(/names.*\.gz/, async (route) => {
+    if (++namesRequests > 1) return route.continue()
+    await held
+    await route.fulfill({ body: '{}' })
+  })
+  await page.goto('/?at=49.132,-123.234561,12&flat=1')
+  await expect(loaded(page)).toBeVisible()
+  const ranking = page.getByRole('region', { name: map.ranked.title })
+  const grip = page.getByRole('button', { name: map.resize })
+  const filtersButton = page.getByRole('button', { exact: true, name: filters.button })
+  if (isMobile) {
+    await expect(ranking).toBeHidden()
+    expect(namesRequests).toBe(0)
+    const { width, x, y } = (await grip.boundingBox())!
+    const finger = await context.newCDPSession(page)
+    const touch = { x: x + width / 2, y: y + 12 }
+    await finger.send('Input.dispatchTouchEvent', { touchPoints: [touch], type: 'touchStart' })
+    await finger.send('Input.dispatchTouchEvent', {
+      touchPoints: [{ ...touch, y: touch.y - 230 }],
+      type: 'touchMove',
+    })
+    await finger.send('Input.dispatchTouchEvent', { touchPoints: [], type: 'touchEnd' })
+    await expect(ranking).toBeInViewport()
+  }
+
+  await expect(ranking.getByRole('button', { name: map.ranked.loading })).toHaveCount(5)
+  await expect(ranking.locator('.ranked-count')).toHaveText(['6', '4', '4', '4', '4'])
+  await expect(ranking.locator('.ranked-place')).toHaveText(['1', '2', '2', '2', '2'])
+  await expect(ranking.getByText(fill(map.ranked.tied, { count: 2, crashes: 4 }))).toBeVisible()
+  fail()
+  await expect(ranking.getByText(words.errors.place_names)).toBeVisible()
+  await expect(loaded(page)).toBeVisible()
+  await ranking.getByRole('button', { name: words.errors.retry }).click()
+  const first = ranking.getByRole('button', {
+    name: fill(map.ranked.row, { count: 6, municipality: 'Juniper Bay', name: place.name }),
+  })
+  await expect(first).toBeVisible()
+  await expectAccessible(page)
+
+  const casualty = page.getByRole('switch', { name: filters.casualty_only })
+  if (isMobile) {
+    const firstYear = page.getByRole('button', { exact: true, name: '2024' })
+    await filtersButton.tap()
+    await expect(firstYear).toBeInViewport()
+    await expect(ranking).not.toBeInViewport()
+    await grip.press('Home')
+    await expect(ranking).toBeHidden()
+    await filtersButton.tap()
+    await expect(firstYear).toBeInViewport()
+    await expect(ranking).not.toBeInViewport()
+  }
+  await casualty.click()
+  await expect(ranking).toBeHidden()
+  await casualty.click()
+  await expect(first).toBeVisible()
+
+  if (isMobile) {
+    await first.tap()
+  } else {
+    // The second row's Location changes as the map zooms, while the button stays focused.
+    const second = ranking.getByRole('button').nth(1)
+    const before = await second.getAttribute('aria-label')
+    await second.focus()
+    const canvas = page.locator('.maplibregl-canvas')
+    const box = (await canvas.boundingBox())!
+    await page.mouse.move((box.width + 360 + 16) / 2, box.height / 2)
+    await page.mouse.wheel(0, -500)
+    await expect(second).not.toHaveAttribute('aria-label', before!)
+    await expect(second).toBeFocused()
+    await first.focus()
+    await page.keyboard.press('Enter')
+  }
+  await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+  await expect(ranking).toBeHidden()
+})
+
 test('searches for a Location, then closes it', async ({ page }) => {
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()

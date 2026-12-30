@@ -2,7 +2,16 @@ import { firstYear, lastYear, years } from '@data/edition.json'
 import { Button } from '@ui-sdk/react/button'
 import { Drawer, DrawerContent, DrawerHandle, DrawerTitle } from '@ui-sdk/react/drawer'
 import words from '@words'
-import { type ReactNode, type Ref, useCallback, useEffect, useId, useRef, useState } from 'react'
+import {
+  type ReactNode,
+  type Ref,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 
 import type { countByMonth } from './count'
 import { CrashGraph, type Period } from './crash-graph'
@@ -12,6 +21,7 @@ import { Leaving } from './leaving'
 import { linked } from './linked'
 import { heardLine, type LocationCount } from './location-details'
 import { Notice } from './notice'
+import { RankedList, type RankedListProps } from './ranked-list'
 import type { PlaceName } from './use-search'
 import { fill } from './words-shape'
 
@@ -96,6 +106,7 @@ interface MenuProps {
   panel?: Ref<HTMLElement>
   period?: Period
   phone: boolean
+  ranked?: Omit<RankedListProps, 'to'>
   reset: () => void
   resize: (height: Height) => void
   search?: ReactNode
@@ -120,6 +131,7 @@ export function Menu({
   panel,
   period,
   phone,
+  ranked,
   reset,
   resize,
   search,
@@ -132,7 +144,39 @@ export function Menu({
   const countRef = useRef<HTMLDivElement>(null)
   const filterButton = useRef<HTMLButtonElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
+  const sheetScroll = useRef<HTMLDivElement>(null)
+  const filterAreaRef = useRef<HTMLDivElement>(null)
+  const jumpToFilters = useRef(false)
   const controls = <FilterControls filters={filters} onChange={onFilterChange} />
+  function showFilters() {
+    filterAreaRef.current?.querySelector('button')?.focus({ preventScroll: true })
+    filterAreaRef.current?.scrollIntoView({ block: 'start' })
+  }
+  useLayoutEffect(() => {
+    if (height === 0 || !jumpToFilters.current) return
+    jumpToFilters.current = false
+    showFilters()
+  }, [height])
+  function toggleFilters() {
+    if (height === 0) {
+      jumpToFilters.current = true
+      resize(0.5)
+      return
+    }
+    const scroll = sheetScroll.current
+    const area = filterAreaRef.current
+    if (
+      !location &&
+      ranked?.ranking.places.length &&
+      scroll &&
+      area &&
+      Math.round(area.getBoundingClientRect().top) > Math.round(scroll.getBoundingClientRect().top)
+    ) {
+      showFilters()
+      return
+    }
+    resize(0)
+  }
   const shown = crashLoad ? undefined : location ? location.count.total : total
   // The lights can fail with a Location open, and then the details have nothing to show.
   const line = crashLoad
@@ -257,11 +301,12 @@ export function Menu({
           </Leaving>
         </div>
       )}
-      {graph}
       <div className="details">
         {!filters.includeParking && <p>{map.parking}</p>}
         {outside && <p>{map.outside}</p>}
       </div>
+      {!crashLoad && ranked && <RankedList {...ranked} to={toCount} />}
+      {graph}
     </>
   )
   const live = (
@@ -300,18 +345,20 @@ export function Menu({
                   }
                   aria-expanded={height !== 0}
                   className="filter-button"
-                  onClick={() => resize(height === 0 ? 0.5 : 0)}
+                  onClick={toggleFilters}
                   ref={filterButton}
                 >
                   {words.filters.button}
                   {filtered && <strong aria-hidden="true">{number.format(active)}</strong>}
                 </Button>
               </div>
-              <div className="sheet-scroll" hidden={height === 0} id={filterArea}>
+              <div className="sheet-scroll" hidden={height === 0} id={filterArea} ref={sheetScroll}>
                 {height !== 0 && (
                   <Leaving to={() => filterButton.current}>
                     {details}
-                    {controls}
+                    <div className="filter-area" ref={filterAreaRef}>
+                      {controls}
+                    </div>
                   </Leaving>
                 )}
               </div>

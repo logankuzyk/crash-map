@@ -1,0 +1,129 @@
+.ranked {
+  margin-block: 20px;
+
+  h2 {
+    margin: 0 0 4px;
+    color: var(--glacier-medium);
+    font: 500 var(--text-xs) var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    /* Only a move that lasts dims the list, so a nudge doesn't blink. */
+    transition: opacity 160ms ease-out;
+  }
+
+  &[data-moving] ol {
+    opacity: 0.75;
+    transition-delay: 250ms;
+  }
+
+  li {
+    position: relative;
+  }
+
+  li button {
+    position: relative;
+    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 8px;
+    align-items: baseline;
+    width: 100%;
+    min-height: 40px;
+    padding: 9px 0 10px;
+    padding-inline-start: calc(1.1rem + 8px);
+    border-bottom: 1px solid var(--border-dim);
+    text-align: start;
+    font-size: 0.9rem;
+    line-height: 1.35;
+  }
+
+  @media (hover: hover) {
+    li button:hover {
+      background: color-mix(in srgb, var(--frost) 9%, transparent);
+    }
+  }
+
+  small {
+    color: var(--glacier-medium);
+    font-size: 0.75rem;
+    margin-inline-start: 4px;
+    white-space: nowrap;
+  }
+
+  .sheet & {
+    li button {
+      min-height: 44px;
+      font-size: 0.95rem;
+    }
+  }
+}
+
+.ranked-place {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 11px;
+  pointer-events: none;
+  color: var(--glacier-medium);
+  font: 500 0.75rem var(--font-mono);
+}
+
+.ranked-count {
+  font: 500 0.875rem var(--font-mono);
+}
+
+/* Its length is the count beside the most listed, in the graph's colour. */
+.ranked-bar {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--frost);
+  transition: width 260ms ease-out;
+}
+
+.ranked-waiting {
+  display: inline-block;
+  width: 62%;
+  height: 0.7em;
+  background: color-mix(in srgb, var(--snow) 12%, transparent);
+}
+
+li:nth-child(even) .ranked-waiting {
+  width: 48%;
+}
+
+.ranked-note {
+  color: var(--glacier-medium);
+  font-size: var(--text-xs);
+
+  .panel &,
+  .sheet & {
+    margin-top: 8px;
+  }
+}
+
+.ranked-name > span:first-child:not(.ranked-waiting) {
+  color: var(--frost);
+  text-decoration: underline;
+  text-underline-offset: 0.16em;
+}
+
+.ranked li button:focus-visible {
+  background: color-mix(in srgb, var(--frost) 9%, transparent);
+}
+
+.ranked li button:is(:hover, :focus-visible) .ranked-name > span {
+  text-decoration-thickness: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ranked ol,
+  .ranked-bar {
+    transition: none;
+  }
+}

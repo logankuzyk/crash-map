@@ -11,15 +11,17 @@ export type { PlaceName }
 interface Callbacks {
   fail: () => void
   name: (name: PlaceName) => void
+  rank: (names: PlaceName[]) => void
   show: (results: Results) => void
 }
 
 // The worker holds the names file for search and for Location names, so it loads once.
 // Keep at most one more search waiting while the index builds or a slower query finishes.
-function start(crashes: Crashes, view: () => Query['view'], { fail, name, show }: Callbacks) {
+function start(crashes: Crashes, view: () => Query['view'], { fail, name, rank, show }: Callbacks) {
   const worker = new Worker(new URL('./search-worker.ts', import.meta.url), { type: 'module' })
   let pending: Query | undefined
   let wanted: number | undefined
+  let ranked: number[] | undefined
   let loaded = false
   let ready = false
   let id = 0
@@ -27,6 +29,10 @@ function start(crashes: Crashes, view: () => Query['view'], { fail, name, show }
     if (loaded && wanted !== undefined) {
       worker.postMessage({ location: wanted })
       wanted = undefined
+    }
+    if (loaded && ranked) {
+      worker.postMessage({ ranked })
+      ranked = undefined
     }
     if (!ready || !pending) return
     ready = false
@@ -37,6 +43,7 @@ function start(crashes: Crashes, view: () => Query['view'], { fail, name, show }
   worker.onmessage = ({ data }: MessageEvent<Reply>) => {
     if (data === 'failed') return fail()
     if (typeof data === 'object' && 'location' in data) return name(data)
+    if (typeof data === 'object' && 'ranked' in data) return rank(data.ranked)
     if (data === 'ready') loaded = true
     else if (data.id === id) show(data.results)
     ready = true
@@ -54,6 +61,10 @@ function start(crashes: Crashes, view: () => Query['view'], { fail, name, show }
       wanted = location
       send()
     },
+    rank(locations: number[]) {
+      ranked = locations
+      send()
+    },
   }
 }
 
@@ -64,10 +75,12 @@ export function useSearch(crashes?: Crashes, crashMap?: CrashMap) {
   const [waiting, setWaiting] = useState(false)
   const [results, show] = useState<Results>()
   const [named, setNamed] = useState<PlaceName>()
+  const [ranked, setRanked] = useState<ReadonlyMap<number, PlaceName>>(() => new Map())
   const [used, setUsed] = useState(false)
   const current = useRef<ReturnType<typeof start>>(undefined)
   const latest = useRef('')
   const wanted = useRef<number>(undefined)
+  const rankedLocations = useRef<number[]>(undefined)
   // A map opened again after losing its graphics memory keeps the crashes, and so this worker.
   const map = useRef(crashMap)
   useEffect(() => {
@@ -78,14 +91,16 @@ export function useSearch(crashes?: Crashes, crashMap?: CrashMap) {
     const search = start(crashes, () => map.current?.searchBounds(), {
       fail: () => setFailed(true),
       name: setNamed,
+      rank: (names) => setRanked(new Map(names.map((name) => [name.location, name]))),
       show: (results) => {
         show(results)
         setWaiting(false)
       },
     })
     current.current = search
-    search.find(latest.current)
     if (wanted.current !== undefined) search.name(wanted.current)
+    if (rankedLocations.current) search.rank(rankedLocations.current)
+    search.find(latest.current)
     return () => {
       search.close()
       current.current = undefined
@@ -109,6 +124,15 @@ export function useSearch(crashes?: Crashes, crashMap?: CrashMap) {
       current.current?.name(location)
     },
     named,
+    rank(locations: number[]) {
+      const previous = rankedLocations.current
+      if (previous?.length === locations.length && locations.every((id, i) => id === previous[i]))
+        return
+      rankedLocations.current = locations
+      if (!attempt) setAttempt(1)
+      current.current?.rank(locations)
+    },
+    ranked,
     results,
     retry() {
       setFailed(false)
