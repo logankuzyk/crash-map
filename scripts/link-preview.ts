@@ -75,7 +75,7 @@ async function main() {
           zIndex: '10',
         })
         Object.assign(card.querySelector('h1')!.style, {
-          color: '#eceff4',
+          color: 'var(--snow)',
           fontFamily: 'var(--font-serif)',
           fontSize: '124px',
           fontWeight: '400',

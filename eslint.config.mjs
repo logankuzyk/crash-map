@@ -7,6 +7,9 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
+const hexColour = /(?<![\w#-])#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})(?![\w-])/i
+const colourMessage = 'Define hex colours in site/src/styles/tokens.css or site/src/map/colours.ts.'
+
 export default defineConfig([
   globalIgnores(['.agents/', '.claude/', '.venv/', '.wrangler/', 'dist/']),
   js.configs.recommended,
@@ -42,6 +45,16 @@ export default defineConfig([
     },
     rules: {
       '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_' }],
+    },
+  },
+  {
+    ignores: ['site/src/map/colours.ts', '**/*.{test,data-test,browser}.{ts,tsx,js,mjs}'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        { message: colourMessage, selector: `Literal[value=${hexColour}]` },
+        { message: colourMessage, selector: `TemplateElement[value.cooked=${hexColour}]` },
+      ],
     },
   },
   prettier,
