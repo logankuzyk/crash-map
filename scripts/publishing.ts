@@ -1,4 +1,4 @@
-// What the publish and upload commands share. Node runs these files as they are.
+// What the release, publish and upload commands share. Node runs these files as they are.
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -6,7 +6,6 @@ import { createInterface } from 'node:readline/promises'
 
 /** Where things go. None of it is secret. */
 export interface Publishing {
-  analyticsToken: string
   backgroundMapUrl: string
   bucket: string
   siteUrl: string
@@ -31,11 +30,40 @@ export type Run = (
 /** A reason not to go on, shown without a stack trace. */
 export class Stop extends Error {}
 
+/** A version tagged on origin. */
+export interface Release {
+  commit: string
+  /** The tag, such as v1.2.0. */
+  name: string
+  /** Its three numbers. */
+  version: [number, number, number]
+}
+
+export const VERSION = /^v(\d+)\.(\d+)\.(\d+)$/
+
+/** The releases on origin, lowest version first. A tag that is only in this checkout isn't one. */
+export function releases(git: (...args: string[]) => string): Release[] {
+  const commits = new Map<string, string>()
+  for (const line of git('ls-remote', '--tags', 'origin').split('\n')) {
+    const [commit = '', ref = ''] = line.split('\t')
+    // A tag with a message is listed twice: the tag itself, then its commit as `^{}`.
+    commits.set(ref.replace('refs/tags/', '').replace('^{}', ''), commit)
+  }
+  return [...commits]
+    .flatMap(([name, commit]): Release[] => {
+      const numbers = VERSION.exec(name)?.slice(1).map(Number)
+      return numbers ? [{ commit, name, version: numbers as Release['version'] }] : []
+    })
+    .sort(({ version: a }, { version: b }) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
+}
+
 export const run: Run = (command, args, { capture, cwd, env }) =>
   execFileSync(command, args, {
     cwd,
     encoding: 'utf8',
     env,
+    // Node's 1 MB would cut off a long list of merged PRs.
+    maxBuffer: 64 * 1024 * 1024,
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
   })?.trim() ?? ''
 
@@ -49,7 +77,7 @@ export function readPublishing(root: string): Publishing {
     )
   }
   if (!bucket || !siteUrl) throw new Stop('publishing.json needs a bucket and a siteUrl.')
-  return file
+  return { backgroundMapUrl, bucket, siteUrl }
 }
 
 export function saidYes(answer: string): boolean {

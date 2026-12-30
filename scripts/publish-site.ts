@@ -1,10 +1,10 @@
-// `npm run publish-site`: builds main from the real data and, if you agree, puts it on Cloudflare.
-// See docs/publishing.md.
+// `npm run publish-site`: builds a release from the real data and, if you agree, puts it on
+// Cloudflare. See docs/publishing.md.
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
 import { siteDataDir } from '../site/data-dir.ts'
-import { type Command, main, readPublishing, saidYes, Stop } from './publishing.ts'
+import { type Command, main, readPublishing, releases, saidYes, Stop } from './publishing.ts'
 
 /** Run with npx, not installed: with its runtime it is about 200 MB in every checkout. */
 export const WRANGLER = 'wrangler@4.177.0'
@@ -17,7 +17,10 @@ export async function publishSite({ ask, env, log, root, run }: Command): Promis
   const git = (...args: string[]) => run('git', args, { capture: true, cwd: root })
 
   const branch = git('rev-parse', '--abbrev-ref', 'HEAD')
-  if (branch !== 'main') throw new Stop(`Check out main first: this is ${branch}.`)
+  // `HEAD` means no branch: a release's tag, checked out to publish that release again.
+  if (branch !== 'main' && branch !== 'HEAD') {
+    throw new Stop(`Check out main first: this is ${branch}.`)
+  }
   if (git('status', '--porcelain')) throw new Stop('The checkout is not clean. See git status.')
   // The build copies what it finds in site/, so an ignored file there could be published.
   const ignored = git('status', '--porcelain', '--ignored', '--untracked-files=all', '--', 'site')
@@ -27,9 +30,11 @@ export async function publishSite({ ask, env, log, root, run }: Command): Promis
     .join('\n')
   if (ignored) throw new Stop(`Move these ignored files out of site/ first:\n${ignored}`)
   git('fetch', 'origin', 'main')
-  if (git('rev-parse', 'HEAD') !== git('rev-parse', 'FETCH_HEAD')) {
+  const head = git('rev-parse', 'HEAD')
+  if (branch === 'main' && head !== git('rev-parse', 'FETCH_HEAD')) {
     throw new Stop('main is not the same as origin’s. Pull, or push through a PR, first.')
   }
+  const version = releasedAs(git, branch, head)
 
   const { backgroundMapUrl, siteUrl } = readPublishing(root)
 
@@ -48,7 +53,7 @@ export async function publishSite({ ask, env, log, root, run }: Command): Promis
 
   checkMap(backgroundMapUrl, siteUrl, (args) => run('curl', args, { capture: true, cwd: root }))
 
-  run('npm', ['run', 'build', '--', '--mode', 'publish'], {
+  run('npm', ['run', 'build'], {
     cwd: root,
     env: { ...env, BACKGROUND_MAP_URL: backgroundMapUrl },
   })
@@ -63,7 +68,7 @@ export async function publishSite({ ask, env, log, root, run }: Command): Promis
   const total = files.reduce((sum, { bytes }) => sum + bytes, 0)
   const commit = git('log', '-1', '--format=%h %s')
   log(`
-About to publish to ${siteUrl}
+About to publish ${version} to ${siteUrl}
   Commit   ${commit}
   Edition  ${edition}
   Data     ${dataDir}
@@ -76,7 +81,28 @@ ${files.map(({ bytes, name }) => `  ${size(bytes).padStart(8)}  ${name}`).join('
     log('Nothing was published.')
     return
   }
-  run('npx', ['--yes', WRANGLER, 'deploy', '--message', commit], { cwd: root, env })
+  run('npx', ['--yes', WRANGLER, 'deploy', '--tag', version, '--message', `${version} ${commit}`], {
+    cwd: root,
+    env,
+  })
+}
+
+/** The release this commit is. Only a release on main can be published. */
+function releasedAs(git: (...args: string[]) => string, branch: string, head: string): string {
+  const released = releases(git)
+  const release = released.findLast(({ commit }) => commit === head)
+  if (!release) {
+    const last = released.at(-1)
+    throw new Stop(
+      `This commit has no release${last ? `: the last one is ${last.name}` : ''}. ` +
+        'Run npm run draft-release, publish the draft on GitHub, then run this again. ' +
+        'See docs/publishing.md.',
+    )
+  }
+  if (branch === 'HEAD' && !git('rev-list', 'FETCH_HEAD').split('\n').includes(head)) {
+    throw new Stop(`${release.name} isn’t on main.`)
+  }
+  return release.name
 }
 
 /** Stops unless the map is where the site will look, and lets the site read it. */

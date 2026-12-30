@@ -5,6 +5,7 @@ import { expect, test } from 'vitest'
 
 import { readCrashes } from './crashes'
 import { DEFAULT_FILTERS } from './filters'
+import { BC } from './map/bounds'
 import { readNames } from './names'
 import { createSearch } from './search'
 import { buildSearchIndex } from './search-index'
@@ -26,7 +27,7 @@ test('Highlights need no names and replace every filter', () => {
     expect(targetFor(row.target, crashes)).toEqual(
       target.kind === 'location'
         ? { kind: 'location', location: 0 }
-        : { bounds: target.bounds!.map((n) => n / 1e6), kind: 'area' },
+        : { bounds: target.name === 'BC' ? BC : target.bounds!.map((n) => n / 1e6), kind: 'area' },
     )
   }
 })

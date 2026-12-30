@@ -34,7 +34,8 @@ export interface View {
   turn?: number
 }
 
-export const ZOOM = { max: 18.5, min: 3 }
+// A phone on its side can fit BC below zoom 3. The map applies the current screen's limit.
+export const ZOOM = { max: 18.5, min: 0 }
 export const MAX_TILT = 65
 
 /** A link's map and Location must be in or near BC: this box reaches a few degrees past it. */

@@ -155,28 +155,3 @@ test.each(['about.html', '404.html'])('%s has none of the map’s code', async (
   expect(html).not.toContain('<script')
   expect(html).not.toContain('modulepreload')
 })
-
-test('only the published map and About count visits, ignoring map movements', async () => {
-  const published = join(outDir, 'published')
-  const before = process.env.CRASH_MAP_SITE_DATA
-  process.env.CRASH_MAP_SITE_DATA = resolve(import.meta.dirname, 'fixtures/data')
-  try {
-    await build({
-      build: { outDir: published },
-      configFile: resolve(import.meta.dirname, '../vite.config.ts'),
-      logLevel: 'warn',
-      mode: 'publish',
-    })
-  } finally {
-    if (before === undefined) delete process.env.CRASH_MAP_SITE_DATA
-    else process.env.CRASH_MAP_SITE_DATA = before
-  }
-  for (const file of ['index.html', 'about.html']) {
-    const html = await readFile(join(published, file), 'utf8')
-    expect(html).toContain('https://static.cloudflareinsights.com/beacon.min.js')
-    expect(html).toContain('data-cf-beacon=')
-    expect(html).toContain('&quot;token&quot;:&quot;993ce3579e3b44589fd67f0493ce525f&quot;')
-    expect(html).toContain('&quot;spa&quot;:false')
-  }
-  expect(await readFile(join(published, '404.html'), 'utf8')).not.toContain('data-cf-beacon')
-}, 30_000)

@@ -182,7 +182,6 @@ test('a link written before turning, tilting and Flat still opens', () => {
 test.each([
   'at=34.05,-118.24,10',
   'at=0,0,10',
-  'at=49,-123,2.99',
   'at=49,-123,18.51',
   `at=49,-123,${'9'.repeat(400)}`,
   'at=<script>alert(1)</script>',
@@ -219,4 +218,11 @@ test('a Location can be gone from the Edition', () => {
   expect(
     findLocation(here, { latitudes: new Int32Array(), longitudes: new Int32Array() }),
   ).toBeUndefined()
+})
+
+test('a link from a short landscape screen keeps its zoom', () => {
+  const position = { latitude: 54, longitude: -125, zoom: 2.99 }
+  expect(readView(writeView({ filters: DEFAULT_FILTERS, position }), years).position).toEqual(
+    position,
+  )
 })

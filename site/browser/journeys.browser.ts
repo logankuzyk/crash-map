@@ -1,7 +1,10 @@
 // The main journeys, to show the site as a whole still works. The rules have unit tests.
 import AxeBuilder from '@axe-core/playwright'
 import { test as base, expect, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+import { gunzipSync } from 'node:zlib'
 
+import { readCrashes } from '../src/crashes.ts'
 import { fill } from '../src/words-shape.ts'
 import { readWords } from '../words-file.ts'
 
@@ -146,18 +149,39 @@ test('opens a link, and picks its Location on the map', async ({ isMobile, page 
   await expect(heading).toBeVisible()
 })
 
+async function holdRequest(page: Page, url: RegExp) {
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(url, async (route) => {
+    await held
+    await route.continue()
+  })
+  return release
+}
+
+test('starts the background map without waiting for crashes or downloading a separate worker', async ({
+  page,
+}) => {
+  const worker = page.waitForEvent('worker')
+  const header = page.waitForRequest(/bc\.pmtiles/)
+  const device = page.waitForRequest(/webgl-device-.*\.js/)
+  const crashes = page.waitForRequest(/crashes.*\.gz/)
+  const release = await holdRequest(page, /crashes.*\.gz/)
+  await page.goto('/', { waitUntil: 'domcontentloaded' })
+  await Promise.all([header, crashes, device])
+  expect((await worker).url()).toMatch(/^blob:/)
+  await expect(loaded(page)).toBeHidden()
+  release()
+  await expect(loaded(page)).toBeVisible()
+})
+
 test('keeps the map still when the panel folds before the crashes arrive', async ({
   isMobile,
   page,
 }) => {
   test.skip(isMobile)
   await page.setViewportSize({ height: 860, width: 1920 })
-  let arrive = () => {}
-  const held = new Promise<void>((resolve) => (arrive = resolve))
-  await page.route(/crashes.*\.gz/, async (route) => {
-    await held
-    await route.continue()
-  })
+  const arrive = await holdRequest(page, /crashes.*\.gz/)
   await page.goto(`/?at=${place.at},16&flat=1`)
   // The map has opened, with the panel still wide.
   await expect(page.getByRole('button', { name: words.location.use })).toBeVisible()
@@ -203,4 +227,241 @@ test('shows the not-found page for a wrong address', async ({ errors, page }) =>
 
   await page.getByRole('main').getByRole('link').click()
   await expect(loaded(page)).toBeVisible()
+})
+
+for (const offset of [30, 36, 54]) {
+  test(`chooses a Location ${offset}px above its base in 3D`, async ({ isMobile, page }) => {
+    // Exercise the first click while deck.gl is still starting.
+    const release = offset === 36 ? await holdRequest(page, /webgl-device-.*\.js/) : undefined
+    await page.goto(`/?at=${place.at},16&tilt=55`)
+    await expect(loaded(page)).toBeVisible()
+    // The six-Crash column rises 43px. At 30px up, miss the left edge by 6px with a mouse, 12px by touch.
+    const beside = offset === 30 ? (isMobile ? 19 : 13) : 0
+    const { height, width } = page.viewportSize()!
+    const sheet = isMobile && (await page.getByRole('dialog', { name: map.sheet }).boundingBox())
+    if (sheet) await page.touchscreen.tap(width / 2 - beside, sheet.y / 2 - offset)
+    else {
+      const panel = (await page.getByRole('complementary').boundingBox())!
+      // Perspective tips the column a few pixels away from the centre of the canvas.
+      await page.mouse.click((width + panel.x + panel.width) / 2 + 5 - beside, height / 2 - offset)
+    }
+    release?.()
+    await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+  })
+}
+
+test('an old wide link stops at BC and stays there through a drag and resize', async ({
+  isMobile,
+  page,
+}) => {
+  await page.goto('/?at=54,-125,3')
+  await expect(loaded(page)).toBeVisible()
+  const position = () => new URL(page.url()).searchParams.get('at')
+  const zoom = () => Number(position()?.split(',')[2])
+  await expect.poll(zoom).toBe(isMobile ? 3.37 : 4.51)
+  const at = position()
+  const { height, width } = page.viewportSize()!
+  await page.mouse.move(width * 0.8, height / 2)
+  await page.mouse.wheel(0, 1500)
+  await page.mouse.down()
+  await page.mouse.move(width * 0.5, height * 0.4, { steps: 5 })
+  await page.mouse.up()
+  // Flush the address waiting for the last movement to settle.
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  expect(position()).toBe(at)
+
+  await page.setViewportSize(isMobile ? { height: 390, width: 844 } : { height: 1080, width: 1920 })
+  if (isMobile) {
+    await expect.poll(zoom).toBeCloseTo(2.8, 1)
+  } else {
+    await expect.poll(zoom).toBe(5.12)
+    await page.getByRole('button', { name: map.fold }).click()
+    await expect.poll(zoom).toBeGreaterThan(5.12)
+    await page.getByRole('button', { name: map.open }).click()
+    await expect.poll(zoom).toBe(5.12)
+  }
+})
+
+test('a BC Highlight fits the province after a close-up', async ({ isMobile, page }) => {
+  await page.goto('/?at=49,-123,15')
+  await expect(loaded(page)).toBeVisible()
+  await page.getByRole('combobox').click()
+  await page.getByRole('option', { name: /Animal crashes in BC/ }).click()
+  await expect(page).toHaveURL(isMobile ? /at=[^&]+,-126\.565,3\.37/ : /at=[^&]+,-126\.565,4\.51/)
+})
+
+function at(page: Page) {
+  return new URL(page.url()).searchParams.get('at')?.split(',').map(Number)
+}
+
+test('dragging east and reopening the address keeps the same middle', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile)
+  await page.setViewportSize({ height: 900, width: 1440 })
+  await page.goto('/?at=49.6,-117,7')
+  await expect(loaded(page)).toBeVisible()
+  for (let i = 0; i < 3; i++) {
+    await page.mouse.move(1300, 400)
+    await page.mouse.down()
+    await page.mouse.move(650, 400, { steps: 6 })
+    await page.mouse.up()
+  }
+  await expect.poll(() => at(page)?.[1]).toBeGreaterThan(-117)
+  const dragged = page.url()
+  await page.reload()
+  await expect(loaded(page)).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  expect(page.url()).toBe(dragged)
+})
+
+for (const [city, lat, lng, view] of [
+  ['Victoria', 48.4284, -123.3656, '48.6,-123.3656,6'],
+  ['Vancouver', 49.25, -123.1, '54,-125,3'],
+] as const) {
+  test(`tapping a ${city} Location brings it above the half-open sheet`, async ({
+    isMobile,
+    page,
+  }) => {
+    test.skip(!isMobile)
+    // Move the fixture's first Location to the city under test.
+    await page.route(/crashes.*\.gz/, async (route) => {
+      const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
+      const { latitudes, longitudes } = await readCrashes(bytes.buffer)
+      // Keep the other lights clear of the tap even at the lowest zoom.
+      longitudes.fill(-130_000_000, 1)
+      longitudes[0] = lng * 1e6
+      latitudes[0] = lat * 1e6
+      await route.fulfill({ body: Buffer.from(bytes) })
+    })
+    await page.goto(`/?at=${view}`)
+    await expect(loaded(page)).toBeVisible()
+    const sheet = page.getByRole('dialog', { name: map.sheet })
+    const middle = (await sheet.boundingBox())!.y / 2
+    const y = (latitude: number) =>
+      (Math.asinh(Math.tan((latitude * Math.PI) / 180)) * 512 * 2 ** at(page)![2]!) / (2 * Math.PI)
+    // The details can make the folded sheet taller, so this gives an upper bound on y.
+    const locationY = () => middle + y(at(page)![0]!) - y(lat)
+    await expect(async () => {
+      await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+      const [, longitude, zoom] = at(page)!
+      const x = 195 + ((lng - longitude!) * 512 * 2 ** zoom!) / 360
+      await page.touchscreen.tap(x, locationY())
+      await expect(page.getByRole('heading', { name: place.name })).toBeVisible({ timeout: 500 })
+    }).toPass({ timeout: 5000 })
+    await expect.poll(async () => (await sheet.boundingBox())!.y).toBeCloseTo(422, 0)
+    await expect(page).toHaveURL(/place=/)
+    await expect.poll(locationY).toBeLessThan(422 - 40)
+  })
+}
+
+test('changing the folded sheet during a flight still reaches the second Location', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(!isMobile)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.setViewportSize({ height: 390, width: 844 })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  async function choose(name: string) {
+    const box = page.getByRole('combobox')
+    await box.click()
+    await box.fill('')
+    await page.getByRole('option', { name }).click()
+    // Both fixture suggestions share a name. Simulate the row changing height during the second flight.
+    if (name === 'Most crashes anywhere')
+      await page.locator('.sheet-first-row').evaluate((el) => {
+        el.style.height = '68px'
+      })
+    await expect.poll(() => at(page)?.[2], { timeout: 8000 }).toBe(15.5)
+  }
+  await choose('Most crashes in Juniper Bay')
+  await page.mouse.move(500, 110)
+  for (let i = 0; i < 25; i++) await page.mouse.wheel(0, 900)
+  await expect.poll(() => at(page)?.[2]).toBeLessThan(3)
+  await choose('Most crashes anywhere')
+})
+
+/** Opens a link to `place` with every other light 150px to its east, and notes when each of the
+ * two first shows. Returns the milliseconds between them. `press` presses the map as soon as the first one does. */
+async function watchLights(page: Page, query: string, zoom: number, press = false) {
+  const [lat, lng] = place.at.split(',').map(Number) as [number, number]
+  await page.route(/crashes.*\.gz/, async (route) => {
+    const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
+    const { latitudes, longitudes } = await readCrashes(bytes.buffer)
+    latitudes.fill(lat * 1e6).set([lat * 1e6])
+    longitudes.fill((lng + (150 * 360) / (512 * 2 ** zoom)) * 1e6).set([lng * 1e6])
+    await route.fulfill({ body: Buffer.from(bytes) })
+  })
+  await page.addInitScript((press) => {
+    // deck.gl starts slowly without a graphics card. Slow the page's clock, so most of the
+    // opening is still to come.
+    const now = performance.now.bind(performance)
+    performance.now = () => now() / 3
+    const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
+    // Lets the map's pixels be read at any time.
+    HTMLCanvasElement.prototype.getContext = function (this: unknown, type: string, options) {
+      return getContext.call(this, type, { ...options, preserveDrawingBuffer: true })
+    } as typeof HTMLCanvasElement.prototype.getContext
+    const shown: (number | undefined)[] = []
+    const dark: number[] = []
+    const copy = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
+    function look() {
+      const map = document.querySelector<HTMLCanvasElement>('.maplibregl-canvas')
+      const menu = document.querySelector('.sheet, .panel')
+      if (map?.width && menu) {
+        const { right, top } = menu.getBoundingClientRect()
+        const phone = innerWidth < 500
+        const x = phone ? innerWidth / 2 : (innerWidth + right) / 2
+        const y = phone ? top / 2 : innerHeight / 2
+        const scale = map.width / map.clientWidth
+        for (const i of [0, 1]) {
+          copy.drawImage(map, (x + 150 * i) * scale, y * scale, 1, 1, 0, 0, 1, 1)
+          const [r, g, b, a] = copy.getImageData(0, 0, 1, 1).data
+          if (!a) continue
+          const light = r! + g! + b!
+          dark[i] ??= light
+          if (light > dark[i]! + 60) shown[i] ??= performance.now()
+        }
+        if (press && shown[0] && !shown[1]) {
+          press = false
+          map.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+        }
+      }
+      Object.assign(window, { shown })
+      requestAnimationFrame(look)
+    }
+    look()
+  }, press)
+  await page.goto(query)
+  const times = () => page.evaluate(() => (window as unknown as { shown: number[] }).shown)
+  await expect.poll(async () => (await times()).filter(Boolean).length, { timeout: 12_000 }).toBe(2)
+  const [first, last] = await times()
+  return last! - first!
+}
+
+test.describe('the opening from a link', () => {
+  test.use({ contextOptions: { reducedMotion: 'no-preference' } })
+
+  for (const [name, query, zoom] of [
+    ['lights', `/?at=${place.at},16&flat=1`, 16],
+    ['columns', `/?at=${place.at},16&tilt=0`, 16],
+    ['a Location', `/?place=${place.at}&flat=1`, 15.5],
+  ] as const) {
+    test(`spreads ${name} out from its position`, async ({ isMobile, page }) => {
+      // On a phone, a Location's details move the sheet this measures from.
+      test.skip(isMobile && name === 'a Location')
+      expect(await watchLights(page, query, zoom)).toBeGreaterThan(1000)
+    })
+  }
+
+  test('ends when the map is pressed', async ({ page }) => {
+    expect(await watchLights(page, `/?at=${place.at},16&flat=1`, 16, true)).toBeLessThan(800)
+  })
+})
+
+test('a link shows every light at once with reduced motion', async ({ page }) => {
+  expect(await watchLights(page, `/?at=${place.at},16&flat=1`, 16)).toBeLessThan(300)
 })
