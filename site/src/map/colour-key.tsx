@@ -2,7 +2,6 @@ import { useSyncExternalStore } from 'react'
 
 import { getTheme, subscribeTheme } from '../theme'
 import { fill, type Words } from '../words-shape'
-import type { CrashMap } from './crash-map'
 import { countAt, keyRamp } from './frost'
 import type { CoveredEdges } from './in-view'
 
@@ -11,21 +10,16 @@ const number = new Intl.NumberFormat('en-CA')
 export function ColourKey({
   bottom,
   covered,
-  crashMap,
   top,
   words,
 }: {
   bottom?: string
   covered?: CoveredEdges
-  crashMap: CrashMap
   top: number
   words: Words['map']['key']
 }) {
   const theme = useSyncExternalStore(subscribeTheme, getTheme)
-  const zoom = useSyncExternalStore(crashMap.view.subscribe, () =>
-    theme === 'light' ? crashMap.map.getZoom() : 0,
-  )
-  const ramp = keyRamp(theme, top, zoom)
+  const ramp = keyRamp(theme, top)
   return (
     <figure
       className="colour-key"

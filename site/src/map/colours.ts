@@ -42,7 +42,7 @@ export const CRASH_COLOURS = {
     columnOpacity: 0.92,
     label: [16, 24, 42] as RGB,
     labelHalo: [243, 245, 248, 240] as RGBA,
-    material: { ambient: 0.78, diffuse: 0.42, shininess: 12, specularColor: [20, 24, 30] as RGB },
+    material: { ambient: 0.57, diffuse: 0.42, shininess: 12, specularColor: [20, 24, 30] as RGB },
     ramp: ['#2c496e', '#254367', '#1c365c', '#13264a', '#0a1730'],
     ring: [180, 72, 38] as RGB,
     ringHalo: [255, 255, 255] as RGB,

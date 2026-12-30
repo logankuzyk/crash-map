@@ -132,10 +132,7 @@ export function addLights(
   let distance: number | undefined
 
   function draw() {
-    frame =
-      rise() || map.getZoom() > 14.8
-        ? drawColumns(map, rise(), top, data.attributes.getFillColor.value, theme)
-        : undefined
+    frame = rise() || map.getZoom() > 14.8 ? drawColumns(map, rise(), top, theme) : undefined
     render()
   }
 

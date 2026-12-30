@@ -829,7 +829,7 @@ test('follows the device live until the visitor chooses a theme', async ({ error
   await searchBox.fill('unfinished search')
   const key = page.locator('.colour-ramp')
   const lightRamp = await key.evaluate((element) => element.style.background)
-  await expect(page).toHaveURL(/\?at=[^&]+&flat=1&place=/)
+  await expect(page).toHaveURL(/\?at=49\.12345,[^&]+&flat=1&place=/)
   const address = page.url()
   const keyBottom = await page.locator('.colour-key').evaluate((element) => element.style.bottom)
 

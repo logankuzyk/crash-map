@@ -6,6 +6,7 @@ import type { Map } from 'maplibre-gl'
 import type { Theme } from '../theme'
 import { CRASH_COLOURS } from './colours'
 import { columnHit } from './column-hit'
+import { columnColour } from './frost'
 import { coreRadius, type locations } from './lights'
 import { LABELS_START } from './style'
 
@@ -23,7 +24,7 @@ export function columns(points: Points, counts: Uint32Array) {
   let area: ReturnType<Map['getBounds']> | undefined
   let direction: number | undefined
   const format = new Intl.NumberFormat('en-CA')
-  return (map: Map, rise: number, top: number, colours: Uint8Array, theme: Theme) => {
+  return (map: Map, rise: number, top: number, theme: Theme) => {
     const palette = CRASH_COLOURS[theme]
     const heightFor = (id: number) => Math.min(1.6, (counts[id]! / top) ** 0.7)
     const bounds = map.getBounds()
@@ -76,7 +77,7 @@ export function columns(points: Points, counts: Uint32Array) {
         elevationScale: scale,
         extensions: [reveal],
         getElevation: (d) => heightFor(d.id),
-        getFillColor: ({ id }) => [colours[id * 4]!, colours[id * 4 + 1]!, colours[id * 4 + 2]!],
+        getFillColor: ({ id }) => columnColour(counts[id]!, top, theme),
         getFilterValue: ({ id }) => points.distance[id]!,
         getPosition: (d) => d.at,
         id: 'columns',
