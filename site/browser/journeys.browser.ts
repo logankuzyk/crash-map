@@ -590,3 +590,110 @@ test.describe('the opening from a link', () => {
 test('a link shows every light at once with reduced motion', async ({ page }) => {
   expect(await watchLights(page, `/?at=${place.at},16&flat=1`, 16)).toBeLessThan(300)
 })
+
+test('shares a Location from the keyboard even when search has text and copying is refused', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined })
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async () => Promise.reject(new DOMException('', 'NotAllowedError')) },
+    })
+  })
+  await page.goto(`/?place=${place.at}`)
+  const trigger = page.getByRole('button', { name: words.share.location })
+  await expect(trigger).toBeVisible()
+  await page.getByRole('combobox').fill('private search text')
+  await trigger.press('Enter')
+
+  const preview = page.getByRole('dialog', { name: words.share.location })
+  await expect(preview).toBeVisible()
+  await expect(preview).toContainText(place.name)
+  await expect(preview).toContainText(`https://crashes.logankuzyk.com/?place=${place.at}`)
+  await expect(preview).not.toContainText('private search text')
+  const copy = preview.getByRole('button', { exact: true, name: words.share.copy })
+  await expect(copy).toBeFocused()
+  await copy.press('Enter')
+  await expect(preview.getByRole('status')).toHaveText(words.share.copy_failed)
+  expect(await page.evaluate(() => getSelection()?.toString())).toContain(place.name)
+  await page.keyboard.press('Escape')
+  await expect(preview).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+})
+
+test('uses native sharing on a phone and offers the preview if native sharing fails', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(!isMobile)
+  await page.addInitScript(() => {
+    let cancelled = false
+    Object.defineProperty(navigator, 'share', {
+      value: async (data: ShareData) => {
+        document.body.dataset.shared = data.text
+        if (cancelled) throw new DOMException('', 'NotAllowedError')
+        cancelled = true
+        throw new DOMException('', 'AbortError')
+      },
+    })
+  })
+  await page.goto('/')
+  const trigger = page.getByRole('button', { name: words.share.site })
+  const preview = page.getByRole('dialog', { name: words.share.site })
+  await trigger.click()
+  await expect(page.locator('body')).toHaveAttribute('data-shared', /BC Crash Map/)
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(preview).toBeHidden()
+  await trigger.click()
+  await expect(preview).toBeVisible()
+  await expect(preview).toContainText(words.share.invite)
+})
+
+test('dragging across the shared text leaves the sheet still', async ({ isMobile, page }) => {
+  test.skip(!isMobile, 'only a phone has the sheet')
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined })
+  })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  await page.getByRole('button', { name: words.share.site }).click()
+  const text = page.getByRole('dialog', { name: words.share.site }).locator('.share-text')
+  const sheet = page.locator('.sheet')
+  await expect(text).toBeVisible()
+  const top = (await sheet.boundingBox())!.y
+  const { height, width, x, y } = (await text.boundingBox())!
+  await page.mouse.move(x + 14, y + height - 20)
+  await page.mouse.down()
+  await page.mouse.move(x + width / 2, y + 20, { steps: 8 })
+  expect((await sheet.boundingBox())!.y).toBe(top)
+  await page.mouse.up()
+  expect(await page.evaluate(() => getSelection()?.toString())).toContain('crashes on the map')
+})
+
+test('copies either the full share or only the link', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined })
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text
+        },
+      },
+    })
+  })
+  await page.goto('/?involved=cyclist')
+  await page.getByRole('button', { name: words.share.view }).click()
+  const preview = page.getByRole('dialog', { name: words.share.view })
+  await preview.getByRole('button', { exact: true, name: words.share.copy }).click()
+  await expect(preview.getByRole('status')).toHaveText(words.share.copied)
+  await expect(page.locator('body')).toHaveAttribute('data-copied', /^Cyclist crashes\n/)
+  await preview.getByRole('button', { name: words.share.copy_link }).click()
+  await expect(preview.getByRole('status')).toHaveText(words.share.link_copied)
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-copied',
+    'https://crashes.logankuzyk.com/?involved=cyclist',
+  )
+  await page.goto(new URL((await page.locator('body').getAttribute('data-copied'))!).search)
+  await expect(page.getByRole('button', { name: words.share.view })).toBeVisible()
+})

@@ -9,7 +9,7 @@ import type { Period } from './crash-graph'
 import { crashLoader } from './crash-load'
 import { type Crashes, loadCrashes } from './crashes'
 import { activeFilterCount, DEFAULT_FILTERS, type FilterState } from './filters'
-import { findLocation } from './links'
+import { findLocation, writeView } from './links'
 import { locationDetails } from './location-details'
 import { ColourKey } from './map/colour-key'
 import { MapControls } from './map/controls'
@@ -20,6 +20,7 @@ import { Notice } from './notice'
 import { type Ranking, rankLocations } from './rank'
 import { SearchBox } from './search-box'
 import { type SearchRow, targetFor } from './search-results'
+import { makeShare } from './share-text'
 import { useSearch } from './use-search'
 import type { Words } from './words-shape.ts'
 
@@ -336,6 +337,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
   }
   const escape = useEffectEvent((event: KeyboardEvent) => {
     if (event.key !== 'Escape' || location === undefined) return
+    if (document.querySelector('.share-button[data-open]')) return
     // With the search list open, Escape closes that first.
     if (document.querySelector('.search-box [aria-expanded="true"]')) return
     close()
@@ -354,6 +356,26 @@ export function MapPage({ words }: { words: Words['map'] }) {
     retry: search.retry,
     showParking: () => changeFilters({ includeParking: true }),
   }
+  const sharing =
+    active &&
+    (() => {
+      const { crashes, map } = active
+      const indices =
+        location === undefined ? Uint32Array.from(crashes.latitudes, (_, i) => i) : [location]
+      const { byYear } = countByMonth(crashes, years, indices, filters)
+      const query = writeView(
+        location === undefined
+          ? { ...map.linkView(), filters }
+          : {
+              filters,
+              location: {
+                latitude: crashes.latitudes[location]! / 1e6,
+                longitude: crashes.longitudes[location]! / 1e6,
+              },
+            },
+      )
+      return makeShare({ byYear, filters, place: details?.name, query, years })
+    })
   return (
     <main className="app">
       <Menu
@@ -396,6 +418,7 @@ export function MapPage({ words }: { words: Words['map'] }) {
         reset={() => changeFilters(DEFAULT_FILTERS)}
         resize={resize}
         search={<SearchBox chosen={chosen} onChoose={choose} phone={phone} search={search} />}
+        sharing={sharing}
         toggle={() => fold(!folded)}
         total={inView?.total}
       />

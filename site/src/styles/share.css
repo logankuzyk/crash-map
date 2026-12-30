@@ -1,0 +1,152 @@
+.share-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: 44px;
+
+  .panel & {
+    padding: 4px 12px 4px 10px;
+    border: 1px solid color-mix(in srgb, var(--glacier), var(--glacier-medium));
+    font-size: var(--text-sm);
+  }
+
+  .panel &:hover {
+    border-color: var(--frost);
+  }
+
+  .sheet & {
+    padding: 0;
+    border: 1px solid var(--glacier-medium);
+  }
+}
+
+/* Beside the count, where a phone has its Filters button. */
+.panel .count-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+}
+
+.sheet .sheet-first-row.with-share {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+
+  .filter-button {
+    grid-column: 3;
+  }
+
+  .share-button {
+    grid-area: 1 / 2;
+  }
+
+  .place ~ .share-button {
+    grid-row: 2;
+  }
+}
+
+/* With large text on a small phone, the count needs the width, so Share goes under Filters. */
+.sheet-body {
+  container-type: inline-size;
+}
+@container (max-width: 11rem) {
+  .sheet .sheet-first-row.with-share {
+    grid-template-columns: minmax(0, 1fr) auto;
+
+    .filter-button {
+      grid-column: 2;
+    }
+    .share-button {
+      grid-area: 2 / 2;
+      margin-top: 8px;
+    }
+    .count {
+      grid-row: 1 / 4;
+    }
+    .count span {
+      grid-row: 3;
+    }
+    .place + .count {
+      grid-row: 2 / 5;
+    }
+    .place ~ .share-button {
+      grid-row: 3;
+    }
+  }
+}
+
+.share-card {
+  box-sizing: border-box;
+  width: min(420px, 100vw - 20px);
+  padding: 14px 16px 16px;
+  background: var(--carbon);
+  border: 1px solid var(--glacier-medium);
+  color: var(--snow);
+  line-height: 1.4;
+  z-index: 12;
+  max-height: var(--available-height);
+  overflow-y: auto;
+
+  h2 {
+    margin: 0 0 10px;
+    font-size: 1.4rem;
+    line-height: 1.2;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--frost);
+    outline-offset: 2px;
+  }
+}
+
+.share-text {
+  margin: 0;
+  padding: 12px;
+  background: var(--obsidian);
+  border: 1px solid var(--border-dim);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+
+  button {
+    min-height: 40px;
+    padding: 6px 14px;
+    border: 1px solid var(--glacier-medium);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: var(--text-sm);
+    cursor: pointer;
+  }
+
+  button[data-main] {
+    background: var(--frost);
+    border-color: var(--frost);
+    color: var(--obsidian);
+  }
+
+  @media (pointer: coarse) {
+    button {
+      min-height: 44px;
+    }
+  }
+}
+
+.share-done:not(:empty) {
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  color: var(--frost);
+}

@@ -22,6 +22,7 @@ import { linked } from './linked'
 import { heardLine, type LocationCount } from './location-details'
 import { Notice } from './notice'
 import { RankedList, type RankedListProps } from './ranked-list'
+import { Share, type Sharing } from './share'
 import type { PlaceName } from './use-search'
 import { fill } from './words-shape'
 
@@ -110,6 +111,7 @@ interface MenuProps {
   reset: () => void
   resize: (height: Height) => void
   search?: ReactNode
+  sharing?: Sharing
   toggle: () => void
   total?: number
 }
@@ -135,6 +137,7 @@ export function Menu({
   reset,
   resize,
   search,
+  sharing,
   toggle,
   total,
 }: MenuProps) {
@@ -234,6 +237,9 @@ export function Menu({
         </>
       )}
     </div>
+  )
+  const share = sharing && shown !== undefined && (!location || location.name) && (
+    <Share kind={location ? 'location' : filtered ? 'view' : 'site'} make={sharing} phone={phone} />
   )
   const place = location && (
     <Leaving className="place" to={toCount}>
@@ -341,9 +347,10 @@ export function Menu({
             <div className="sheet-body" data-folded={height === 0 || undefined} ref={measure}>
               <DrawerHandle aria-label={map.resize} className="grip" />
               <DrawerTitle className="visually-hidden">{map.sheet}</DrawerTitle>
-              <div className="sheet-first-row">
+              <div className={share ? 'sheet-first-row with-share' : 'sheet-first-row'}>
                 {place}
                 {count}
+                {share}
                 <Button
                   aria-controls={filterArea}
                   aria-description={
@@ -392,7 +399,10 @@ export function Menu({
         {search}
         {!folded && <p>{site.tagline}</p>}
         {place}
-        {count}
+        <div className="count-row">
+          {count}
+          {!folded && share}
+        </div>
         {live}
         {!folded && (
           <>
