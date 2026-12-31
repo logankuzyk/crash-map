@@ -2,7 +2,12 @@ import type { LayersList } from '@deck.gl/core'
 import { DataFilterExtension, type DataFilterExtensionProps } from '@deck.gl/extensions'
 import { ScatterplotLayer } from '@deck.gl/layers'
 import { MapboxOverlay } from '@deck.gl/mapbox'
-import { type IControl, type Map as MapLibre, MercatorCoordinate } from 'maplibre-gl'
+import {
+  type IControl,
+  type Map as MapLibre,
+  type MapMouseEvent,
+  MercatorCoordinate,
+} from 'maplibre-gl'
 
 import type { Theme } from '../theme'
 import { CRASH_COLOURS, INK_FLOOR } from './colours'
@@ -115,6 +120,8 @@ export function addLights(
   else map.once('style.load', clearDepth)
   let started = false
   const overlay = new MapboxOverlay({
+    // On the shared canvas, let MapLibre's cursor styles take over whenever no Location is hit.
+    getCursor: () => '',
     interleaved: true,
     layers: [],
     // An error in one layer later leaves the rest drawing.
@@ -131,10 +138,15 @@ export function addLights(
   let top: number
   let data: ReturnType<typeof lightData>
   let distance: number | undefined
+  const canvas = map.getCanvas()
+  const listeners = new AbortController()
+  let pointer: PointerEvent | undefined
+  let hoverFrame = 0
 
   function draw() {
     frame = rise() || map.getZoom() > 14.8 ? drawColumns(map, rise(), top, theme) : undefined
     render()
+    refreshCursor()
   }
 
   function render() {
@@ -210,16 +222,81 @@ export function addLights(
     draw()
   }
 
-  map.on('click', (event) => {
+  function locationAt(x: number, y: number, tolerance: number) {
+    const hit = rise() ? frame?.pick(x, y, tolerance) : undefined
+    return (
+      hit ??
+      nearest(
+        points,
+        counts,
+        MercatorCoordinate.fromLngLat(map.unproject([x, y])),
+        map.getZoom(),
+        top,
+      )
+    )
+  }
+
+  function click(event: MapMouseEvent) {
     const { x, y } = event.point
     const pointer = event.originalEvent
     const touch = 'pointerType' in pointer && pointer.pointerType === 'touch'
     // Pressing the map has already ended the opening, so every light can be chosen.
-    const hit = rise() ? frame?.pick(x, y, touch ? 16 : 8) : undefined
-    if (hit !== undefined) return pick(hit)
-    pick(nearest(points, counts, MercatorCoordinate.fromLngLat(event.lngLat), map.getZoom(), top))
-  })
+    pick(locationAt(x, y, touch ? 16 : 8))
+  }
+
+  function refreshCursor() {
+    if (!pointer || pointer.buttons || hoverFrame) return
+    // A camera move or a recount can change the hit under a still pointer. Schedule from those
+    // changes and pointer events, so a render by itself cannot schedule another lookup.
+    hoverFrame = requestAnimationFrame(() => {
+      hoverFrame = 0
+      if (!pointer || pointer.buttons) return
+      const { clientX, clientY } = pointer
+      const bounds = canvas.getBoundingClientRect()
+      // The menu, controls or a notice can move over the canvas while the pointer stays still.
+      const hit =
+        document.elementFromPoint(clientX, clientY) === canvas &&
+        locationAt(
+          (clientX - bounds.left) / (bounds.width / canvas.offsetWidth || 1) - canvas.clientLeft,
+          (clientY - bounds.top) / (bounds.height / canvas.offsetHeight || 1) - canvas.clientTop,
+          8,
+        ) !== undefined
+      canvas.classList.toggle('is-over-location', hit)
+    })
+  }
+
+  function clearCursor() {
+    pointer = undefined
+    canvas.classList.remove('is-over-location')
+  }
+
+  function trackPointer(event: PointerEvent) {
+    if (event.pointerType === 'touch' || event.target !== canvas) return clearCursor()
+    pointer = event
+    if (event.buttons) canvas.classList.remove('is-over-location')
+    else refreshCursor()
+  }
+
+  const { signal } = listeners
+  for (const type of ['pointerenter', 'pointermove', 'pointerdown'] as const) {
+    canvas.addEventListener(type, trackPointer, { passive: true, signal })
+  }
+  canvas.addEventListener('pointerleave', clearCursor, { signal })
+  window.addEventListener('pointerup', trackPointer, { capture: true, passive: true, signal })
+  window.addEventListener('pointercancel', clearCursor, { capture: true, signal })
+  window.addEventListener('blur', clearCursor, { signal })
+  map.on('click', click)
   map.on('move', draw)
+  map.on('resize', draw)
+  map.once('remove', () => {
+    listeners.abort()
+    cancelAnimationFrame(hoverFrame)
+    clearCursor()
+    map.off('click', click)
+    map.off('move', draw)
+    map.off('resize', draw)
+    map.off('style.load', clearDepth)
+  })
 
   return {
     pick,
