@@ -107,6 +107,7 @@ html {
     opacity: 0.78;
   }
 
+  /* Light mode's key has always been 2px larger. */
   .colour-key {
     padding: 8px 10px;
   }
@@ -544,7 +545,7 @@ html {
   }
 
   button[data-pressed]:focus-visible {
-    outline-color: var(--obsidian);
+    outline-color: var(--chosen-text);
   }
 }
 
@@ -581,11 +582,14 @@ html {
     min-height: 36px;
     padding: 0;
     position: relative;
+    isolation: isolate;
   }
 
   button::before {
     content: '';
     position: absolute;
+    /* Under the focus outline, which is drawn inside the button. */
+    z-index: -1;
     box-sizing: border-box;
     inset-inline: 0;
     height: 24px;

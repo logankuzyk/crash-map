@@ -1578,6 +1578,7 @@ test('surfaces and controls keep their fills and contrast in both themes', async
         const filters = page.locator('.filter-button')
         if ((await filters.getAttribute('aria-expanded')) === 'false') await filters.click()
         await expect(filters).toHaveAttribute('aria-expanded', 'true')
+        await check([{ fill: 'chosen', selector: '.filter-button strong' }])
       }
 
       await check([
@@ -1600,7 +1601,24 @@ test('surfaces and controls keep their fills and contrast in both themes', async
           track: true,
         },
       ])
-      await page.locator('.filter-switch button').first().click()
+      // The track is solid, so make sure it doesn't cover the sides of the focus outline.
+      const offSwitch = page.locator('.filter-switch button').first()
+      await page.keyboard.press('Tab')
+      await offSwitch.focus()
+      const side = async () => {
+        const picture = await offSwitch.screenshot({ scale: 'css' })
+        return page.evaluate(async (bytes) => {
+          const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]))
+          const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+          context.drawImage(image, 0, 0)
+          const y = Math.floor(image.height / 2)
+          return [1, image.width - 2].map((x) =>
+            Array.from(context.getImageData(x, y, 1, 1).data.slice(0, 3)),
+          )
+        }, Array.from(picture))
+      }
+      await expect.poll(side).toEqual([palette.chosen, palette.chosen])
+      await offSwitch.click()
       await check([
         {
           border: true,
