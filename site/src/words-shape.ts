@@ -239,7 +239,6 @@ const SHAPE = {
     copy_link: PLAIN,
     filters: ['filters'],
     in_years: ['line', 'years'],
-    invite: PLAIN,
     link_copied: PLAIN,
     location: PLAIN,
     many: ['count'],
