@@ -238,8 +238,8 @@ export function addLights(
 
   function click(event: MapMouseEvent) {
     const { x, y } = event.point
-    const pointer = event.originalEvent
-    const touch = 'pointerType' in pointer && pointer.pointerType === 'touch'
+    const press = event.originalEvent
+    const touch = 'pointerType' in press && press.pointerType === 'touch'
     // Pressing the map has already ended the opening, so every light can be chosen.
     pick(locationAt(x, y, touch ? 16 : 8))
   }
@@ -248,9 +248,10 @@ export function addLights(
     if (!pointer || pointer.buttons || hoverFrame) return
     // A camera move or a recount can change the hit under a still pointer. Schedule from those
     // changes and pointer events, so a render by itself cannot schedule another lookup.
+    // A lookup can take most of a frame in 3D, so wait for the map to stop.
     hoverFrame = requestAnimationFrame(() => {
       hoverFrame = 0
-      if (!pointer || pointer.buttons) return
+      if (!pointer || pointer.buttons || map.isMoving()) return
       const { clientX, clientY } = pointer
       const bounds = canvas.getBoundingClientRect()
       // The menu, controls or a notice can move over the canvas while the pointer stays still.
@@ -284,17 +285,16 @@ export function addLights(
   canvas.addEventListener('pointerleave', clearCursor, { signal })
   window.addEventListener('pointerup', trackPointer, { capture: true, passive: true, signal })
   window.addEventListener('pointercancel', clearCursor, { capture: true, signal })
-  window.addEventListener('blur', clearCursor, { signal })
   map.on('click', click)
   map.on('move', draw)
-  map.on('resize', draw)
+  map.on('moveend', refreshCursor)
   map.once('remove', () => {
     listeners.abort()
     cancelAnimationFrame(hoverFrame)
     clearCursor()
     map.off('click', click)
     map.off('move', draw)
-    map.off('resize', draw)
+    map.off('moveend', refreshCursor)
     map.off('style.load', clearDepth)
   })
 

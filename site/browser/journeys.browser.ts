@@ -734,6 +734,35 @@ test('the desktop cursor follows clickable Locations', async ({ isMobile, page }
   await page.mouse.up()
 })
 
+test('the desktop cursor agrees with a click, and survives leaving the window', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile)
+  await page.goto(`/?at=${place.at},16&tilt=55`)
+  await expect(loaded(page)).toBeVisible()
+  const canvas = page.locator('.maplibregl-canvas')
+  const panel = (await page.getByRole('complementary').boundingBox())!
+  const { height, width } = page.viewportSize()!
+  const x = (width + panel.x + panel.width) / 2 + 5
+  const y = height / 2
+  await page.mouse.move(x, y - 30)
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+
+  // Coming back to the window sends no pointer event until the pointer moves.
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+
+  // The map moves away and back under a still pointer.
+  await canvas.press('ArrowRight')
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+  await canvas.press('ArrowLeft')
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+
+  await page.mouse.click(x, y - 30)
+  await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+})
+
 test('the flat map refreshes the cursor under a still pointer', async ({ isMobile, page }) => {
   test.skip(isMobile)
   await page.goto(`/?at=${place.at},16&flat=1`)
