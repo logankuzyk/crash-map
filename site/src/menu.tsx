@@ -284,9 +284,8 @@ export function Menu({
   const share = sharing && shown !== undefined && (!location || location.name) && (
     <Share kind={location ? 'location' : 'site'} make={sharing} phone={phone} />
   )
-  const actions = location && (
-    <Leaving className="location-actions" to={toCount}>
-      {share}
+  const streetView = location && (
+    <div className="street-view-row">
       <Button
         className="street-view"
         render={
@@ -301,7 +300,7 @@ export function Menu({
           </a>
         }
       />
-    </Leaving>
+    </div>
   )
   const place = location && (
     <Leaving className="place" to={toCount}>
@@ -344,6 +343,7 @@ export function Menu({
   const hidden = location?.count.hidden
   const details = location ? (
     <>
+      {streetView}
       {(rank || standout) && (
         <LocationLines>
           {rank && <p>{rank}</p>}
@@ -415,12 +415,10 @@ export function Menu({
             <div className="sheet-body" data-folded={height === 0 || undefined} ref={measure}>
               <DrawerHandle aria-label={map.resize} className="grip" />
               <DrawerTitle className="visually-hidden">{map.sheet}</DrawerTitle>
-              <div
-                className={share && !location ? 'sheet-first-row with-share' : 'sheet-first-row'}
-              >
+              <div className={share ? 'sheet-first-row with-share' : 'sheet-first-row'}>
                 {place}
                 {count}
-                {!location && share}
+                {share}
                 <Button
                   aria-controls={filterArea}
                   aria-description={
@@ -436,7 +434,6 @@ export function Menu({
                   {words.filters.button}
                   {filtered && <strong aria-hidden="true">{number.format(active)}</strong>}
                 </Button>
-                {actions}
               </div>
               <div className="sheet-scroll" hidden={height === 0} id={filterArea} ref={sheetScroll}>
                 {height !== 0 && (
@@ -472,9 +469,8 @@ export function Menu({
         {place}
         <div className="count-row">
           {count}
-          {!folded && !location && share}
+          {!folded && share}
         </div>
-        {!folded && actions}
         {live}
         {!folded && (
           <>

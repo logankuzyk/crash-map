@@ -306,7 +306,7 @@ test('opens Street View for an Intersection and a Block from the keyboard', asyn
     if (isGoogle(new URL(request.url()))) googleRequests.push(request.url())
   })
   await context.route(isGoogle, (route) => route.fulfill({ body: 'Street View' }))
-  if (isMobile) await page.setViewportSize({ height: 720, width: 320 })
+  if (isMobile) await page.setViewportSize({ height: 568, width: 320 })
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()
   const streetView = page.getByRole('link', { name: 'View on Google Street View' })
@@ -321,14 +321,15 @@ test('opens Street View for an Intersection and a Block from the keyboard', asyn
     await page.getByRole('option', { name }).click()
     const href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${at.replace(',', '%2C')}`
     await expect(streetView).toHaveAttribute('href', href)
-    await expect(streetView).toBeInViewport()
-    await share.focus()
+    const filtersButton = page.getByRole('button', { exact: true, name: filters.button })
+    await expect(share).toBeInViewport()
+    await (isMobile ? filtersButton : share).focus()
     await page.keyboard.press('Tab')
     await expect(streetView).toBeFocused()
+    await expect(streetView).toBeInViewport()
 
     if (isMobile) {
       const linkBox = (await streetView.boundingBox())!
-      const filtersButton = page.getByRole('button', { exact: true, name: filters.button })
       expect(linkBox.x).toBeGreaterThanOrEqual(0)
       expect(linkBox.x + linkBox.width).toBeLessThanOrEqual(320)
       for (const control of [share, filtersButton]) {
@@ -356,6 +357,31 @@ test('opens Street View for an Intersection and a Block from the keyboard', asyn
     await popup.close()
   }
 })
+
+for (const [width, height] of [
+  [320, 568],
+  [667, 375],
+] as const) {
+  test(`a chosen Location leaves the credit and filters in reach at ${width} by ${height}`, async ({
+    isMobile,
+    page,
+  }) => {
+    test.skip(!isMobile)
+    await page.setViewportSize({ height, width })
+    await page.goto(`/?at=${place.at},16&place=${place.at}`)
+    await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+    const button = page.getByRole('button', { exact: true, name: filters.button })
+    const credit = page.locator('.sheet .attribution')
+    const scroll = page.locator('.sheet-scroll')
+    if ((await button.getAttribute('aria-expanded')) === 'true') await button.click()
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+    await expect(credit).toBeInViewport({ ratio: 0.9 })
+    await button.click()
+    await expect(button).toHaveAttribute('aria-expanded', 'true')
+    await expect(credit).toBeInViewport({ ratio: 0.9 })
+    expect((await scroll.boundingBox())!.height).toBeGreaterThan(20)
+  })
+}
 
 test('shows and announces a Location fact once, and hides it with filters', async ({ page }) => {
   await page.goto('/')

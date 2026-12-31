@@ -24,22 +24,15 @@
   }
 }
 
-.location-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  grid-column: 1 / -1;
+.street-view-row {
   margin-block: 6px;
 }
 
 .street-view {
   max-width: 100%;
-  font: inherit;
   color: inherit;
   text-align: center;
   text-decoration: none;
-  overflow-wrap: anywhere;
 
   .panel &,
   .sheet & {
@@ -66,6 +59,10 @@
   .share-button {
     grid-area: 1 / 2;
   }
+
+  .place ~ .share-button {
+    grid-row: 2;
+  }
 }
 
 /* With large text on a small phone, the count needs the width, so Share goes under Filters. */
@@ -87,6 +84,12 @@
       grid-row: 1 / 4;
     }
     .count span {
+      grid-row: 3;
+    }
+    .place + .count {
+      grid-row: 2 / 5;
+    }
+    .place ~ .share-button {
       grid-row: 3;
     }
   }
