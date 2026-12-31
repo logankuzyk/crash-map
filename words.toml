@@ -122,6 +122,7 @@ attribution = "© [OpenStreetMap](https://www.openstreetmap.org/copyright)"
 # A Location's details, in the count's place once one is chosen.
 [map.details]
 close = "Close"
+street_view = "View on Google Street View"
 # The Location name, while the names file loads.
 loading = "…"
 count = "{count} crashes here, {first_year}–{last_year}"
@@ -364,24 +365,18 @@ text = "There's nothing at this address."
 button = "Share"
 location = "Share this location"
 site = "Share this map"
-view = "Share these crashes"
 copy = "Copy"
 copy_link = "Copy link only"
 copied = "Copied"
 link_copied = "Link copied"
 copy_failed = "Couldn’t copy. Select the text above instead."
-filters = "Crashes: {filters}"
 parking = "Parking included"
 one = "{count} crash"
 many = "{count} crashes"
-across = "{crashes} across BC"
-on_map = "{crashes} on the map"
 range = "{line}, {first_year}–{last_year}"
 in_years = "{line} in {years}"
-named_filter = "{filter} crashes"
 with_filters = "{line} ({filters})"
 place = "{name}, {municipality}"
-invite = "Look up an intersection you know."
 
 
 [municipality_rank]

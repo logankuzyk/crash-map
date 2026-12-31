@@ -5,11 +5,18 @@ import { readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
 
 import { readCrashes } from '../src/crashes.ts'
+import { BACKGROUND, CRASH_COLOURS } from '../src/map/colours.ts'
 import { fill } from '../src/words-shape.ts'
 import { readWords } from '../words-file.ts'
 
 const words = readWords()
 const { filters, map, search } = words
+
+const siteLink = 'https://crashes.logankuzyk.com/'
+const siteShareText = `BC Crash Map
+Explore five years of crashes reported to ICBC, corner by corner.
+
+${siteLink}`
 
 // A Location in the made-up fixture.
 const place = { at: '49.123451,-123.234561', name: 'SE 28th Ave and Kite Lane' }
@@ -58,37 +65,121 @@ async function expectAccessible(page: Page) {
   expect(violations.map(({ help, id, nodes }) => ({ at: nodes[0]!.target, help, id }))).toEqual([])
 }
 
-test('the desktop panel floats clear of the map controls and folds in place', async ({
-  isMobile,
-  page,
-}) => {
+test('the desktop panel meets the window edges and folds in place', async ({ isMobile, page }) => {
   test.skip(isMobile)
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()
   const panel = page.getByRole('complementary')
+  const key = page.locator('.colour-key')
+  const credit = page.locator('.attribution')
+  const controls = page.locator('.map-controls')
+  const heading = panel.getByRole('heading', { name: words.site.name })
+  const searchBox = page.getByRole('combobox')
+  const fold = panel.getByRole('button', { name: map.fold })
+  const open = panel.getByRole('button', { name: map.open })
   for (const [width, size] of [
     [761, 360],
-    [1024, 360],
+    [1280, 1280 / 3],
     [1440, 480],
     [1920, 640],
     [2560, 640],
   ] as const) {
-    await page.setViewportSize({ height: 860, width })
-    await expect.poll(() => panel.boundingBox()).toEqual({ height: 828, width: size, x: 16, y: 16 })
-    await expect(page.locator('.colour-key')).toHaveCSS('left', `${size + 26}px`)
-    for (const selector of ['.attribution', '.map-controls']) {
-      await expect
-        .poll(async () => (await page.locator(selector).boundingBox())?.x)
-        .toBeGreaterThan(size + 16)
-    }
+    await page.setViewportSize({ height: 800, width })
+    const panelWidth = (await panel.boundingBox())!.width
+    expect(panelWidth).toBeCloseTo(size, 1)
+    await expect
+      .poll(() => panel.boundingBox())
+      .toEqual({
+        height: 800,
+        width: panelWidth,
+        x: 0,
+        y: 0,
+      })
+    await expect(panel).toHaveCSS('border-width', '0px 1px 0px 0px')
+    await expect.poll(async () => (await key.boundingBox())!.x - panelWidth).toBeCloseTo(10, 1)
+    expect((await controls.boundingBox())!.x).toBeGreaterThan(panelWidth)
+
+    const headingPosition = (await heading.boundingBox())!
+    const searchPosition = (await searchBox.boundingBox())!
+    await fold.click()
+    await expect(open).toBeVisible()
+    const folded = (await panel.boundingBox())!
+    expect(folded).toMatchObject({ width: 300, x: 0, y: 0 })
+    expect(folded.height).toBeLessThan(800)
+    await expect(panel).toHaveCSS('border-width', '0px 1px 1px 0px')
+    expect(await heading.boundingBox()).toMatchObject({
+      x: headingPosition.x,
+      y: headingPosition.y,
+    })
+    expect(await searchBox.boundingBox()).toMatchObject({
+      x: searchPosition.x,
+      y: searchPosition.y,
+    })
+    await expect.poll(async () => (await key.boundingBox())!.x - folded.width).toBeCloseTo(10, 1)
+    const foldedCredit = (await credit.boundingBox())!.x
+    expect(foldedCredit).toBeGreaterThanOrEqual(folded.width + 210)
+    if (width === 761) expect(foldedCredit).toBe(folded.width + 210)
+
+    await open.click()
+    await expect(fold).toBeVisible()
+    expect(await heading.boundingBox()).toEqual(headingPosition)
+    expect(await searchBox.boundingBox()).toEqual(searchPosition)
+    const openCredit = (await credit.boundingBox())!.x
+    expect(openCredit).toBeGreaterThanOrEqual(panelWidth + 210)
+    if (width === 761) expect(openCredit).toBe(panelWidth + 210)
   }
-  const searchBox = page.getByRole('combobox')
-  const { x, y } = (await searchBox.boundingBox())!
-  await page.getByRole('button', { name: map.fold }).click()
-  await expect(searchBox).toBeVisible()
-  expect(await searchBox.boundingBox()).toMatchObject({ x, y })
-  await page.getByRole('button', { name: map.open }).click()
-  expect(await searchBox.boundingBox()).toMatchObject({ x, y })
+})
+
+test('the desktop title and tagline stay put when the map starts', async ({ isMobile, page }) => {
+  test.skip(isMobile)
+  let start = () => {}
+  const held = new Promise<void>((resolve) => (start = resolve))
+  await page.route(/\/assets\/.+\.js$/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/', { waitUntil: 'commit' })
+  const title = page.getByRole('heading', { name: words.site.name })
+  const tagline = page.getByText(words.site.tagline, { exact: true })
+  try {
+    await expect(title).toBeVisible()
+    await expect(tagline).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const titleAt = (await title.boundingBox())!
+    const taglineAt = (await tagline.boundingBox())!
+    expect(titleAt).toMatchObject({ x: 16, y: 14 })
+
+    start()
+    await expect(loaded(page)).toBeVisible()
+    expect(await title.boundingBox()).toMatchObject({ x: titleAt.x, y: titleAt.y })
+    expect(await tagline.boundingBox()).toEqual(taglineAt)
+  } finally {
+    start()
+  }
+})
+
+test('the desktop panel keeps its background when folded in either theme', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile)
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await test.step(colorScheme, async () => {
+      await page.emulateMedia({ colorScheme })
+      await page.goto('/')
+      await expect(loaded(page)).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
+      const panel = page.getByRole('complementary')
+      const foldButton = panel.getByRole('button', { name: map.fold })
+      await expect(foldButton).toBeVisible()
+      const background = await panel.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      )
+      await foldButton.click()
+      await expect(panel.getByRole('button', { name: map.open })).toBeVisible()
+      await expect(panel).toHaveCSS('background-color', background)
+    })
+  }
 })
 
 test('opens the map, filters it and resets', async ({ isMobile, page }) => {
@@ -226,7 +317,8 @@ test('ranks Locations before names arrive, retries names, and opens a row', asyn
     await second.focus()
     const canvas = page.locator('.maplibregl-canvas')
     const box = (await canvas.boundingBox())!
-    await page.mouse.move((box.width + 360 + 16) / 2, box.height / 2)
+    const panel = (await page.getByRole('complementary').boundingBox())!
+    await page.mouse.move((box.width + panel.x + panel.width) / 2, box.height / 2)
     await page.mouse.wheel(0, -500)
     await expect(second).not.toHaveAttribute('aria-label', before!)
     await expect(second).toBeFocused()
@@ -265,6 +357,99 @@ test('searches for a Location, then closes it', async ({ page }) => {
   await page.getByRole('button', { exact: true, name: map.details.close }).click()
   await expect(heading).toBeHidden()
 })
+
+test('opens Street View for an Intersection and a Block from the keyboard', async ({
+  context,
+  isMobile,
+  page,
+}) => {
+  const googleRequests: string[] = []
+  const isGoogle = (url: URL) => /(^|\.)google\.com$/.test(url.hostname)
+  context.on('request', (request) => {
+    if (isGoogle(new URL(request.url()))) googleRequests.push(request.url())
+  })
+  await context.route(isGoogle, (route) => route.fulfill({ body: 'Street View' }))
+  if (isMobile) await page.setViewportSize({ height: 568, width: 320 })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  const streetView = page.getByRole('link', { name: 'View on Google Street View' })
+  const share = page.getByRole('button', { name: words.share.location })
+  await expect(streetView).toHaveCount(0)
+
+  for (const { at, name, query } of [
+    { ...place, query: 'Kite Lane' },
+    { at: '49.1249,-123.234561', name: /101–199 Kite Lane/, query: '151 Kite Lane' },
+  ]) {
+    await page.getByRole('combobox', { name: search.prompt }).fill(query)
+    await page.getByRole('option', { name }).click()
+    const href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${at.replace(',', '%2C')}`
+    await expect(streetView).toHaveAttribute('href', href)
+    const filtersButton = page.getByRole('button', { exact: true, name: filters.button })
+    await expect(share).toBeInViewport()
+    await (isMobile ? filtersButton : share).focus()
+    await page.keyboard.press('Tab')
+    await expect(streetView).toBeFocused()
+    await expect(streetView).toBeInViewport()
+
+    if (isMobile) {
+      const linkBox = (await streetView.boundingBox())!
+      expect(linkBox.x).toBeGreaterThanOrEqual(0)
+      expect(linkBox.x + linkBox.width).toBeLessThanOrEqual(320)
+      for (const control of [share, filtersButton]) {
+        const box = (await control.boundingBox())!
+        expect(box.x + box.width <= linkBox.x || box.y + box.height <= linkBox.y).toBe(true)
+      }
+      expect(
+        await streetView.evaluate((link) => {
+          const sheet = link.closest('.sheet-body')!
+          return (
+            sheet.scrollWidth === sheet.clientWidth &&
+            document.documentElement.scrollWidth === window.innerWidth
+          )
+        }),
+      ).toBe(true)
+    }
+
+    expect(googleRequests).toEqual([])
+    const opened = page.waitForEvent('popup')
+    await page.keyboard.press('Enter')
+    const popup = await opened
+    await expect(popup).toHaveURL(href)
+    expect(googleRequests).toEqual([href])
+    googleRequests.length = 0
+    await popup.close()
+
+    await streetView.focus()
+    await page.keyboard.press('Escape')
+    await expect(streetView).toHaveCount(0)
+    await expect(page.locator('.count')).toBeFocused()
+  }
+})
+
+for (const [width, height] of [
+  [320, 568],
+  [667, 375],
+] as const) {
+  test(`a chosen Location leaves the credit and filters in reach at ${width} by ${height}`, async ({
+    isMobile,
+    page,
+  }) => {
+    test.skip(!isMobile)
+    await page.setViewportSize({ height, width })
+    await page.goto(`/?at=${place.at},16&place=${place.at}`)
+    await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+    const button = page.getByRole('button', { exact: true, name: filters.button })
+    const credit = page.locator('.sheet .attribution')
+    const scroll = page.locator('.sheet-scroll')
+    if ((await button.getAttribute('aria-expanded')) === 'true') await button.click()
+    await expect(button).toHaveAttribute('aria-expanded', 'false')
+    await expect(credit).toBeInViewport({ ratio: 0.9 })
+    await button.click()
+    await expect(button).toHaveAttribute('aria-expanded', 'true')
+    await expect(credit).toBeInViewport({ ratio: 0.9 })
+    await expect.poll(async () => (await scroll.boundingBox())?.height ?? 0).toBeGreaterThan(20)
+  })
+}
 
 test('shows and announces a Location fact once, and hides it with filters', async ({ page }) => {
   await page.goto('/')
@@ -400,14 +585,14 @@ test('opens a link, and picks its Location on the map', async ({ isMobile, page 
   if (!isMobile) {
     await page.setViewportSize({ height: 860, width: 1920 })
     await expect(page.locator('.maplibregl-canvas')).toHaveCSS('width', '1920px')
-    await expect(page.locator('.colour-key')).toHaveCSS('left', '666px')
+    await expect(page.locator('.colour-key')).toHaveCSS('left', '650px')
     // Folding uncovers more map. It doesn't move it.
     await page.getByRole('button', { name: map.fold }).click()
-    await expect(page.locator('.colour-key')).toHaveCSS('left', '326px')
+    await expect(page.locator('.colour-key')).toHaveCSS('left', '310px')
   }
   const { height, width } = page.viewportSize()!
   const sheet = isMobile && (await page.getByRole('dialog', { name: map.sheet }).boundingBox())
-  await page.mouse.click(sheet ? width / 2 : (width + 656) / 2, sheet ? sheet.y / 2 : height / 2)
+  await page.mouse.click(sheet ? width / 2 : (width + 640) / 2, sheet ? sheet.y / 2 : height / 2)
   await expect(heading).toBeVisible()
 })
 
@@ -459,7 +644,7 @@ test('keeps the map still when the panel folds before the crashes arrive', async
   await expect(loaded(page)).toBeVisible()
   // The count comes just before the lights do.
   await expect(async () => {
-    await page.mouse.click((1920 + 656) / 2 - (1920 - 1200) / 2, 430)
+    await page.mouse.click((1920 + 640) / 2 - (1920 - 1200) / 2, 430)
     await expect(page.getByRole('heading', { name: place.name })).toBeVisible({ timeout: 500 })
   }).toPass({ timeout: 5000 })
 })
@@ -512,6 +697,93 @@ for (const offset of [30, 36, 54]) {
   })
 }
 
+test('the desktop cursor follows clickable Locations', async ({ isMobile, page }) => {
+  test.skip(isMobile)
+  await page.goto(`/?at=${place.at},16&tilt=55`)
+  await expect(loaded(page)).toBeVisible()
+  const canvas = page.locator('.maplibregl-canvas')
+  const panel = (await page.getByRole('complementary').boundingBox())!
+  const { height, width } = page.viewportSize()!
+  const x = (width + panel.x + panel.width) / 2 + 5
+  const y = height / 2
+
+  await page.mouse.move(x, y - 30)
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+  await page.mouse.move(x + 140, y)
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+  await page.mouse.move(x, y - 54)
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+  await page.mouse.move(x + 140, y)
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+  // Beyond the column's click tolerance, but close enough to click its light on the ground.
+  await page.mouse.move(x + 19, y)
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+  await page.mouse.move(x + 140, y)
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+
+  await page.mouse.move(x, y - 30)
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+  await page.getByRole('radio', { name: map.flat }).hover()
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+
+  await page.mouse.move(x, y - 30)
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+  await page.mouse.down()
+  await page.mouse.move(x + 30, y - 30)
+  await expect(canvas).toHaveCSS('cursor', 'grabbing')
+  await page.mouse.up()
+})
+
+test('the desktop cursor agrees with a click, and survives leaving the window', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile)
+  await page.goto(`/?at=${place.at},16&tilt=55`)
+  await expect(loaded(page)).toBeVisible()
+  const canvas = page.locator('.maplibregl-canvas')
+  const panel = (await page.getByRole('complementary').boundingBox())!
+  const { height, width } = page.viewportSize()!
+  const x = (width + panel.x + panel.width) / 2 + 5
+  const y = height / 2
+  await page.mouse.move(x, y - 30)
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+
+  // Coming back to the window sends no pointer event until the pointer moves.
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+
+  // The map moves away and back under a still pointer.
+  await canvas.press('ArrowRight')
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+  await canvas.press('ArrowLeft')
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+
+  await page.mouse.click(x, y - 30)
+  await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+})
+
+test('the flat map refreshes the cursor under a still pointer', async ({ isMobile, page }) => {
+  test.skip(isMobile)
+  await page.goto(`/?at=${place.at},16&flat=1`)
+  await expect(loaded(page)).toBeVisible()
+  const canvas = page.locator('.maplibregl-canvas')
+  const panel = (await page.getByRole('complementary').boundingBox())!
+  const { height, width } = page.viewportSize()!
+  await page.mouse.move((width + panel.x + panel.width) / 2, height / 2)
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+
+  const filter = page.getByRole('button', { exact: true, name: filters.involvement.motorcycle })
+  await filter.press('Space')
+  await expect(filter).toHaveAttribute('aria-pressed', 'true')
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+  await filter.press('Space')
+  await expect(canvas).toHaveCSS('cursor', 'pointer')
+
+  await canvas.press('ArrowRight')
+  await expect(canvas).toHaveCSS('cursor', 'grab')
+})
+
 test('an old wide link stops at BC and stays there through a drag and resize', async ({
   isMobile,
   page,
@@ -520,7 +792,7 @@ test('an old wide link stops at BC and stays there through a drag and resize', a
   await expect(loaded(page)).toBeVisible()
   const position = () => new URL(page.url()).searchParams.get('at')
   const zoom = () => Number(position()?.split(',')[2])
-  await expect.poll(zoom).toBe(isMobile ? 3.37 : 4.51)
+  await expect.poll(zoom).toBe(isMobile ? 3.37 : 4.54)
   const at = position()
   const { height, width } = page.viewportSize()!
   await page.mouse.move(width * 0.8, height / 2)
@@ -536,11 +808,11 @@ test('an old wide link stops at BC and stays there through a drag and resize', a
   if (isMobile) {
     await expect.poll(zoom).toBeCloseTo(2.8, 1)
   } else {
-    await expect.poll(zoom).toBe(5.12)
+    await expect.poll(zoom).toBe(5.14)
     await page.getByRole('button', { name: map.fold }).click()
-    await expect.poll(zoom).toBeGreaterThan(5.12)
+    await expect.poll(zoom).toBeGreaterThan(5.14)
     await page.getByRole('button', { name: map.open }).click()
-    await expect.poll(zoom).toBe(5.12)
+    await expect.poll(zoom).toBe(5.14)
   }
 })
 
@@ -549,7 +821,7 @@ test('a BC Highlight fits the province after a close-up', async ({ isMobile, pag
   await expect(loaded(page)).toBeVisible()
   await page.getByRole('combobox').click()
   await page.getByRole('option', { name: /Animal crashes in BC/ }).click()
-  await expect(page).toHaveURL(isMobile ? /at=[^&]+,-126\.565,3\.37/ : /at=[^&]+,-126\.565,4\.51/)
+  await expect(page).toHaveURL(isMobile ? /at=[^&]+,-126\.565,3\.37/ : /at=[^&]+,-126\.565,4\.54/)
 })
 
 function at(page: Page) {
@@ -657,16 +929,12 @@ async function watchLights(page: Page, query: string, zoom: number, press = fals
     longitudes.fill((lng + (150 * 360) / (512 * 2 ** zoom)) * 1e6).set([lng * 1e6])
     await route.fulfill({ body: Buffer.from(bytes) })
   })
+  await preserveMapPixels(page)
   await page.addInitScript((press) => {
     // deck.gl starts slowly without a graphics card. Slow the page's clock, so most of the
     // opening is still to come.
     const now = performance.now.bind(performance)
     performance.now = () => now() / 3
-    const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
-    // Lets the map's pixels be read at any time.
-    HTMLCanvasElement.prototype.getContext = function (this: unknown, type: string, options) {
-      return getContext.call(this, type, { ...options, preserveDrawingBuffer: true })
-    } as typeof HTMLCanvasElement.prototype.getContext
     const shown: (number | undefined)[] = []
     const dark: number[] = []
     const copy = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
@@ -775,16 +1043,16 @@ test('uses native sharing on a phone and offers the preview if native sharing fa
       },
     })
   })
-  await page.goto('/')
-  const trigger = page.getByRole('button', { name: words.share.site })
+  await page.goto('/?involved=cyclist')
+  const trigger = page.getByRole('button', { name: 'Share this map' })
   const preview = page.getByRole('dialog', { name: words.share.site })
   await trigger.click()
-  await expect(page.locator('body')).toHaveAttribute('data-shared', /BC Crash Map/)
+  await expect(page.locator('body')).toHaveAttribute('data-shared', siteShareText)
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await expect(preview).toBeHidden()
   await trigger.click()
   await expect(preview).toBeVisible()
-  await expect(preview).toContainText(words.share.invite)
+  expect(await preview.locator('.share-text').textContent()).toBe(siteShareText)
 })
 
 test('dragging across the shared text leaves the sheet still', async ({ isMobile, page }) => {
@@ -805,35 +1073,39 @@ test('dragging across the shared text leaves the sheet still', async ({ isMobile
   await page.mouse.move(x + width / 2, y + 20, { steps: 8 })
   expect((await sheet.boundingBox())!.y).toBe(top)
   await page.mouse.up()
-  expect(await page.evaluate(() => getSelection()?.toString())).toContain('crashes on the map')
+  expect(await page.evaluate(() => getSelection()?.toString())).toContain(
+    'crashes reported to ICBC',
+  )
 })
 
-test('copies either the full share or only the link', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'share', { value: undefined })
-    Object.defineProperty(navigator, 'clipboard', {
-      value: {
-        writeText: async (text: string) => {
-          document.body.dataset.copied = text
+for (const involved of ['', '&involved=cyclist']) {
+  test(`copies the generic share and plain link ${involved ? 'with' : 'without'} filters`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'share', { value: undefined })
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text: string) => {
+            document.body.dataset.copied = text
+          },
         },
-      },
+      })
     })
+    await page.goto(`/?at=${place.at},16${involved}`)
+    await page.getByRole('button', { name: 'Share this map' }).click()
+    const preview = page.getByRole('dialog', { name: 'Share this map' })
+    await expect(preview.getByRole('heading', { name: 'Share this map' })).toBeVisible()
+    expect(await preview.locator('.share-text').textContent()).toBe(siteShareText)
+    await preview.getByRole('button', { exact: true, name: words.share.copy }).click()
+    await expect(preview.getByRole('status')).toHaveText(words.share.copied)
+    await expect(page.locator('body')).toHaveAttribute('data-copied', siteShareText)
+    await preview.getByRole('button', { name: words.share.copy_link }).click()
+    await expect(preview.getByRole('status')).toHaveText(words.share.link_copied)
+    await expect(page.locator('body')).toHaveAttribute('data-copied', siteLink)
+    if (involved) await expect(page).toHaveURL(/[?&]involved=cyclist(?:&|$)/)
   })
-  await page.goto('/?involved=cyclist')
-  await page.getByRole('button', { name: words.share.view }).click()
-  const preview = page.getByRole('dialog', { name: words.share.view })
-  await preview.getByRole('button', { exact: true, name: words.share.copy }).click()
-  await expect(preview.getByRole('status')).toHaveText(words.share.copied)
-  await expect(page.locator('body')).toHaveAttribute('data-copied', /^Cyclist crashes\n/)
-  await preview.getByRole('button', { name: words.share.copy_link }).click()
-  await expect(preview.getByRole('status')).toHaveText(words.share.link_copied)
-  await expect(page.locator('body')).toHaveAttribute(
-    'data-copied',
-    'https://crashes.logankuzyk.com/?involved=cyclist',
-  )
-  await page.goto(new URL((await page.locator('body').getAttribute('data-copied'))!).search)
-  await expect(page.getByRole('button', { name: words.share.view })).toBeVisible()
-})
+}
 
 test('follows the device live until the visitor chooses a theme', async ({ errors, page }) => {
   await page.emulateMedia({ colorScheme: 'light' })
@@ -955,7 +1227,7 @@ test('uses the device with blocked or invalid theme storage', async ({ page }) =
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
 })
 
-test('changing the theme repaints the map and its lights', async ({ page }) => {
+async function preserveMapPixels(page: Page) {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
     // Lets the map's pixels be read at any time.
@@ -963,6 +1235,79 @@ test('changing the theme repaints the map and its lights', async ({ page }) => {
       return getContext.call(this, type, { ...options, preserveDrawingBuffer: true })
     } as typeof HTMLCanvasElement.prototype.getContext
   })
+}
+
+test('the selection ring is hidden by its column and stays whole on the flat map', async ({
+  isMobile,
+  page,
+}) => {
+  // Keep the centre fixed while comparing the map with and without the ring.
+  test.skip(isMobile)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await preserveMapPixels(page)
+  const oneCrash = { at: '49.1309,-123.234561', name: '10A Rd and W 4th Ave' }
+  for (const [location, zoom, view] of [
+    [place, 16, 'turn=25&tilt=50'],
+    [place, 16, 'flat=1'],
+    [oneCrash, 17, 'tilt=0'],
+  ] as const) {
+    await page.goto(`/?at=${location.at},${zoom}&${view}&place=${location.at}`)
+    const heading = page.getByRole('heading', { name: location.name })
+    await expect(heading).toBeVisible()
+    const pixels = () =>
+      page.locator('.maplibregl-canvas').evaluate(async (element) => {
+        await new Promise(requestAnimationFrame)
+        await new Promise(requestAnimationFrame)
+        const canvas = element as HTMLCanvasElement
+        const { right } = document.querySelector('.panel')!.getBoundingClientRect()
+        const x = (innerWidth + right) / 2
+        const y = innerHeight / 2
+        const scale = canvas.width / canvas.clientWidth
+        const copy = new OffscreenCanvas(5, 60).getContext('2d')!
+        copy.drawImage(
+          canvas,
+          (x - 2) * scale,
+          (y - 30) * scale,
+          5 * scale,
+          60 * scale,
+          0,
+          0,
+          5,
+          60,
+        )
+        return Array.from(copy.getImageData(0, 0, 5, 60).data)
+      })
+    let selected: number[] = []
+    await expect
+      .poll(async () => {
+        selected = await pixels()
+        // Find Nord red below the Location's centre, allowing for the antialiased edge.
+        for (let i = selected.length / 2; i < selected.length; i += 4) {
+          const [r, g, b] = selected.slice(i, i + 3) as [number, number, number]
+          if (Math.abs(r - 191) <= 12 && Math.abs(g - 97) <= 12 && Math.abs(b - 106) <= 12) {
+            return Math.floor(i / 20) - 30
+          }
+        }
+        return -1
+      })
+      // At street zoom, the one-Crash Location needs room for its halo outside the hexagon.
+      .toBeGreaterThanOrEqual(view === 'tilt=0' ? 13 : 1)
+    await page.getByRole('button', { exact: true, name: map.details.close }).click()
+    await expect(heading).toBeHidden()
+    await expect
+      .poll(async () => {
+        const unselected = await pixels()
+        const changed = (from: number, to: number) =>
+          selected.slice(from, to).some((value, i) => Math.abs(value - unselected[from + i]!) > 8)
+        const middle = selected.length / 2
+        return [changed(0, middle), changed(middle, selected.length)]
+      })
+      .toEqual([view !== 'turn=25&tilt=50', true])
+  }
+})
+
+test('changing the theme repaints the map and its lights', async ({ page }) => {
+  await preserveMapPixels(page)
   await page.goto(`/?at=${place.at},16&flat=1`)
   await expect(loaded(page)).toBeVisible()
   /** How bright a Location's middle and the empty map beside it are. */
@@ -1042,4 +1387,284 @@ test('the dot where you are lies on the map as it tilts', async ({ context, page
   await expect.poll(squash).toBeLessThan(0.9)
   await page.getByRole('radio', { name: map.flat }).click()
   await expect.poll(squash).toBeCloseTo(1, 1)
+})
+
+/** WCAG contrast ratio for two sRGB colours. */
+function contrast(first: number[], second: number[]) {
+  const luminance = (rgb: number[]) => {
+    const [r, g, b] = rgb.map((value) => {
+      const channel = value / 255
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+    }) as [number, number, number]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const [a, b] = [luminance(first), luminance(second)]
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+test('the current location dot and compass use their Nord colours in both themes', async ({
+  context,
+  page,
+}) => {
+  const [latitude, longitude] = place.at.split(',').map(Number) as [number, number]
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude, longitude })
+  await page.goto(`/?at=${place.at},16&turn=25`)
+  const arrow = page.getByRole('button', { name: map.north }).locator('path').first()
+  const dot = page.getByRole('img', { name: words.location.here })
+  await page.getByRole('button', { name: words.location.use }).click()
+  for (const [theme, locationColour] of [
+    ['dark', 'rgb(208, 135, 112)'],
+    ['light', 'rgb(191, 97, 106)'],
+  ] as const) {
+    await test.step(theme, async () => {
+      if (theme === 'light') await page.getByRole('button', { name: map.use_light }).click()
+      await expect(arrow).toHaveCSS('fill', 'rgb(191, 97, 106)')
+      await expect(dot).toHaveCSS('background-color', locationColour)
+
+      const { border, fill } = await dot.evaluate((element) => {
+        const { backgroundColor, borderTopColor } = getComputedStyle(element)
+        const channels = (rgb: string) => rgb.match(/\d+/g)!.map(Number)
+        return { border: channels(borderTopColor), fill: channels(backgroundColor) }
+      })
+      const { ring, ringHalo } = CRASH_COLOURS[theme]
+      for (const surface of ['land', 'sea'] as const) {
+        const background = BACKGROUND[theme][surface]
+          .slice(1)
+          .match(/../g)!
+          .map((channel) => Number.parseInt(channel, 16))
+        // A light ring can be seen against its own halo, and a dot by its border.
+        expect(
+          Math.max(contrast(ring, background), ringHalo ? contrast(ring, ringHalo) : 0),
+          `ring against ${surface}`,
+        ).toBeGreaterThanOrEqual(3)
+        expect(
+          Math.max(contrast(fill, background), contrast(border, background)),
+          `dot against ${surface}`,
+        ).toBeGreaterThanOrEqual(3)
+      }
+    })
+  }
+})
+
+test('surfaces and controls keep their fills and contrast in both themes', async ({
+  isMobile,
+  page,
+}) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined })
+    Object.defineProperty(navigator.geolocation, 'getCurrentPosition', {
+      value: (_success: PositionCallback, failure: PositionErrorCallback) =>
+        failure({
+          code: 1,
+        } as GeolocationPositionError),
+    })
+  })
+
+  for (const theme of ['dark', 'light'] as const) {
+    await test.step(theme, async () => {
+      await page.emulateMedia({ colorScheme: theme })
+      await page.goto(`/?at=${place.at},16&turn=25&place=${place.at}&involved=pedestrian`)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+      const palette =
+        theme === 'dark'
+          ? {
+              border: [123, 128, 138],
+              chosen: [136, 192, 208],
+              control: [18, 21, 28],
+              hover: [30, 38, 46],
+              surface: [5, 7, 10],
+            }
+          : {
+              border: [91, 103, 123],
+              chosen: [52, 91, 136],
+              control: [248, 249, 251],
+              hover: [228, 233, 240],
+              surface: [236, 239, 244],
+            }
+
+      type Sample = {
+        border?: boolean
+        fill: 'chosen' | 'control' | 'surface'
+        hover?: boolean
+        selector: string
+        track?: boolean
+      }
+
+      async function check(widgets: Sample[]) {
+        for (const { border, fill, hover, selector, track } of widgets) {
+          const widget = page.locator(selector).first()
+          await expect(widget).toBeVisible()
+          const read = () =>
+            widget.evaluate((element, track) => {
+              const canvas = document.createElement('canvas')
+              canvas.width = canvas.height = 1
+              const context = canvas.getContext('2d', { willReadFrequently: true })!
+              const pixel = (css: string) => {
+                context.clearRect(0, 0, 1, 1)
+                context.fillStyle = css
+                context.fillRect(0, 0, 1, 1)
+                return Array.from(context.getImageData(0, 0, 1, 1).data)
+              }
+              const styles = getComputedStyle(element, track ? '::before' : null)
+              const text = track
+                ? getComputedStyle(element.querySelector('[data-slot="switch-thumb"]')!)
+                    .backgroundColor
+                : styles.color
+              return {
+                background: pixel(styles.backgroundColor),
+                edge: pixel(styles.borderTopColor),
+                text: pixel(text).slice(0, 3),
+                width: styles.borderTopWidth,
+              }
+            }, !!track)
+          const checkColour = async (background: number[]) => {
+            const actual = await read()
+            expect(actual.background, selector).toEqual([...background, 255])
+            expect(
+              contrast(actual.text, actual.background.slice(0, 3)),
+              selector,
+            ).toBeGreaterThanOrEqual(track ? 3 : 4.5)
+            if (fill === 'chosen') expect(actual.text, selector).toEqual(palette.surface)
+            if (border) {
+              expect(actual.width, selector).toBe('1px')
+              expect(actual.edge, selector).toEqual([...palette.border, 255])
+              expect(
+                contrast(actual.edge.slice(0, 3), palette.surface),
+                selector,
+              ).toBeGreaterThanOrEqual(4.6)
+              expect(
+                contrast(actual.edge.slice(0, 3), palette.control),
+                selector,
+              ).toBeGreaterThanOrEqual(4.6)
+              if (fill !== 'chosen') {
+                expect(
+                  contrast(actual.edge.slice(0, 3), actual.background.slice(0, 3)),
+                  selector,
+                ).toBeGreaterThanOrEqual(3)
+              }
+            }
+          }
+          await checkColour(palette[fill])
+          if (hover && !isMobile) {
+            await widget.hover()
+            await checkColour(fill === 'chosen' ? palette.chosen : palette.hover)
+            await page.mouse.move(0, 0)
+          }
+        }
+      }
+
+      await check([
+        { fill: 'surface', selector: isMobile ? '.sheet' : '.panel' },
+        { fill: 'surface', selector: '.colour-key' },
+        { border: true, fill: 'control', hover: true, selector: '.search' },
+        { border: true, fill: 'control', hover: true, selector: '.share-button' },
+        { border: true, fill: 'control', hover: true, selector: '.theme-control button' },
+        {
+          border: true,
+          fill: 'control',
+          hover: true,
+          selector: '.map-controls > div:first-child button',
+        },
+        { border: true, fill: 'control', hover: true, selector: `[aria-label="${map.north}"]` },
+        { border: true, fill: 'control', selector: `.map-controls [aria-label="${map.view}"]` },
+        { fill: 'control', hover: true, selector: '.map-controls [data-unchecked]' },
+        { fill: 'chosen', hover: true, selector: '.map-controls [data-checked]' },
+      ])
+      if (isMobile) {
+        await check([{ border: true, fill: 'control', selector: '.filter-button' }])
+        const filters = page.locator('.filter-button')
+        if ((await filters.getAttribute('aria-expanded')) === 'false') await filters.click()
+        await expect(filters).toHaveAttribute('aria-expanded', 'true')
+        await check([{ fill: 'chosen', selector: '.filter-button strong' }])
+      }
+
+      await check([
+        { border: true, fill: 'control', selector: '.graph-period' },
+        { fill: 'control', hover: true, selector: '.graph-period [data-unchecked]' },
+        { fill: 'chosen', hover: true, selector: '.graph-period [data-checked]' },
+        { border: true, fill: 'control', hover: true, selector: '.street-view' },
+        {
+          border: true,
+          fill: 'control',
+          hover: true,
+          selector: '.filter-chips button:not([data-pressed])',
+        },
+        { border: true, fill: 'chosen', hover: true, selector: '.filter-chips [data-pressed]' },
+        {
+          border: true,
+          fill: 'control',
+          hover: true,
+          selector: '.filter-switch button',
+          track: true,
+        },
+      ])
+      // The track is solid, so make sure it doesn't cover the sides of the focus outline.
+      const offSwitch = page.locator('.filter-switch button').first()
+      await page.keyboard.press('Tab')
+      await offSwitch.focus()
+      const side = async () => {
+        const picture = await offSwitch.screenshot({ scale: 'css' })
+        return page.evaluate(async (bytes) => {
+          const image = await createImageBitmap(new Blob([new Uint8Array(bytes)]))
+          const context = new OffscreenCanvas(image.width, image.height).getContext('2d')!
+          context.drawImage(image, 0, 0)
+          const y = Math.floor(image.height / 2)
+          return [1, image.width - 2].map((x) =>
+            Array.from(context.getImageData(x, y, 1, 1).data.slice(0, 3)),
+          )
+        }, Array.from(picture))
+      }
+      await expect.poll(side).toEqual([palette.chosen, palette.chosen])
+      await offSwitch.click()
+      await check([
+        {
+          border: true,
+          fill: 'chosen',
+          hover: true,
+          selector: '.filter-switch [role="switch"][data-checked]',
+          track: true,
+        },
+      ])
+      await page.keyboard.press('Tab')
+      const selectedPeriod = page.locator('.graph-period [data-checked]')
+      await selectedPeriod.focus()
+      await expect(selectedPeriod).toBeFocused()
+      const focus = await selectedPeriod.evaluate((element) => {
+        const style = getComputedStyle(element)
+        return {
+          color: style.outlineColor.match(/\d+/g)!.map(Number),
+          offset: style.outlineOffset,
+          width: style.outlineWidth,
+        }
+      })
+      expect(focus).toMatchObject({ color: palette.surface, offset: '-2px', width: '2px' })
+      expect(contrast(focus.color, palette.chosen)).toBeGreaterThanOrEqual(3)
+
+      await page.locator('.share-button').click()
+      await check([
+        { border: true, fill: 'surface', selector: '.share-card' },
+        {
+          border: true,
+          fill: 'control',
+          hover: true,
+          selector: '.share-actions button:not([data-main])',
+        },
+        { border: true, fill: 'chosen', hover: true, selector: '.share-actions button[data-main]' },
+      ])
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.share-card')).toBeHidden()
+
+      await page.getByRole('combobox').fill('Kite Lane')
+      await expect(page.getByRole('option', { name: place.name })).toBeVisible()
+      await check([{ border: true, fill: 'surface', selector: '.search-results' }])
+      await page.keyboard.press('Escape')
+
+      await page.getByRole('button', { name: words.location.use }).click()
+      await check([{ border: true, fill: 'surface', selector: '.location-message' }])
+      await check([{ border: true, fill: 'surface', selector: '.map-notice .notice' }])
+    })
+  }
 })

@@ -39,57 +39,36 @@ test('shares a quiet Location by naming only the years with Crashes', () => {
 https://crashes.logankuzyk.com/?place=49.237362,-123.158435`)
 })
 
-test('shares the filtered total across BC and scales up a nonzero year to at least one square', () => {
-  expect(
-    makeShare({
-      byYear: Uint32Array.of(1, 0, 10_717),
-      filters: { ...DEFAULT_FILTERS, involved: ['cyclist'] },
-      query: '?involved=cyclist',
-      years: [2023, 2024, 2025],
-    }).text,
-  ).toBe(`Cyclist crashes
-10,718 crashes across BC, 2023–2025
-
-2023 🟦 1
-2024 0
-2025 🟦🟦🟦🟦🟦🟦 10,717
-
-https://crashes.logankuzyk.com/?involved=cyclist`)
+test.each([
+  [
+    'gives a small year at least one square',
+    [1, 0, 300],
+    ['2023 🟦 1', '2024 0', '2025 🟦🟦🟦🟦🟦🟦 300'],
+  ],
+  [
+    'draws one square per Crash when they fit',
+    [0, 2, 3],
+    ['2023 0', '2024 🟦🟦 2', '2025 🟦🟦🟦 3'],
+  ],
+])('a Location %s', (_, byYear, rows) => {
+  const { text } = makeShare({
+    byYear: Uint32Array.from(byYear),
+    filters: DEFAULT_FILTERS,
+    place: { municipality: 'Vancouver', name: 'Yew St and W 38th Ave' },
+    query: '?place=49.237362,-123.158435',
+    years: [2023, 2024, 2025],
+  })
+  expect(text.split('\n\n')[1]).toBe(rows.join('\n'))
 })
 
-test('shares the map for chosen years, naming them', () => {
-  expect(
-    makeShare({
-      byYear: Uint32Array.of(2, 3),
-      filters: { ...DEFAULT_FILTERS, years: [2025] },
-      query: '?year=2025',
-      years: [2024, 2025],
-    }).text,
-  ).toBe(`BC Crash Map
-3 crashes on the map in 2025
+test('shares the site name, tagline and plain link without a Location', () => {
+  expect(makeShare()).toEqual({
+    link: 'https://crashes.logankuzyk.com/',
+    text: `BC Crash Map
+Explore five years of crashes reported to ICBC, corner by corner.
 
-https://crashes.logankuzyk.com/?year=2025
-
-Look up an intersection you know.`)
-})
-
-test('shares the site with an invitation and one square per Crash when those squares fit', () => {
-  expect(
-    makeShare({
-      byYear: Uint32Array.of(2, 3),
-      filters: DEFAULT_FILTERS,
-      query: '',
-      years: [2024, 2025],
-    }).text,
-  ).toBe(`BC Crash Map
-5 crashes on the map, 2024–2025
-
-2024 🟦🟦 2
-2025 🟦🟦🟦 3
-
-https://crashes.logankuzyk.com/
-
-Look up an intersection you know.`)
+https://crashes.logankuzyk.com/`,
+  })
 })
 
 test.each([

@@ -223,7 +223,7 @@ export class CrashMap {
 
   /** The map's part of a link. Its position is left out while nothing has moved the map and no
    * Location is `open`, and after “Use my location” while the map is near the visitor. */
-  linkView(open = false): Pick<View, 'flat' | 'position' | 'tilt' | 'turn'> {
+  linkView(open: boolean): Pick<View, 'flat' | 'position' | 'tilt' | 'turn'> {
     const atStart = !open && this.camera() === this.startedAt
     return {
       flat: this.view.isFlat(),

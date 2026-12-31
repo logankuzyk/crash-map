@@ -9,10 +9,10 @@ const SITE = 'https://crashes.logankuzyk.com/'
 const WIDEST = 6
 const number = new Intl.NumberFormat('en-CA')
 
-interface ShareView {
+interface ShareLocation {
   byYear: Uint32Array
   filters: FilterState
-  place?: { municipality: string; name: string }
+  place: { municipality: string; name: string }
   query: string
   years: readonly number[]
 }
@@ -40,39 +40,31 @@ function yearRows(chosen: { count: number; year: number }[]) {
     .join('\n')
 }
 
-export function makeShare({ byYear, filters, place, query, years }: ShareView) {
+export function makeShare(location?: ShareLocation) {
+  if (!location) return { link: SITE, text: `${site.name}\n${site.tagline}\n\n${SITE}` }
+
+  const { byYear, filters, place, query, years } = location
   const chosen = years
     .map((year, i) => ({ count: byYear[i]!, year }))
     .filter(({ year }) => !filters.years.length || filters.years.includes(year))
   const total = chosen.reduce((sum, { count }) => sum + count, 0)
   const few = total < ENOUGH_FOR_GRAPH
   // A quiet Location names the years it has Crashes in, unless it has none at all.
-  const quiet = place && few && total > 0
+  const quiet = few && total > 0
   const listed = quiet
     ? chosen.filter(({ count }) => count).map(({ year }) => year)
     : chosen.map(({ year }) => year)
   const names = filterNames(filters)
-  const named = { filters: names.join(', ') }
-  // Years are named in the line, so choosing them alone still shares the map.
-  const filtered = names.length > 0
-  let title = site.name
-  if (place) title = fill(share.place, place)
-  else if (names.length === 1 && !filters.casualtyOnly && !filters.includeParking)
-    title = fill(share.named_filter, { filter: names[0]! })
-  else if (names.length) title = fill(share.filters, named)
-
-  const crashes = fill(total === 1 ? share.one : share.many, { count: number.format(total) })
-  let line = place ? crashes : fill(filtered ? share.across : share.on_map, { crashes })
+  const title = fill(share.place, place)
+  let line = fill(total === 1 ? share.one : share.many, { count: number.format(total) })
   line =
     filters.years.length || quiet
       ? fill(share.in_years, { line, years: yearList(listed) })
       : fill(share.range, { first_year: years[0]!, last_year: years.at(-1)!, line })
-  if (place && names.length) line = fill(share.with_filters, { line, ...named })
+  if (names.length) line = fill(share.with_filters, { filters: names.join(', '), line })
 
   const link = SITE + query
   const rows = !few && chosen.length > 1 ? yearRows(chosen) : ''
-  const text = [[title, line].join('\n'), rows, link, !place && !filtered ? share.invite : '']
-    .filter(Boolean)
-    .join('\n\n')
+  const text = [[title, line].join('\n'), rows, link].filter(Boolean).join('\n\n')
   return { link, text }
 }

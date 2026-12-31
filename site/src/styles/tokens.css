@@ -11,6 +11,13 @@
   --frost: #88c0d0;
   --border-dim: color-mix(in srgb, var(--snow) 10%, transparent);
 
+  --surface-fill: var(--obsidian);
+  --control-fill: var(--carbon);
+  --control-border: color-mix(in srgb, var(--glacier), var(--glacier-medium));
+  --chosen-fill: var(--frost);
+  --chosen-text: var(--obsidian);
+  --control-hover: color-mix(in srgb, var(--chosen-fill) 10%, var(--control-fill));
+
   --location-lines-background: color-mix(in srgb, var(--frost) 13%, var(--obsidian));
   --location-lines-border: color-mix(in srgb, var(--frost) 28%, transparent);
   --location-lines-icon: var(--frost);
@@ -26,6 +33,7 @@
   --aurora-yellow: #ebcb8b;
   --aurora-green: #a3be8c;
   --aurora-purple: #b48ead;
+  --location-dot: var(--aurora-orange);
 
   --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
@@ -64,6 +72,5 @@
   --location-lines-background: color-mix(in srgb, var(--frost) 10%, var(--obsidian));
   --location-lines-border: color-mix(in srgb, var(--frost) 35%, var(--obsidian));
   --graph-bar: #54749c;
-  --aurora-orange: #a94026;
-  --aurora-red: #a63c4c;
+  --location-dot: var(--aurora-red);
 }

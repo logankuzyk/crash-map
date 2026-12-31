@@ -19,6 +19,7 @@ import { FilterControls } from './filter-controls'
 import { activeFilterCount, filterKey, type FilterState, sameFilters } from './filters'
 import { Leaving } from './leaving'
 import { linked } from './linked'
+import type { Coordinates } from './links'
 import {
   heardLine,
   type LocationCount,
@@ -102,6 +103,7 @@ function LocationLines({ children }: { children: ReactNode }) {
 /** A chosen Location, shown in the count's place. */
 export interface ChosenLocation {
   close: () => void
+  coordinates: Coordinates
   count: LocationCount
   /** The names file didn't load. */
   failed: boolean
@@ -280,7 +282,25 @@ export function Menu({
     </div>
   )
   const share = sharing && shown !== undefined && (!location || location.name) && (
-    <Share kind={location ? 'location' : filtered ? 'view' : 'site'} make={sharing} phone={phone} />
+    <Share kind={location ? 'location' : 'site'} make={sharing} phone={phone} />
+  )
+  const streetView = location && (
+    <Leaving className="street-view-row" to={toCount}>
+      <Button
+        className="street-view"
+        render={
+          <a
+            href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${encodeURIComponent(
+              `${location.coordinates.latitude},${location.coordinates.longitude}`,
+            )}`}
+            rel="noreferrer"
+            target="_blank"
+          >
+            {map.details.street_view}
+          </a>
+        }
+      />
+    </Leaving>
   )
   const place = location && (
     <Leaving className="place" to={toCount}>
@@ -323,6 +343,7 @@ export function Menu({
   const hidden = location?.count.hidden
   const details = location ? (
     <>
+      {streetView}
       {(rank || standout) && (
         <LocationLines>
           {rank && <p>{rank}</p>}

@@ -64,6 +64,7 @@ const menu = {
 
 const location: ChosenLocation = {
   close: () => {},
+  coordinates: { latitude: 49.248, longitude: -123.015 },
   count: {
     hidden: { action: 'Show it', line: 'One hidden.' },
     line: '0 crashes here match your filters',
@@ -96,6 +97,18 @@ test('Location details take the place of the count in view and its notes', () =>
   expect(html).not.toContain('across BC')
   expect(html).not.toContain(words.map.outside)
   expect(html).not.toContain(words.map.parking)
+})
+
+test('a chosen Location links to Street View in a new tab without a referrer', () => {
+  const html = renderToStaticMarkup(
+    <Menu {...menu} filters={DEFAULT_FILTERS} folded={false} location={location} />,
+  )
+  const link = html.match(/<a\b[^>]*>View on Google Street View<\/a>/)?.[0]
+  expect(link).toContain(
+    'href="https://www.google.com/maps/@?api=1&amp;map_action=pano&amp;viewpoint=49.248%2C-123.015"',
+  )
+  expect(link).toContain('target="_blank"')
+  expect(link).toMatch(/rel="[^"]*\bnoreferrer\b[^"]*"/)
 })
 
 test('the details show their name once it loads, or say it failed', () => {
