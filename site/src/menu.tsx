@@ -280,7 +280,7 @@ export function Menu({
     </div>
   )
   const share = sharing && shown !== undefined && (!location || location.name) && (
-    <Share kind={location ? 'location' : filtered ? 'view' : 'site'} make={sharing} phone={phone} />
+    <Share kind={location ? 'location' : 'site'} make={sharing} phone={phone} />
   )
   const place = location && (
     <Leaving className="place" to={toCount}>

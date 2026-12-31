@@ -39,53 +39,14 @@ test('shares a quiet Location by naming only the years with Crashes', () => {
 https://crashes.logankuzyk.com/?place=49.237362,-123.158435`)
 })
 
-test('shares the filtered total across BC and scales up a nonzero year to at least one square', () => {
-  expect(
-    makeShare({
-      byYear: Uint32Array.of(1, 0, 10_717),
-      filters: { ...DEFAULT_FILTERS, involved: ['cyclist'] },
-      query: '?involved=cyclist',
-      years: [2023, 2024, 2025],
-    }).text,
-  ).toBe(`Cyclist crashes
-10,718 crashes across BC, 2023–2025
+test('shares the site name, tagline and plain link without a Location', () => {
+  expect(makeShare()).toEqual({
+    link: 'https://crashes.logankuzyk.com/',
+    text: `BC Crash Map
+Explore five years of crashes reported to ICBC, corner by corner.
 
-2023 🟦 1
-2024 0
-2025 🟦🟦🟦🟦🟦🟦 10,717
-
-https://crashes.logankuzyk.com/?involved=cyclist`)
-})
-
-test('shares the map for chosen years, naming them', () => {
-  expect(
-    makeShare({
-      byYear: Uint32Array.of(2, 3),
-      filters: { ...DEFAULT_FILTERS, years: [2025] },
-      query: '?year=2025',
-      years: [2024, 2025],
-    }).text,
-  ).toBe(`BC Crash Map
-3 crashes on the map in 2025
-
-https://crashes.logankuzyk.com/?year=2025`)
-})
-
-test('shares the site with one square per Crash when those squares fit', () => {
-  expect(
-    makeShare({
-      byYear: Uint32Array.of(2, 3),
-      filters: DEFAULT_FILTERS,
-      query: '',
-      years: [2024, 2025],
-    }).text,
-  ).toBe(`BC Crash Map
-5 crashes on the map, 2024–2025
-
-2024 🟦🟦 2
-2025 🟦🟦🟦 3
-
-https://crashes.logankuzyk.com/`)
+https://crashes.logankuzyk.com/`,
+  })
 })
 
 test.each([
