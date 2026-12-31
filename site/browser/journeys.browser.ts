@@ -259,6 +259,23 @@ test('ranks Locations before names arrive, retries names, and opens a row', asyn
   await expect(ranking).toBeHidden()
 })
 
+test('lists Locations with one Crash', async ({ isMobile, page }) => {
+  test.skip(isMobile, 'The list is the same in the sheet.')
+  await page.route(/crashes.*\.gz/, async (route) => {
+    const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
+    const { counts, firstGroup } = await readCrashes(bytes.buffer)
+    counts.fill(0)
+    // One Location with three Crashes, and six with one.
+    for (let i = 4; i <= 10; i++) counts[firstGroup[i]!] = i === 4 ? 3 : 1
+    await route.fulfill({ body: Buffer.from(bytes) })
+  })
+  await page.goto('/?at=49.132,-123.234561,12&flat=1')
+  const ranking = page.getByRole('region', { name: map.ranked.title })
+  await expect(ranking.locator('.ranked-count')).toHaveText(['3', '1', '1', '1', '1'])
+  await expect(ranking.getByText(fill(map.ranked.tied_single, { count: 2 }))).toBeVisible()
+  await expect(ranking.getByRole('button', { name: /: 1 crash$/ })).toHaveCount(4)
+})
+
 test('searches for a Location, then closes it', async ({ page }) => {
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()
@@ -1098,4 +1115,20 @@ test('the message about finding you leaves the theme button clear', async ({ isM
   await page.getByRole('button', { name: map.use_light }).click({ timeout: 2_000 })
   await expect(message).toBeVisible()
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+})
+
+test('the dot where you are lies on the map as it tilts', async ({ context, page }) => {
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 49.123451, longitude: -123.234561 })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  await page.getByRole('button', { name: words.location.use }).click()
+  const dot = page.getByRole('img', { name: words.location.here })
+  const squash = async () => {
+    const { height, width } = (await dot.boundingBox())!
+    return height / width
+  }
+  await expect.poll(squash).toBeLessThan(0.9)
+  await page.getByRole('radio', { name: map.flat }).click()
+  await expect.poll(squash).toBeCloseTo(1, 1)
 })
