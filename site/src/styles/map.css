@@ -348,7 +348,6 @@ html {
     bottom: auto;
     width: 300px;
     max-height: calc(100% - 2 * var(--panel-gap));
-    background: color-mix(in srgb, var(--carbon) 94%, transparent);
   }
 }
 .count {

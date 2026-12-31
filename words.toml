@@ -378,7 +378,6 @@ in_years = "{line} in {years}"
 named_filter = "{filter} crashes"
 with_filters = "{line} ({filters})"
 place = "{name}, {municipality}"
-invite = "Look up an intersection you know."
 
 
 [municipality_rank]

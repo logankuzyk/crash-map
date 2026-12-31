@@ -91,6 +91,28 @@ test('the desktop panel floats clear of the map controls and folds in place', as
   expect(await searchBox.boundingBox()).toMatchObject({ x, y })
 })
 
+test('the desktop panel keeps its background when folded in either theme', async ({
+  isMobile,
+  page,
+}) => {
+  test.skip(isMobile)
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await test.step(colorScheme, async () => {
+      await page.emulateMedia({ colorScheme })
+      await page.goto('/')
+      const panel = page.getByRole('complementary')
+      const foldButton = panel.getByRole('button', { name: map.fold })
+      await expect(foldButton).toBeVisible()
+      const background = await panel.evaluate(
+        (element) => getComputedStyle(element).backgroundColor,
+      )
+      await foldButton.click()
+      await expect(panel.getByRole('button', { name: map.open })).toBeVisible()
+      await expect(panel).toHaveCSS('background-color', background)
+    })
+  }
+})
+
 test('opens the map, filters it and resets', async ({ isMobile, page }) => {
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()
@@ -763,7 +785,7 @@ test('uses native sharing on a phone and offers the preview if native sharing fa
   await expect(preview).toBeHidden()
   await trigger.click()
   await expect(preview).toBeVisible()
-  await expect(preview).toContainText(words.share.invite)
+  await expect(preview.locator('.share-text')).toHaveText(/https:\/\/crashes\.logankuzyk\.com\/$/)
 })
 
 test('dragging across the shared text leaves the sheet still', async ({ isMobile, page }) => {
