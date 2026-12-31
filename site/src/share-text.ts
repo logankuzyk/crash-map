@@ -71,8 +71,6 @@ export function makeShare({ byYear, filters, place, query, years }: ShareView) {
 
   const link = SITE + query
   const rows = !few && chosen.length > 1 ? yearRows(chosen) : ''
-  const text = [[title, line].join('\n'), rows, link, !place && !filtered ? share.invite : '']
-    .filter(Boolean)
-    .join('\n\n')
+  const text = [[title, line].join('\n'), rows, link].filter(Boolean).join('\n\n')
   return { link, text }
 }

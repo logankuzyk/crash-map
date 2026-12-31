@@ -68,12 +68,10 @@ test('shares the map for chosen years, naming them', () => {
   ).toBe(`BC Crash Map
 3 crashes on the map in 2025
 
-https://crashes.logankuzyk.com/?year=2025
-
-Look up an intersection you know.`)
+https://crashes.logankuzyk.com/?year=2025`)
 })
 
-test('shares the site with an invitation and one square per Crash when those squares fit', () => {
+test('shares the site with one square per Crash when those squares fit', () => {
   expect(
     makeShare({
       byYear: Uint32Array.of(2, 3),
@@ -87,9 +85,7 @@ test('shares the site with an invitation and one square per Crash when those squ
 2024 🟦🟦 2
 2025 🟦🟦🟦 3
 
-https://crashes.logankuzyk.com/
-
-Look up an intersection you know.`)
+https://crashes.logankuzyk.com/`)
 })
 
 test.each([

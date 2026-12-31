@@ -767,7 +767,7 @@ test('uses native sharing on a phone and offers the preview if native sharing fa
   await expect(preview).toBeHidden()
   await trigger.click()
   await expect(preview).toBeVisible()
-  await expect(preview).toContainText(words.share.invite)
+  await expect(preview.locator('.share-text')).toHaveText(/https:\/\/crashes\.logankuzyk\.com\/$/)
 })
 
 test('dragging across the shared text leaves the sheet still', async ({ isMobile, page }) => {
