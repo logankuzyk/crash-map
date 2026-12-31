@@ -39,6 +39,28 @@ test('shares a quiet Location by naming only the years with Crashes', () => {
 https://crashes.logankuzyk.com/?place=49.237362,-123.158435`)
 })
 
+test.each([
+  [
+    'gives a small year at least one square',
+    [1, 0, 300],
+    ['2023 🟦 1', '2024 0', '2025 🟦🟦🟦🟦🟦🟦 300'],
+  ],
+  [
+    'draws one square per Crash when they fit',
+    [0, 2, 3],
+    ['2023 0', '2024 🟦🟦 2', '2025 🟦🟦🟦 3'],
+  ],
+])('a Location %s', (_, byYear, rows) => {
+  const { text } = makeShare({
+    byYear: Uint32Array.from(byYear),
+    filters: DEFAULT_FILTERS,
+    place: { municipality: 'Vancouver', name: 'Yew St and W 38th Ave' },
+    query: '?place=49.237362,-123.158435',
+    years: [2023, 2024, 2025],
+  })
+  expect(text.split('\n\n')[1]).toBe(rows.join('\n'))
+})
+
 test('shares the site name, tagline and plain link without a Location', () => {
   expect(makeShare()).toEqual({
     link: 'https://crashes.logankuzyk.com/',
