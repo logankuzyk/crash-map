@@ -65,37 +65,97 @@ async function expectAccessible(page: Page) {
   expect(violations.map(({ help, id, nodes }) => ({ at: nodes[0]!.target, help, id }))).toEqual([])
 }
 
-test('the desktop panel floats clear of the map controls and folds in place', async ({
-  isMobile,
-  page,
-}) => {
+test('the desktop panel meets the window edges and folds in place', async ({ isMobile, page }) => {
   test.skip(isMobile)
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()
   const panel = page.getByRole('complementary')
+  const key = page.locator('.colour-key')
+  const credit = page.locator('.attribution')
+  const controls = page.locator('.map-controls')
+  const heading = panel.getByRole('heading', { name: words.site.name })
+  const searchBox = page.getByRole('combobox')
+  const fold = panel.getByRole('button', { name: map.fold })
+  const open = panel.getByRole('button', { name: map.open })
   for (const [width, size] of [
     [761, 360],
-    [1024, 360],
+    [1280, 1280 / 3],
     [1440, 480],
     [1920, 640],
     [2560, 640],
   ] as const) {
-    await page.setViewportSize({ height: 860, width })
-    await expect.poll(() => panel.boundingBox()).toEqual({ height: 828, width: size, x: 16, y: 16 })
-    await expect(page.locator('.colour-key')).toHaveCSS('left', `${size + 26}px`)
-    for (const selector of ['.attribution', '.map-controls']) {
-      await expect
-        .poll(async () => (await page.locator(selector).boundingBox())?.x)
-        .toBeGreaterThan(size + 16)
-    }
+    await page.setViewportSize({ height: 800, width })
+    const panelWidth = (await panel.boundingBox())!.width
+    expect(panelWidth).toBeCloseTo(size, 1)
+    await expect
+      .poll(() => panel.boundingBox())
+      .toEqual({
+        height: 800,
+        width: panelWidth,
+        x: 0,
+        y: 0,
+      })
+    await expect(panel).toHaveCSS('border-width', '0px 1px 0px 0px')
+    await expect.poll(async () => (await key.boundingBox())!.x - panelWidth).toBeCloseTo(10, 1)
+    expect((await controls.boundingBox())!.x).toBeGreaterThan(panelWidth)
+
+    const headingPosition = (await heading.boundingBox())!
+    const searchPosition = (await searchBox.boundingBox())!
+    await fold.click()
+    await expect(open).toBeVisible()
+    const folded = (await panel.boundingBox())!
+    expect(folded).toMatchObject({ width: 300, x: 0, y: 0 })
+    expect(folded.height).toBeLessThan(800)
+    await expect(panel).toHaveCSS('border-width', '0px 1px 1px 0px')
+    expect(await heading.boundingBox()).toMatchObject({
+      x: headingPosition.x,
+      y: headingPosition.y,
+    })
+    expect(await searchBox.boundingBox()).toMatchObject({
+      x: searchPosition.x,
+      y: searchPosition.y,
+    })
+    await expect.poll(async () => (await key.boundingBox())!.x - folded.width).toBeCloseTo(10, 1)
+    const foldedCredit = (await credit.boundingBox())!.x
+    expect(foldedCredit).toBeGreaterThanOrEqual(folded.width + 210)
+    if (width === 761) expect(foldedCredit).toBe(folded.width + 210)
+
+    await open.click()
+    await expect(fold).toBeVisible()
+    expect(await heading.boundingBox()).toEqual(headingPosition)
+    expect(await searchBox.boundingBox()).toEqual(searchPosition)
+    const openCredit = (await credit.boundingBox())!.x
+    expect(openCredit).toBeGreaterThanOrEqual(panelWidth + 210)
+    if (width === 761) expect(openCredit).toBe(panelWidth + 210)
   }
-  const searchBox = page.getByRole('combobox')
-  const { x, y } = (await searchBox.boundingBox())!
-  await page.getByRole('button', { name: map.fold }).click()
-  await expect(searchBox).toBeVisible()
-  expect(await searchBox.boundingBox()).toMatchObject({ x, y })
-  await page.getByRole('button', { name: map.open }).click()
-  expect(await searchBox.boundingBox()).toMatchObject({ x, y })
+})
+
+test('the desktop title and tagline stay put when the map starts', async ({ isMobile, page }) => {
+  test.skip(isMobile)
+  let start = () => {}
+  const held = new Promise<void>((resolve) => (start = resolve))
+  await page.route(/\/assets\/.+\.js$/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.goto('/', { waitUntil: 'commit' })
+  const title = page.getByRole('heading', { name: words.site.name })
+  const tagline = page.getByText(words.site.tagline, { exact: true })
+  try {
+    await expect(title).toBeVisible()
+    await expect(tagline).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const titleAt = (await title.boundingBox())!
+    const taglineAt = (await tagline.boundingBox())!
+    expect(titleAt).toMatchObject({ x: 16, y: 14 })
+
+    start()
+    await expect(loaded(page)).toBeVisible()
+    expect(await title.boundingBox()).toMatchObject({ x: titleAt.x, y: titleAt.y })
+    expect(await tagline.boundingBox()).toEqual(taglineAt)
+  } finally {
+    start()
+  }
 })
 
 test('the desktop panel keeps its background when folded in either theme', async ({
@@ -107,6 +167,8 @@ test('the desktop panel keeps its background when folded in either theme', async
     await test.step(colorScheme, async () => {
       await page.emulateMedia({ colorScheme })
       await page.goto('/')
+      await expect(loaded(page)).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme)
       const panel = page.getByRole('complementary')
       const foldButton = panel.getByRole('button', { name: map.fold })
       await expect(foldButton).toBeVisible()
@@ -255,7 +317,8 @@ test('ranks Locations before names arrive, retries names, and opens a row', asyn
     await second.focus()
     const canvas = page.locator('.maplibregl-canvas')
     const box = (await canvas.boundingBox())!
-    await page.mouse.move((box.width + 360 + 16) / 2, box.height / 2)
+    const panel = (await page.getByRole('complementary').boundingBox())!
+    await page.mouse.move((box.width + panel.x + panel.width) / 2, box.height / 2)
     await page.mouse.wheel(0, -500)
     await expect(second).not.toHaveAttribute('aria-label', before!)
     await expect(second).toBeFocused()
@@ -522,14 +585,14 @@ test('opens a link, and picks its Location on the map', async ({ isMobile, page 
   if (!isMobile) {
     await page.setViewportSize({ height: 860, width: 1920 })
     await expect(page.locator('.maplibregl-canvas')).toHaveCSS('width', '1920px')
-    await expect(page.locator('.colour-key')).toHaveCSS('left', '666px')
+    await expect(page.locator('.colour-key')).toHaveCSS('left', '650px')
     // Folding uncovers more map. It doesn't move it.
     await page.getByRole('button', { name: map.fold }).click()
-    await expect(page.locator('.colour-key')).toHaveCSS('left', '326px')
+    await expect(page.locator('.colour-key')).toHaveCSS('left', '310px')
   }
   const { height, width } = page.viewportSize()!
   const sheet = isMobile && (await page.getByRole('dialog', { name: map.sheet }).boundingBox())
-  await page.mouse.click(sheet ? width / 2 : (width + 656) / 2, sheet ? sheet.y / 2 : height / 2)
+  await page.mouse.click(sheet ? width / 2 : (width + 640) / 2, sheet ? sheet.y / 2 : height / 2)
   await expect(heading).toBeVisible()
 })
 
@@ -581,7 +644,7 @@ test('keeps the map still when the panel folds before the crashes arrive', async
   await expect(loaded(page)).toBeVisible()
   // The count comes just before the lights do.
   await expect(async () => {
-    await page.mouse.click((1920 + 656) / 2 - (1920 - 1200) / 2, 430)
+    await page.mouse.click((1920 + 640) / 2 - (1920 - 1200) / 2, 430)
     await expect(page.getByRole('heading', { name: place.name })).toBeVisible({ timeout: 500 })
   }).toPass({ timeout: 5000 })
 })
@@ -642,7 +705,7 @@ test('an old wide link stops at BC and stays there through a drag and resize', a
   await expect(loaded(page)).toBeVisible()
   const position = () => new URL(page.url()).searchParams.get('at')
   const zoom = () => Number(position()?.split(',')[2])
-  await expect.poll(zoom).toBe(isMobile ? 3.37 : 4.51)
+  await expect.poll(zoom).toBe(isMobile ? 3.37 : 4.54)
   const at = position()
   const { height, width } = page.viewportSize()!
   await page.mouse.move(width * 0.8, height / 2)
@@ -658,11 +721,11 @@ test('an old wide link stops at BC and stays there through a drag and resize', a
   if (isMobile) {
     await expect.poll(zoom).toBeCloseTo(2.8, 1)
   } else {
-    await expect.poll(zoom).toBe(5.12)
+    await expect.poll(zoom).toBe(5.14)
     await page.getByRole('button', { name: map.fold }).click()
-    await expect.poll(zoom).toBeGreaterThan(5.12)
+    await expect.poll(zoom).toBeGreaterThan(5.14)
     await page.getByRole('button', { name: map.open }).click()
-    await expect.poll(zoom).toBe(5.12)
+    await expect.poll(zoom).toBe(5.14)
   }
 })
 
@@ -671,7 +734,7 @@ test('a BC Highlight fits the province after a close-up', async ({ isMobile, pag
   await expect(loaded(page)).toBeVisible()
   await page.getByRole('combobox').click()
   await page.getByRole('option', { name: /Animal crashes in BC/ }).click()
-  await expect(page).toHaveURL(isMobile ? /at=[^&]+,-126\.565,3\.37/ : /at=[^&]+,-126\.565,4\.51/)
+  await expect(page).toHaveURL(isMobile ? /at=[^&]+,-126\.565,3\.37/ : /at=[^&]+,-126\.565,4\.54/)
 })
 
 function at(page: Page) {
