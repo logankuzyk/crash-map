@@ -285,7 +285,7 @@ export function Menu({
     <Share kind={location ? 'location' : 'site'} make={sharing} phone={phone} />
   )
   const streetView = location && (
-    <div className="street-view-row">
+    <Leaving className="street-view-row" to={toCount}>
       <Button
         className="street-view"
         render={
@@ -300,7 +300,7 @@ export function Menu({
           </a>
         }
       />
-    </div>
+    </Leaving>
   )
   const place = location && (
     <Leaving className="place" to={toCount}>

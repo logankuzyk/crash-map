@@ -355,6 +355,11 @@ test('opens Street View for an Intersection and a Block from the keyboard', asyn
     expect(googleRequests).toEqual([href])
     googleRequests.length = 0
     await popup.close()
+
+    await streetView.focus()
+    await page.keyboard.press('Escape')
+    await expect(streetView).toHaveCount(0)
+    await expect(page.locator('.count')).toBeFocused()
   }
 })
 
