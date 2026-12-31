@@ -11,6 +11,12 @@ import { readWords } from '../words-file.ts'
 const words = readWords()
 const { filters, map, search } = words
 
+const siteLink = 'https://crashes.logankuzyk.com/'
+const siteShareText = `BC Crash Map
+Explore five years of crashes reported to ICBC, corner by corner.
+
+${siteLink}`
+
 // A Location in the made-up fixture.
 const place = { at: '49.123451,-123.234561', name: 'SE 28th Ave and Kite Lane' }
 
@@ -793,16 +799,16 @@ test('uses native sharing on a phone and offers the preview if native sharing fa
       },
     })
   })
-  await page.goto('/')
-  const trigger = page.getByRole('button', { name: words.share.site })
+  await page.goto('/?involved=cyclist')
+  const trigger = page.getByRole('button', { name: 'Share this map' })
   const preview = page.getByRole('dialog', { name: words.share.site })
   await trigger.click()
-  await expect(page.locator('body')).toHaveAttribute('data-shared', /BC Crash Map/)
+  await expect(page.locator('body')).toHaveAttribute('data-shared', siteShareText)
   await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await expect(preview).toBeHidden()
   await trigger.click()
   await expect(preview).toBeVisible()
-  await expect(preview.locator('.share-text')).toHaveText(/https:\/\/crashes\.logankuzyk\.com\/$/)
+  expect(await preview.locator('.share-text').textContent()).toBe(siteShareText)
 })
 
 test('dragging across the shared text leaves the sheet still', async ({ isMobile, page }) => {
@@ -823,35 +829,39 @@ test('dragging across the shared text leaves the sheet still', async ({ isMobile
   await page.mouse.move(x + width / 2, y + 20, { steps: 8 })
   expect((await sheet.boundingBox())!.y).toBe(top)
   await page.mouse.up()
-  expect(await page.evaluate(() => getSelection()?.toString())).toContain('crashes on the map')
+  expect(await page.evaluate(() => getSelection()?.toString())).toContain(
+    'crashes reported to ICBC',
+  )
 })
 
-test('copies either the full share or only the link', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'share', { value: undefined })
-    Object.defineProperty(navigator, 'clipboard', {
-      value: {
-        writeText: async (text: string) => {
-          document.body.dataset.copied = text
+for (const involved of ['', '&involved=cyclist']) {
+  test(`copies the generic share and plain link ${involved ? 'with' : 'without'} filters`, async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'share', { value: undefined })
+      Object.defineProperty(navigator, 'clipboard', {
+        value: {
+          writeText: async (text: string) => {
+            document.body.dataset.copied = text
+          },
         },
-      },
+      })
     })
+    await page.goto(`/?at=${place.at},16${involved}`)
+    await page.getByRole('button', { name: 'Share this map' }).click()
+    const preview = page.getByRole('dialog', { name: 'Share this map' })
+    await expect(preview.getByRole('heading', { name: 'Share this map' })).toBeVisible()
+    expect(await preview.locator('.share-text').textContent()).toBe(siteShareText)
+    await preview.getByRole('button', { exact: true, name: words.share.copy }).click()
+    await expect(preview.getByRole('status')).toHaveText(words.share.copied)
+    await expect(page.locator('body')).toHaveAttribute('data-copied', siteShareText)
+    await preview.getByRole('button', { name: words.share.copy_link }).click()
+    await expect(preview.getByRole('status')).toHaveText(words.share.link_copied)
+    await expect(page.locator('body')).toHaveAttribute('data-copied', siteLink)
+    if (involved) await expect(page).toHaveURL(/[?&]involved=cyclist(?:&|$)/)
   })
-  await page.goto('/?involved=cyclist')
-  await page.getByRole('button', { name: words.share.view }).click()
-  const preview = page.getByRole('dialog', { name: words.share.view })
-  await preview.getByRole('button', { exact: true, name: words.share.copy }).click()
-  await expect(preview.getByRole('status')).toHaveText(words.share.copied)
-  await expect(page.locator('body')).toHaveAttribute('data-copied', /^Cyclist crashes\n/)
-  await preview.getByRole('button', { name: words.share.copy_link }).click()
-  await expect(preview.getByRole('status')).toHaveText(words.share.link_copied)
-  await expect(page.locator('body')).toHaveAttribute(
-    'data-copied',
-    'https://crashes.logankuzyk.com/?involved=cyclist',
-  )
-  await page.goto(new URL((await page.locator('body').getAttribute('data-copied'))!).search)
-  await expect(page.getByRole('button', { name: words.share.view })).toBeVisible()
-})
+}
 
 test('follows the device live until the visitor chooses a theme', async ({ errors, page }) => {
   await page.emulateMedia({ colorScheme: 'light' })

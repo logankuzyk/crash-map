@@ -16,7 +16,7 @@ export function Share({
   make,
   phone,
 }: {
-  kind: 'location' | 'site' | 'view'
+  kind: 'location' | 'site'
   make: Sharing
   phone: boolean
 }) {
