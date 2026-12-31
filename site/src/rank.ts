@@ -13,7 +13,7 @@ const LIMIT = 5
 
 export function rankLocations(locations: Uint32Array, counts: Uint32Array): Ranking {
   const best: Omit<RankedLocation, 'rank'>[] = []
-  let cutoff = 2
+  let cutoff = 1
   let tied = 0
   for (const location of locations) {
     const count = counts[location]!

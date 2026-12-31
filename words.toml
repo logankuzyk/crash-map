@@ -164,7 +164,10 @@ highest = "{count}+"
 title = "Most crashes in view"
 tied = "{count} more with {crashes} crashes each."
 tied_one = "1 more with {crashes} crashes."
+tied_single = "{count} more with 1 crash each."
+tied_one_single = "1 more with 1 crash."
 row = "{name}, {municipality}: {count} crashes"
+row_one = "{name}, {municipality}: 1 crash"
 loading = "Loading names…"
 
 # ─── Filters ────────────────────────────────────────────────────────────────
