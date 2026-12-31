@@ -1359,3 +1359,207 @@ test('the current location dot and compass use their Nord colours in both themes
     })
   }
 })
+
+test('surfaces and controls keep their fills and contrast in both themes', async ({
+  isMobile,
+  page,
+}) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'share', { value: undefined })
+    Object.defineProperty(navigator.geolocation, 'getCurrentPosition', {
+      value: (_success: PositionCallback, failure: PositionErrorCallback) =>
+        failure({
+          code: 1,
+        } as GeolocationPositionError),
+    })
+  })
+
+  for (const theme of ['dark', 'light'] as const) {
+    await test.step(theme, async () => {
+      await page.emulateMedia({ colorScheme: theme })
+      await page.goto(`/?at=${place.at},16&turn=25&place=${place.at}&involved=pedestrian`)
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+      await expect(page.getByRole('heading', { name: place.name })).toBeVisible()
+      const palette =
+        theme === 'dark'
+          ? {
+              border: [123, 128, 138],
+              chosen: [136, 192, 208],
+              control: [18, 21, 28],
+              hover: [30, 38, 46],
+              surface: [5, 7, 10],
+            }
+          : {
+              border: [91, 103, 123],
+              chosen: [52, 91, 136],
+              control: [248, 249, 251],
+              hover: [228, 233, 240],
+              surface: [236, 239, 244],
+            }
+
+      type Sample = {
+        border?: boolean
+        fill: 'chosen' | 'control' | 'surface'
+        hover?: boolean
+        selector: string
+        track?: boolean
+      }
+
+      async function check(widgets: Sample[]) {
+        for (const { border, fill, hover, selector, track } of widgets) {
+          const widget = page.locator(selector).first()
+          await expect(widget).toBeVisible()
+          const read = () =>
+            widget.evaluate((element, track) => {
+              const canvas = document.createElement('canvas')
+              canvas.width = canvas.height = 1
+              const context = canvas.getContext('2d', { willReadFrequently: true })!
+              const pixel = (css: string) => {
+                context.clearRect(0, 0, 1, 1)
+                context.fillStyle = css
+                context.fillRect(0, 0, 1, 1)
+                return Array.from(context.getImageData(0, 0, 1, 1).data)
+              }
+              const styles = getComputedStyle(element, track ? '::before' : null)
+              const text = track
+                ? getComputedStyle(element.querySelector('[data-slot="switch-thumb"]')!)
+                    .backgroundColor
+                : styles.color
+              return {
+                background: pixel(styles.backgroundColor),
+                edge: pixel(styles.borderTopColor),
+                text: pixel(text).slice(0, 3),
+                width: styles.borderTopWidth,
+              }
+            }, !!track)
+          const checkColour = async (background: number[]) => {
+            const actual = await read()
+            expect(actual.background, selector).toEqual([...background, 255])
+            expect(
+              contrast(actual.text, actual.background.slice(0, 3)),
+              selector,
+            ).toBeGreaterThanOrEqual(track ? 3 : 4.5)
+            if (fill === 'chosen') expect(actual.text, selector).toEqual(palette.surface)
+            if (border) {
+              expect(actual.width, selector).toBe('1px')
+              expect(actual.edge, selector).toEqual([...palette.border, 255])
+              expect(
+                contrast(actual.edge.slice(0, 3), palette.surface),
+                selector,
+              ).toBeGreaterThanOrEqual(4.6)
+              expect(
+                contrast(actual.edge.slice(0, 3), palette.control),
+                selector,
+              ).toBeGreaterThanOrEqual(4.6)
+              if (fill !== 'chosen') {
+                expect(
+                  contrast(actual.edge.slice(0, 3), actual.background.slice(0, 3)),
+                  selector,
+                ).toBeGreaterThanOrEqual(3)
+              }
+            }
+          }
+          await checkColour(palette[fill])
+          if (hover && !isMobile) {
+            await widget.hover()
+            await checkColour(fill === 'chosen' ? palette.chosen : palette.hover)
+            await page.mouse.move(0, 0)
+          }
+        }
+      }
+
+      await check([
+        { fill: 'surface', selector: isMobile ? '.sheet' : '.panel' },
+        { fill: 'surface', selector: '.colour-key' },
+        { border: true, fill: 'control', hover: true, selector: '.search' },
+        { border: true, fill: 'control', hover: true, selector: '.share-button' },
+        { border: true, fill: 'control', hover: true, selector: '.theme-control button' },
+        {
+          border: true,
+          fill: 'control',
+          hover: true,
+          selector: '.map-controls > div:first-child button',
+        },
+        { border: true, fill: 'control', hover: true, selector: `[aria-label="${map.north}"]` },
+        { border: true, fill: 'control', selector: `.map-controls [aria-label="${map.view}"]` },
+        { fill: 'control', hover: true, selector: '.map-controls [data-unchecked]' },
+        { fill: 'chosen', hover: true, selector: '.map-controls [data-checked]' },
+      ])
+      if (isMobile) {
+        await check([{ border: true, fill: 'control', selector: '.filter-button' }])
+        const filters = page.locator('.filter-button')
+        if ((await filters.getAttribute('aria-expanded')) === 'false') await filters.click()
+        await expect(filters).toHaveAttribute('aria-expanded', 'true')
+      }
+
+      await check([
+        { border: true, fill: 'control', selector: '.graph-period' },
+        { fill: 'control', hover: true, selector: '.graph-period [data-unchecked]' },
+        { fill: 'chosen', hover: true, selector: '.graph-period [data-checked]' },
+        { border: true, fill: 'control', hover: true, selector: '.street-view' },
+        {
+          border: true,
+          fill: 'control',
+          hover: true,
+          selector: '.filter-chips button:not([data-pressed])',
+        },
+        { border: true, fill: 'chosen', hover: true, selector: '.filter-chips [data-pressed]' },
+        {
+          border: true,
+          fill: 'control',
+          hover: true,
+          selector: '.filter-switch button',
+          track: true,
+        },
+      ])
+      await page.locator('.filter-switch button').first().click()
+      await check([
+        {
+          border: true,
+          fill: 'chosen',
+          hover: true,
+          selector: '.filter-switch [role="switch"][data-checked]',
+          track: true,
+        },
+      ])
+      await page.keyboard.press('Tab')
+      const selectedPeriod = page.locator('.graph-period [data-checked]')
+      await selectedPeriod.focus()
+      await expect(selectedPeriod).toBeFocused()
+      const focus = await selectedPeriod.evaluate((element) => {
+        const style = getComputedStyle(element)
+        return {
+          color: style.outlineColor.match(/\d+/g)!.map(Number),
+          offset: style.outlineOffset,
+          width: style.outlineWidth,
+        }
+      })
+      expect(focus).toMatchObject({ color: palette.surface, offset: '-2px', width: '2px' })
+      expect(contrast(focus.color, palette.chosen)).toBeGreaterThanOrEqual(3)
+
+      await page.locator('.share-button').click()
+      await check([
+        { border: true, fill: 'surface', selector: '.share-card' },
+        {
+          border: true,
+          fill: 'control',
+          hover: true,
+          selector: '.share-actions button:not([data-main])',
+        },
+        { border: true, fill: 'chosen', hover: true, selector: '.share-actions button[data-main]' },
+      ])
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.share-card')).toBeHidden()
+
+      await page.getByRole('combobox').fill('Kite Lane')
+      await expect(page.getByRole('option', { name: place.name })).toBeVisible()
+      await check([{ border: true, fill: 'surface', selector: '.search-results' }])
+      await page.keyboard.press('Escape')
+
+      await page.getByRole('button', { name: words.location.use }).click()
+      await check([{ border: true, fill: 'surface', selector: '.location-message' }])
+      await check([{ border: true, fill: 'surface', selector: '.map-notice .notice' }])
+    })
+  }
+})

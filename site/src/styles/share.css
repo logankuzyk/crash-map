@@ -8,19 +8,19 @@
   min-width: 44px;
   min-height: 44px;
 
-  .panel & {
-    padding: 4px 12px 4px 10px;
-    border: 1px solid color-mix(in srgb, var(--glacier), var(--glacier-medium));
-    font-size: var(--text-sm);
+  .panel &,
+  .sheet & {
+    background: var(--control-fill);
+    border: 1px solid var(--control-border);
   }
 
-  .panel &:hover {
-    border-color: var(--frost);
+  .panel & {
+    padding: 4px 12px 4px 10px;
+    font-size: var(--text-sm);
   }
 
   .sheet & {
     padding: 0;
-    border: 1px solid var(--glacier-medium);
   }
 }
 
@@ -99,8 +99,8 @@
   box-sizing: border-box;
   width: min(420px, 100vw - 20px);
   padding: 14px 16px 16px;
-  background: var(--carbon);
-  border: 1px solid var(--glacier-medium);
+  background: var(--surface-fill);
+  border: 1px solid var(--control-border);
   color: var(--snow);
   line-height: 1.4;
   z-index: 12;
@@ -122,7 +122,7 @@
 .share-text {
   margin: 0;
   padding: 12px;
-  background: var(--obsidian);
+  background: var(--surface-fill);
   border: 1px solid var(--border-dim);
   font-size: 0.9rem;
   line-height: 1.5;
@@ -142,8 +142,8 @@
   button {
     min-height: 40px;
     padding: 6px 14px;
-    border: 1px solid var(--glacier-medium);
-    background: none;
+    border: 1px solid var(--control-border);
+    background: var(--control-fill);
     color: inherit;
     font: inherit;
     font-size: var(--text-sm);
@@ -151,9 +151,8 @@
   }
 
   button[data-main] {
-    background: var(--frost);
-    border-color: var(--frost);
-    color: var(--obsidian);
+    background: var(--chosen-fill);
+    color: var(--chosen-text);
   }
 
   @media (pointer: coarse) {

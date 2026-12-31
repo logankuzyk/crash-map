@@ -8,8 +8,8 @@
     font: inherit;
     font-size: 1rem;
     color: var(--snow);
-    background: color-mix(in srgb, var(--carbon) 94%, transparent);
-    border: 1px solid var(--glacier-medium);
+    background: var(--control-fill);
+    border: 1px solid var(--control-border);
     width: 100%;
     height: 44px;
     padding: 0 42px 0 14px;
@@ -65,8 +65,8 @@
 }
 .search-results {
   box-sizing: border-box;
-  background: var(--carbon);
-  border: 1px solid var(--border-dim);
+  background: var(--surface-fill);
+  border: 1px solid var(--control-border);
   color: var(--snow);
   width: var(--anchor-width);
   max-height: min(var(--available-height), calc(100dvh - 64px));
