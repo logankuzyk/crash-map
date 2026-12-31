@@ -6,7 +6,7 @@ import { type IControl, type Map as MapLibre, MercatorCoordinate } from 'maplibr
 
 import type { Theme } from '../theme'
 import { CRASH_COLOURS, INK_FLOOR } from './colours'
-import { columns } from './columns'
+import { columnRadius, columns } from './columns'
 import { lightOpacity } from './frost'
 import { coreRadius, FULL, lightData, type locations, nearest, radiusScale } from './lights'
 import { LABELS_START } from './style'
@@ -139,6 +139,7 @@ export function addLights(
 
   function render() {
     const zoom = map.getZoom()
+    const raised = rise()
     const light = theme === 'light'
     const Light = light ? Ink : Glow
     const layers: LayersList = [
@@ -151,7 +152,7 @@ export function addLights(
         filterRange: [-1, distance ?? 1],
         filterSoftRange: [-1, (distance ?? 1) * FULL],
         id: light ? 'ink' : 'lights',
-        opacity: lightOpacity(zoom, theme) * (1 - 0.75 * rise()),
+        opacity: lightOpacity(zoom, theme) * (1 - 0.75 * raised),
         parameters: {
           ...flat,
           blendAlphaDstFactor: 'one',
@@ -171,25 +172,32 @@ export function addLights(
     if (selected !== undefined && points.distance[selected]! <= (distance ?? Infinity)) {
       const i = selected
       const { ring, ringHalo } = CRASH_COLOURS[theme]
+      const lineWidth = light ? 2.5 : 2
+      const haloWidth = 6
+      const radius = coreRadius(counts[i]!, zoom, top) + 6
+      // Leave room for the stroke, its soft edge and a gap outside the column's corners.
+      const clearance = columnRadius(zoom) + (ringHalo ? haloWidth : lineWidth) / 2 + 3
       const outline = new ScatterplotLayer<number, UnderLabels>({
         beforeId: LABELS_START,
         data: [i],
         filled: false,
         getLineColor: ring,
-        getLineWidth: light ? 2.5 : 2,
+        getLineWidth: lineWidth,
         // Use the actual ground depth, without deck.gl pulling the ring forward by layer order.
         getPolygonOffset: () => [0, 0],
         getPosition: [points.positions[2 * i]!, points.positions[2 * i + 1]!],
-        getRadius: coreRadius(counts[i]!, zoom, top) + 6,
+        getRadius: radius + Math.max(0, clearance - radius) * raised,
         id: 'picked',
         lineWidthUnits: 'pixels',
         // The clear-depth layer cleared the background, so only nearer columns hide the ring.
-        parameters: rise() > 0 ? ground : flat,
+        parameters: raised > 0 ? ground : flat,
         radiusUnits: 'pixels',
         stroked: true,
       })
       if (ringHalo) {
-        layers.push(outline.clone({ getLineColor: ringHalo, getLineWidth: 6, id: 'picked-halo' }))
+        layers.push(
+          outline.clone({ getLineColor: ringHalo, getLineWidth: haloWidth, id: 'picked-halo' }),
+        )
       }
       layers.push(outline)
     }

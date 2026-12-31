@@ -640,16 +640,12 @@ async function watchLights(page: Page, query: string, zoom: number, press = fals
     longitudes.fill((lng + (150 * 360) / (512 * 2 ** zoom)) * 1e6).set([lng * 1e6])
     await route.fulfill({ body: Buffer.from(bytes) })
   })
+  await preserveMapPixels(page)
   await page.addInitScript((press) => {
     // deck.gl starts slowly without a graphics card. Slow the page's clock, so most of the
     // opening is still to come.
     const now = performance.now.bind(performance)
     performance.now = () => now() / 3
-    const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
-    // Lets the map's pixels be read at any time.
-    HTMLCanvasElement.prototype.getContext = function (this: unknown, type: string, options) {
-      return getContext.call(this, type, { ...options, preserveDrawingBuffer: true })
-    } as typeof HTMLCanvasElement.prototype.getContext
     const shown: (number | undefined)[] = []
     const dark: number[] = []
     const copy = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
@@ -956,9 +952,14 @@ test('the selection ring is hidden by its column and stays whole on the flat map
   test.skip(isMobile)
   await page.emulateMedia({ colorScheme: 'light' })
   await preserveMapPixels(page)
-  for (const view of ['turn=25&tilt=50', 'flat=1']) {
-    await page.goto(`/?at=${place.at},16&${view}&place=${place.at}`)
-    const heading = page.getByRole('heading', { name: place.name })
+  const oneCrash = { at: '49.1309,-123.234561', name: '10A Rd and W 4th Ave' }
+  for (const [location, zoom, view] of [
+    [place, 16, 'turn=25&tilt=50'],
+    [place, 16, 'flat=1'],
+    [oneCrash, 17, 'tilt=0'],
+  ] as const) {
+    await page.goto(`/?at=${location.at},${zoom}&${view}&place=${location.at}`)
+    const heading = page.getByRole('heading', { name: location.name })
     await expect(heading).toBeVisible()
     const pixels = () =>
       page.locator('.maplibregl-canvas').evaluate(async (element) => {
@@ -983,7 +984,19 @@ test('the selection ring is hidden by its column and stays whole on the flat map
         )
         return Array.from(copy.getImageData(0, 0, 5, 60).data)
       })
-    const selected = await pixels()
+    let selected: number[] = []
+    await expect
+      .poll(async () => {
+        selected = await pixels()
+        // The ring is rust-coloured. Wait for that colour below the Location's centre.
+        for (let i = selected.length / 2; i < selected.length; i += 4) {
+          const [r, g, b] = selected.slice(i, i + 3) as [number, number, number]
+          if (r - g > 65 && g - b > 15) return Math.floor(i / 20) - 30
+        }
+        return -1
+      })
+      // At street zoom, the one-Crash Location needs room for its halo outside the hexagon.
+      .toBeGreaterThanOrEqual(view === 'tilt=0' ? 11 : 1)
     await page.getByRole('button', { exact: true, name: map.details.close }).click()
     await expect(heading).toBeHidden()
     await expect
@@ -994,7 +1007,7 @@ test('the selection ring is hidden by its column and stays whole on the flat map
         const middle = selected.length / 2
         return [changed(0, middle), changed(middle, selected.length)]
       })
-      .toEqual([view === 'flat=1', true])
+      .toEqual([view !== 'turn=25&tilt=50', true])
   }
 })
 
