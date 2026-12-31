@@ -35,7 +35,7 @@ export const CRASH_COLOURS = {
     labelHalo: [5, 7, 10, 230] as RGBA,
     material: { ambient: 0.62, diffuse: 0.5, shininess: 12, specularColor: [40, 48, 60] as RGB },
     ramp: ['#2c4263', '#4a6d9c', '#6fa3c0', '#a5d8e3', '#f4fbfd'],
-    ring: [255, 255, 255] as RGB,
+    ring: [208, 135, 112] as RGB,
     ringHalo: undefined,
   },
   light: {
@@ -44,7 +44,7 @@ export const CRASH_COLOURS = {
     labelHalo: [243, 245, 248, 240] as RGBA,
     material: { ambient: 0.57, diffuse: 0.42, shininess: 12, specularColor: [20, 24, 30] as RGB },
     ramp: ['#2c496e', '#254367', '#1c365c', '#13264a', '#0a1730'],
-    ring: [180, 72, 38] as RGB,
+    ring: [191, 97, 106] as RGB,
     ringHalo: [255, 255, 255] as RGB,
   },
 }
