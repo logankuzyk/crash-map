@@ -8,6 +8,10 @@
   height: 100%;
 }
 
+.maplibregl-canvas-container:not(:active) > .is-over-location {
+  cursor: pointer;
+}
+
 /* A drag down on the sheet mustn't reload the page. */
 html {
   overscroll-behavior: none;
