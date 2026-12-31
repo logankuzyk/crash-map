@@ -433,9 +433,7 @@ export class CrashMap {
     element.setAttribute('aria-label', label)
     element.setAttribute('role', 'img')
     this.here?.marker.remove()
-    // It lies on the map, so it tilts with the streets around it.
-    const marker = new Marker({ element, pitchAlignment: 'map' })
-    this.here = { at, marker: marker.setLngLat(at).addTo(this.map) }
+    this.here = { at, marker: new Marker({ element }).setLngLat(at).addTo(this.map) }
   }
 
   private moving = () => {
