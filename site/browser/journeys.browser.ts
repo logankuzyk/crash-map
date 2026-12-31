@@ -938,7 +938,7 @@ test('uses the device with blocked or invalid theme storage', async ({ page }) =
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
 })
 
-test('changing the theme repaints the map and its lights', async ({ page }) => {
+async function preserveMapPixels(page: Page) {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
     // Lets the map's pixels be read at any time.
@@ -946,6 +946,60 @@ test('changing the theme repaints the map and its lights', async ({ page }) => {
       return getContext.call(this, type, { ...options, preserveDrawingBuffer: true })
     } as typeof HTMLCanvasElement.prototype.getContext
   })
+}
+
+test('the selection ring is hidden by its column and stays whole on the flat map', async ({
+  isMobile,
+  page,
+}) => {
+  // Keep the centre fixed while comparing the map with and without the ring.
+  test.skip(isMobile)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await preserveMapPixels(page)
+  for (const view of ['turn=25&tilt=50', 'flat=1']) {
+    await page.goto(`/?at=${place.at},16&${view}&place=${place.at}`)
+    const heading = page.getByRole('heading', { name: place.name })
+    await expect(heading).toBeVisible()
+    const pixels = () =>
+      page.locator('.maplibregl-canvas').evaluate(async (element) => {
+        await new Promise(requestAnimationFrame)
+        await new Promise(requestAnimationFrame)
+        const canvas = element as HTMLCanvasElement
+        const { right } = document.querySelector('.panel')!.getBoundingClientRect()
+        const x = (innerWidth + right) / 2
+        const y = innerHeight / 2
+        const scale = canvas.width / canvas.clientWidth
+        const copy = new OffscreenCanvas(5, 60).getContext('2d')!
+        copy.drawImage(
+          canvas,
+          (x - 2) * scale,
+          (y - 30) * scale,
+          5 * scale,
+          60 * scale,
+          0,
+          0,
+          5,
+          60,
+        )
+        return Array.from(copy.getImageData(0, 0, 5, 60).data)
+      })
+    const selected = await pixels()
+    await page.getByRole('button', { exact: true, name: map.details.close }).click()
+    await expect(heading).toBeHidden()
+    await expect
+      .poll(async () => {
+        const unselected = await pixels()
+        const changed = (from: number, to: number) =>
+          selected.slice(from, to).some((value, i) => Math.abs(value - unselected[from + i]!) > 8)
+        const middle = selected.length / 2
+        return [changed(0, middle), changed(middle, selected.length)]
+      })
+      .toEqual([view === 'flat=1', true])
+  }
+})
+
+test('changing the theme repaints the map and its lights', async ({ page }) => {
+  await preserveMapPixels(page)
   await page.goto(`/?at=${place.at},16&flat=1`)
   await expect(loaded(page)).toBeVisible()
   /** How bright a Location's middle and the empty map beside it are. */

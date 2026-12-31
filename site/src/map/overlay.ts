@@ -70,6 +70,7 @@ class Ink extends ScatterplotLayer<unknown, DataFilterExtensionProps & UnderLabe
 
 // Ignore depth left by the background map on the shared canvas.
 const flat = { depthCompare: 'always', depthWriteEnabled: false } as const
+const ground = { depthCompare: 'less-equal', depthWriteEnabled: false } as const
 const reveal = new DataFilterExtension({ filterSize: 1 })
 
 export function addLights(
@@ -176,11 +177,14 @@ export function addLights(
         filled: false,
         getLineColor: ring,
         getLineWidth: light ? 2.5 : 2,
+        // Use the actual ground depth, without deck.gl pulling the ring forward by layer order.
+        getPolygonOffset: () => [0, 0],
         getPosition: [points.positions[2 * i]!, points.positions[2 * i + 1]!],
         getRadius: coreRadius(counts[i]!, zoom, top) + 6,
         id: 'picked',
         lineWidthUnits: 'pixels',
-        parameters: flat,
+        // The clear-depth layer cleared the background, so only nearer columns hide the ring.
+        parameters: rise() > 0 ? ground : flat,
         radiusUnits: 'pixels',
         stroked: true,
       })
