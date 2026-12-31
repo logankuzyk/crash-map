@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
 
 import { readCrashes } from '../src/crashes.ts'
+import { BACKGROUND, CRASH_COLOURS } from '../src/map/colours.ts'
 import { fill } from '../src/words-shape.ts'
 import { readWords } from '../words-file.ts'
 
@@ -1037,15 +1038,17 @@ test('the selection ring is hidden by its column and stays whole on the flat map
     await expect
       .poll(async () => {
         selected = await pixels()
-        // The ring is rust-coloured. Wait for that colour below the Location's centre.
+        // Find Nord red below the Location's centre, allowing for the antialiased edge.
         for (let i = selected.length / 2; i < selected.length; i += 4) {
           const [r, g, b] = selected.slice(i, i + 3) as [number, number, number]
-          if (r - g > 65 && g - b > 15) return Math.floor(i / 20) - 30
+          if (Math.abs(r - 191) <= 12 && Math.abs(g - 97) <= 12 && Math.abs(b - 106) <= 12) {
+            return Math.floor(i / 20) - 30
+          }
         }
         return -1
       })
       // At street zoom, the one-Crash Location needs room for its halo outside the hexagon.
-      .toBeGreaterThanOrEqual(view === 'tilt=0' ? 11 : 1)
+      .toBeGreaterThanOrEqual(view === 'tilt=0' ? 13 : 1)
     await page.getByRole('button', { exact: true, name: map.details.close }).click()
     await expect(heading).toBeHidden()
     await expect
@@ -1141,4 +1144,62 @@ test('the dot where you are lies on the map as it tilts', async ({ context, page
   await expect.poll(squash).toBeLessThan(0.9)
   await page.getByRole('radio', { name: map.flat }).click()
   await expect.poll(squash).toBeCloseTo(1, 1)
+})
+
+/** WCAG contrast ratio for two sRGB colours. */
+function contrast(first: number[], second: number[]) {
+  const luminance = (rgb: number[]) => {
+    const [r, g, b] = rgb.map((value) => {
+      const channel = value / 255
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+    }) as [number, number, number]
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const [a, b] = [luminance(first), luminance(second)]
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+test('the current location dot and compass use their Nord colours in both themes', async ({
+  context,
+  page,
+}) => {
+  const [latitude, longitude] = place.at.split(',').map(Number) as [number, number]
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude, longitude })
+  await page.goto(`/?at=${place.at},16&turn=25`)
+  const arrow = page.getByRole('button', { name: map.north }).locator('path').first()
+  const dot = page.getByRole('img', { name: words.location.here })
+  await page.getByRole('button', { name: words.location.use }).click()
+  for (const [theme, locationColour] of [
+    ['dark', 'rgb(208, 135, 112)'],
+    ['light', 'rgb(191, 97, 106)'],
+  ] as const) {
+    await test.step(theme, async () => {
+      if (theme === 'light') await page.getByRole('button', { name: map.use_light }).click()
+      await expect(arrow).toHaveCSS('fill', 'rgb(191, 97, 106)')
+      await expect(dot).toHaveCSS('background-color', locationColour)
+
+      const { border, fill } = await dot.evaluate((element) => {
+        const { backgroundColor, borderTopColor } = getComputedStyle(element)
+        const channels = (rgb: string) => rgb.match(/\d+/g)!.map(Number)
+        return { border: channels(borderTopColor), fill: channels(backgroundColor) }
+      })
+      const { ring, ringHalo } = CRASH_COLOURS[theme]
+      for (const surface of ['land', 'sea'] as const) {
+        const background = BACKGROUND[theme][surface]
+          .slice(1)
+          .match(/../g)!
+          .map((channel) => Number.parseInt(channel, 16))
+        // A light ring can be seen against its own halo, and a dot by its border.
+        expect(
+          Math.max(contrast(ring, background), ringHalo ? contrast(ring, ringHalo) : 0),
+          `ring against ${surface}`,
+        ).toBeGreaterThanOrEqual(3)
+        expect(
+          Math.max(contrast(fill, background), contrast(border, background)),
+          `dot against ${surface}`,
+        ).toBeGreaterThanOrEqual(3)
+      }
+    })
+  }
 })

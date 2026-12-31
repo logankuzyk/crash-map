@@ -158,11 +158,11 @@ html {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--aurora-orange);
+  background: var(--location-dot);
   border: 3px solid var(--snow);
   box-shadow:
     0 0 0 1px var(--obsidian),
-    0 0 0 10px color-mix(in srgb, var(--aurora-orange) 30%, transparent);
+    0 0 0 10px color-mix(in srgb, var(--location-dot) 30%, transparent);
   pointer-events: none;
 }
 
