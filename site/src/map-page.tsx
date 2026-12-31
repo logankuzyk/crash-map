@@ -364,22 +364,19 @@ export function MapPage({ words }: { words: Words['map'] }) {
   const sharing =
     active &&
     (() => {
-      const { crashes, map } = active
-      const indices =
-        location === undefined ? Uint32Array.from(crashes.latitudes, (_, i) => i) : [location]
-      const { byYear } = countByMonth(crashes, years, indices, filters)
-      const query = writeView(
-        location === undefined
-          ? { ...map.linkView(), filters }
-          : {
-              filters,
-              location: {
-                latitude: crashes.latitudes[location]! / 1e6,
-                longitude: crashes.longitudes[location]! / 1e6,
-              },
-            },
-      )
-      return makeShare({ byYear, filters, place: details?.name, query, years })
+      const place = details?.name
+      if (location === undefined || !place) return makeShare()
+
+      const { crashes } = active
+      const { byYear } = countByMonth(crashes, years, [location], filters)
+      const query = writeView({
+        filters,
+        location: {
+          latitude: crashes.latitudes[location]! / 1e6,
+          longitude: crashes.longitudes[location]! / 1e6,
+        },
+      })
+      return makeShare({ byYear, filters, place, query, years })
     })
   return (
     <main className="app">
