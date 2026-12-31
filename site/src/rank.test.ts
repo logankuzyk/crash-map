@@ -18,6 +18,8 @@ test('ranks only Locations In view by their filtered Crash counts', () => {
     { count: 9, location: 6, rank: 1 },
     { count: 3, location: 4, rank: 2 },
     { count: 2, location: 1, rank: 3 },
+    { count: 1, location: 2, rank: 4 },
+    { count: 1, location: 5, rank: 4 },
   ])
 })
 
@@ -39,8 +41,23 @@ test('ties share a rank and count only omitted Locations tied with the last row'
   })
 })
 
-test('hides the ranking with fewer than two Locations with multiple Crashes', () => {
-  expect(rankLocations(Uint32Array.of(0, 1, 2, 3), Uint32Array.of(1, 1, 0, 19))).toEqual({
+test('fills the list with Locations with one Crash', () => {
+  expect(
+    rankLocations(Uint32Array.of(0, 1, 2, 3, 4, 5, 6), Uint32Array.of(1, 4, 1, 0, 1, 3, 1)),
+  ).toEqual({
+    places: [
+      { count: 4, location: 1, rank: 1 },
+      { count: 3, location: 5, rank: 2 },
+      { count: 1, location: 0, rank: 3 },
+      { count: 1, location: 2, rank: 3 },
+      { count: 1, location: 4, rank: 3 },
+    ],
+    tied: 1,
+  })
+})
+
+test('hides the ranking with fewer than two Locations with Crashes', () => {
+  expect(rankLocations(Uint32Array.of(0, 1, 2), Uint32Array.of(0, 4, 0, 19))).toEqual({
     places: [],
     tied: 0,
   })

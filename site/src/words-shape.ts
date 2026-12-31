@@ -182,8 +182,11 @@ const SHAPE = {
     ranked: {
       loading: PLAIN,
       row: ['name', 'municipality', 'count'],
+      row_one: ['name', 'municipality'],
       tied: ['count', 'crashes'],
       tied_one: ['crashes'],
+      tied_one_single: PLAIN,
+      tied_single: ['count'],
       title: PLAIN,
     },
     resize: PLAIN,
