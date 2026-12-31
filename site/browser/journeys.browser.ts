@@ -379,7 +379,7 @@ for (const [width, height] of [
     await button.click()
     await expect(button).toHaveAttribute('aria-expanded', 'true')
     await expect(credit).toBeInViewport({ ratio: 0.9 })
-    expect((await scroll.boundingBox())!.height).toBeGreaterThan(20)
+    await expect.poll(async () => (await scroll.boundingBox())?.height ?? 0).toBeGreaterThan(20)
   })
 }
 
