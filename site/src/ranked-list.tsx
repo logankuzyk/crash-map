@@ -23,6 +23,23 @@ export interface RankedListProps {
   to: () => HTMLElement | null
 }
 
+function rowLabel(name: PlaceName, count: number) {
+  return count === 1
+    ? fill(ranked.row_one, { ...name })
+    : fill(ranked.row, { ...name, count: number.format(count) })
+}
+
+function tiedNote(tied: number, crashes: number) {
+  if (crashes === 1)
+    return tied === 1
+      ? ranked.tied_one_single
+      : fill(ranked.tied_single, { count: number.format(tied) })
+  return fill(tied === 1 ? ranked.tied_one : ranked.tied, {
+    count: number.format(tied),
+    crashes: number.format(crashes),
+  })
+}
+
 export function RankedList({
   failed,
   moving,
@@ -58,9 +75,7 @@ export function RankedList({
                   </span>
                   <Leaving to={to}>
                     <Button
-                      aria-label={
-                        name ? fill(ranked.row, { ...name, count: crashes }) : ranked.loading
-                      }
+                      aria-label={name ? rowLabel(name, count) : ranked.loading}
                       onClick={() => onChoose(location)}
                     >
                       <span className="ranked-name">
@@ -82,14 +97,7 @@ export function RankedList({
               )
             })}
           </ol>
-          {tied > 0 && (
-            <p className="ranked-note">
-              {fill(tied === 1 ? ranked.tied_one : ranked.tied, {
-                count: number.format(tied),
-                crashes: number.format(places.at(-1)!.count),
-              })}
-            </p>
-          )}
+          {tied > 0 && <p className="ranked-note">{tiedNote(tied, places.at(-1)!.count)}</p>}
         </>
       )}
     </section>

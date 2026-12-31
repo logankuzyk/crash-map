@@ -265,6 +265,23 @@ test('ranks Locations before names arrive, retries names, and opens a row', asyn
   await expect(ranking).toBeHidden()
 })
 
+test('lists Locations with one Crash', async ({ isMobile, page }) => {
+  test.skip(isMobile, 'The list is the same in the sheet.')
+  await page.route(/crashes.*\.gz/, async (route) => {
+    const bytes = Uint8Array.from(gunzipSync(await readFile('site/fixtures/data/crashes.bin.gz')))
+    const { counts, firstGroup } = await readCrashes(bytes.buffer)
+    counts.fill(0)
+    // One Location with three Crashes, and six with one.
+    for (let i = 4; i <= 10; i++) counts[firstGroup[i]!] = i === 4 ? 3 : 1
+    await route.fulfill({ body: Buffer.from(bytes) })
+  })
+  await page.goto('/?at=49.132,-123.234561,12&flat=1')
+  const ranking = page.getByRole('region', { name: map.ranked.title })
+  await expect(ranking.locator('.ranked-count')).toHaveText(['3', '1', '1', '1', '1'])
+  await expect(ranking.getByText(fill(map.ranked.tied_single, { count: 2 }))).toBeVisible()
+  await expect(ranking.getByRole('button', { name: /: 1 crash$/ })).toHaveCount(4)
+})
+
 test('searches for a Location, then closes it', async ({ page }) => {
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()
@@ -668,16 +685,12 @@ async function watchLights(page: Page, query: string, zoom: number, press = fals
     longitudes.fill((lng + (150 * 360) / (512 * 2 ** zoom)) * 1e6).set([lng * 1e6])
     await route.fulfill({ body: Buffer.from(bytes) })
   })
+  await preserveMapPixels(page)
   await page.addInitScript((press) => {
     // deck.gl starts slowly without a graphics card. Slow the page's clock, so most of the
     // opening is still to come.
     const now = performance.now.bind(performance)
     performance.now = () => now() / 3
-    const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
-    // Lets the map's pixels be read at any time.
-    HTMLCanvasElement.prototype.getContext = function (this: unknown, type: string, options) {
-      return getContext.call(this, type, { ...options, preserveDrawingBuffer: true })
-    } as typeof HTMLCanvasElement.prototype.getContext
     const shown: (number | undefined)[] = []
     const dark: number[] = []
     const copy = new OffscreenCanvas(1, 1).getContext('2d', { willReadFrequently: true })!
@@ -970,7 +983,7 @@ test('uses the device with blocked or invalid theme storage', async ({ page }) =
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
 })
 
-test('changing the theme repaints the map and its lights', async ({ page }) => {
+async function preserveMapPixels(page: Page) {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext as (...args: unknown[]) => unknown
     // Lets the map's pixels be read at any time.
@@ -978,6 +991,77 @@ test('changing the theme repaints the map and its lights', async ({ page }) => {
       return getContext.call(this, type, { ...options, preserveDrawingBuffer: true })
     } as typeof HTMLCanvasElement.prototype.getContext
   })
+}
+
+test('the selection ring is hidden by its column and stays whole on the flat map', async ({
+  isMobile,
+  page,
+}) => {
+  // Keep the centre fixed while comparing the map with and without the ring.
+  test.skip(isMobile)
+  await page.emulateMedia({ colorScheme: 'light' })
+  await preserveMapPixels(page)
+  const oneCrash = { at: '49.1309,-123.234561', name: '10A Rd and W 4th Ave' }
+  for (const [location, zoom, view] of [
+    [place, 16, 'turn=25&tilt=50'],
+    [place, 16, 'flat=1'],
+    [oneCrash, 17, 'tilt=0'],
+  ] as const) {
+    await page.goto(`/?at=${location.at},${zoom}&${view}&place=${location.at}`)
+    const heading = page.getByRole('heading', { name: location.name })
+    await expect(heading).toBeVisible()
+    const pixels = () =>
+      page.locator('.maplibregl-canvas').evaluate(async (element) => {
+        await new Promise(requestAnimationFrame)
+        await new Promise(requestAnimationFrame)
+        const canvas = element as HTMLCanvasElement
+        const { right } = document.querySelector('.panel')!.getBoundingClientRect()
+        const x = (innerWidth + right) / 2
+        const y = innerHeight / 2
+        const scale = canvas.width / canvas.clientWidth
+        const copy = new OffscreenCanvas(5, 60).getContext('2d')!
+        copy.drawImage(
+          canvas,
+          (x - 2) * scale,
+          (y - 30) * scale,
+          5 * scale,
+          60 * scale,
+          0,
+          0,
+          5,
+          60,
+        )
+        return Array.from(copy.getImageData(0, 0, 5, 60).data)
+      })
+    let selected: number[] = []
+    await expect
+      .poll(async () => {
+        selected = await pixels()
+        // The ring is rust-coloured. Wait for that colour below the Location's centre.
+        for (let i = selected.length / 2; i < selected.length; i += 4) {
+          const [r, g, b] = selected.slice(i, i + 3) as [number, number, number]
+          if (r - g > 65 && g - b > 15) return Math.floor(i / 20) - 30
+        }
+        return -1
+      })
+      // At street zoom, the one-Crash Location needs room for its halo outside the hexagon.
+      .toBeGreaterThanOrEqual(view === 'tilt=0' ? 11 : 1)
+    await page.getByRole('button', { exact: true, name: map.details.close }).click()
+    await expect(heading).toBeHidden()
+    await expect
+      .poll(async () => {
+        const unselected = await pixels()
+        const changed = (from: number, to: number) =>
+          selected.slice(from, to).some((value, i) => Math.abs(value - unselected[from + i]!) > 8)
+        const middle = selected.length / 2
+        return [changed(0, middle), changed(middle, selected.length)]
+      })
+      .toEqual([view !== 'turn=25&tilt=50', true])
+  }
+})
+
+test('changing the theme repaints the map and its lights', async ({ page }) => {
+  await preserveMapPixels(page)
   await page.goto(`/?at=${place.at},16&flat=1`)
   await expect(loaded(page)).toBeVisible()
   /** How bright a Location's middle and the empty map beside it are. */
@@ -1041,4 +1125,20 @@ test('the message about finding you leaves the theme button clear', async ({ isM
   await page.getByRole('button', { name: map.use_light }).click({ timeout: 2_000 })
   await expect(message).toBeVisible()
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
+})
+
+test('the dot where you are lies on the map as it tilts', async ({ context, page }) => {
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 49.123451, longitude: -123.234561 })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  await page.getByRole('button', { name: words.location.use }).click()
+  const dot = page.getByRole('img', { name: words.location.here })
+  const squash = async () => {
+    const { height, width } = (await dot.boundingBox())!
+    return height / width
+  }
+  await expect.poll(squash).toBeLessThan(0.9)
+  await page.getByRole('radio', { name: map.flat }).click()
+  await expect.poll(squash).toBeCloseTo(1, 1)
 })

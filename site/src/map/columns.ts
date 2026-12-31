@@ -19,6 +19,11 @@ type Column = {
   id: number
 }
 
+/** The centre-to-corner radius in pixels at the map centre. */
+export function columnRadius(zoom: number) {
+  return 2.5 + 6.5 * Math.min(1, Math.max(0, (zoom - 13) / 3.5))
+}
+
 export function columns(points: Points, counts: Uint32Array) {
   let data: Column[] = []
   let area: ReturnType<Map['getBounds']> | undefined
@@ -66,7 +71,7 @@ export function columns(points: Points, counts: Uint32Array) {
     const { lat, lng } = map.getCenter()
     const metresPerPixel = (78271.5 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom
     const scale = Math.min(120, height * 0.15) * metresPerPixel * rise
-    const radius = (2.5 + 6.5 * Math.min(1, Math.max(0, (zoom - 13) / 3.5))) / 2 ** zoom
+    const radius = columnRadius(zoom) / 2 ** zoom
     const bars =
       rise > 0 &&
       new ColumnLayer<Column, DataFilterExtensionProps<Column> & { beforeId: string }>({
