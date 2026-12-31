@@ -1027,3 +1027,19 @@ test('the message about finding you leaves the theme button clear', async ({ isM
   await expect(message).toBeVisible()
   await expect(page.locator('html')).toHaveCSS('color-scheme', 'light')
 })
+
+test('the dot where you are lies on the map as it tilts', async ({ context, page }) => {
+  await context.grantPermissions(['geolocation'])
+  await context.setGeolocation({ latitude: 49.123451, longitude: -123.234561 })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  await page.getByRole('button', { name: words.location.use }).click()
+  const dot = page.getByRole('img', { name: words.location.here })
+  const squash = async () => {
+    const { height, width } = (await dot.boundingBox())!
+    return height / width
+  }
+  await expect.poll(squash).toBeLessThan(0.9)
+  await page.getByRole('radio', { name: map.flat }).click()
+  await expect.poll(squash).toBeCloseTo(1, 1)
+})
