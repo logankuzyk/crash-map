@@ -1,4 +1,5 @@
-.share-button {
+.share-button,
+.street-view {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -20,6 +21,23 @@
   .sheet & {
     padding: 0;
     border: 1px solid var(--glacier-medium);
+  }
+}
+
+.street-view-row {
+  margin-block: 6px;
+}
+
+.street-view {
+  max-width: 100%;
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+
+  .panel &,
+  .sheet & {
+    padding: 4px 12px;
+    font-size: var(--text-sm);
   }
 }
 

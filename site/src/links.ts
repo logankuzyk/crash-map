@@ -17,7 +17,7 @@
 import type { Crashes } from './crashes'
 import { CRASH_TYPES, type FilterState, INVOLVED, TIMES } from './filters'
 
-interface Coordinates {
+export interface Coordinates {
   latitude: number
   longitude: number
 }

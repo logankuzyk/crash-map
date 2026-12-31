@@ -122,6 +122,7 @@ attribution = "© [OpenStreetMap](https://www.openstreetmap.org/copyright)"
 # A Location's details, in the count's place once one is chosen.
 [map.details]
 close = "Close"
+street_view = "View on Google Street View"
 # The Location name, while the names file loads.
 loading = "…"
 count = "{count} crashes here, {first_year}–{last_year}"
