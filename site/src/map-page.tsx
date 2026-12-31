@@ -351,30 +351,36 @@ export function MapPage({ words }: { words: Words['map'] }) {
     return () => document.removeEventListener('keydown', listen, true)
   }, [])
   const named = search.named?.location === location ? search.named : undefined
-  const details: ChosenLocation | undefined = count && {
-    close,
-    count,
-    failed: search.failed,
-    linesFor: named?.filters,
-    municipalityRank: named?.municipalityRank,
-    name: named,
-    retry: search.retry,
-    showParking: () => changeFilters({ includeParking: true }),
-  }
+  const coordinates =
+    crashes && location !== undefined
+      ? {
+          latitude: crashes.latitudes[location]! / 1e6,
+          longitude: crashes.longitudes[location]! / 1e6,
+        }
+      : undefined
+  const details: ChosenLocation | undefined = count &&
+    coordinates && {
+      close,
+      coordinates,
+      count,
+      failed: search.failed,
+      linesFor: named?.filters,
+      municipalityRank: named?.municipalityRank,
+      name: named,
+      retry: search.retry,
+      showParking: () => changeFilters({ includeParking: true }),
+    }
   const sharing =
     active &&
     (() => {
       const place = details?.name
-      if (location === undefined || !place) return makeShare()
+      if (location === undefined || !place || !coordinates) return makeShare()
 
       const { crashes } = active
       const { byYear } = countByMonth(crashes, years, [location], filters)
       const query = writeView({
         filters,
-        location: {
-          latitude: crashes.latitudes[location]! / 1e6,
-          longitude: crashes.longitudes[location]! / 1e6,
-        },
+        location: coordinates,
       })
       return makeShare({ byYear, filters, place, query, years })
     })

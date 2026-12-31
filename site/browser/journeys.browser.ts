@@ -294,6 +294,68 @@ test('searches for a Location, then closes it', async ({ page }) => {
   await expect(heading).toBeHidden()
 })
 
+test('opens Street View for an Intersection and a Block from the keyboard', async ({
+  context,
+  isMobile,
+  page,
+}) => {
+  const googleRequests: string[] = []
+  const isGoogle = (url: URL) => /(^|\.)google\.com$/.test(url.hostname)
+  context.on('request', (request) => {
+    if (isGoogle(new URL(request.url()))) googleRequests.push(request.url())
+  })
+  await context.route(isGoogle, (route) => route.fulfill({ body: 'Street View' }))
+  if (isMobile) await page.setViewportSize({ height: 720, width: 320 })
+  await page.goto('/')
+  await expect(loaded(page)).toBeVisible()
+  const streetView = page.getByRole('link', { name: 'View on Google Street View' })
+  const share = page.getByRole('button', { name: words.share.location })
+  await expect(streetView).toHaveCount(0)
+
+  for (const { at, name, query } of [
+    { ...place, query: 'Kite Lane' },
+    { at: '49.1249,-123.234561', name: /101–199 Kite Lane/, query: '151 Kite Lane' },
+  ]) {
+    await page.getByRole('combobox', { name: search.prompt }).fill(query)
+    await page.getByRole('option', { name }).click()
+    const href = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${at.replace(',', '%2C')}`
+    await expect(streetView).toHaveAttribute('href', href)
+    await expect(streetView).toBeInViewport()
+    await share.focus()
+    await page.keyboard.press('Tab')
+    await expect(streetView).toBeFocused()
+
+    if (isMobile) {
+      const linkBox = (await streetView.boundingBox())!
+      const filtersButton = page.getByRole('button', { exact: true, name: filters.button })
+      expect(linkBox.x).toBeGreaterThanOrEqual(0)
+      expect(linkBox.x + linkBox.width).toBeLessThanOrEqual(320)
+      for (const control of [share, filtersButton]) {
+        const box = (await control.boundingBox())!
+        expect(box.x + box.width <= linkBox.x || box.y + box.height <= linkBox.y).toBe(true)
+      }
+      expect(
+        await streetView.evaluate((link) => {
+          const sheet = link.closest('.sheet-body')!
+          return (
+            sheet.scrollWidth === sheet.clientWidth &&
+            document.documentElement.scrollWidth === window.innerWidth
+          )
+        }),
+      ).toBe(true)
+    }
+
+    expect(googleRequests).toEqual([])
+    const opened = page.waitForEvent('popup')
+    await page.keyboard.press('Enter')
+    const popup = await opened
+    await expect(popup).toHaveURL(href)
+    expect(googleRequests).toEqual([href])
+    googleRequests.length = 0
+    await popup.close()
+  }
+})
+
 test('shows and announces a Location fact once, and hides it with filters', async ({ page }) => {
   await page.goto('/')
   await expect(loaded(page)).toBeVisible()

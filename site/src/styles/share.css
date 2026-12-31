@@ -1,4 +1,5 @@
-.share-button {
+.share-button,
+.street-view {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -23,6 +24,30 @@
   }
 }
 
+.location-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  grid-column: 1 / -1;
+  margin-block: 6px;
+}
+
+.street-view {
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+
+  .panel &,
+  .sheet & {
+    padding: 4px 12px;
+    font-size: var(--text-sm);
+  }
+}
+
 /* Beside the count, where a phone has its Filters button. */
 .panel .count-row {
   display: grid;
@@ -40,10 +65,6 @@
 
   .share-button {
     grid-area: 1 / 2;
-  }
-
-  .place ~ .share-button {
-    grid-row: 2;
   }
 }
 
@@ -66,12 +87,6 @@
       grid-row: 1 / 4;
     }
     .count span {
-      grid-row: 3;
-    }
-    .place + .count {
-      grid-row: 2 / 5;
-    }
-    .place ~ .share-button {
       grid-row: 3;
     }
   }

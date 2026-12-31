@@ -19,6 +19,7 @@ import { FilterControls } from './filter-controls'
 import { activeFilterCount, filterKey, type FilterState, sameFilters } from './filters'
 import { Leaving } from './leaving'
 import { linked } from './linked'
+import type { Coordinates } from './links'
 import {
   heardLine,
   type LocationCount,
@@ -102,6 +103,7 @@ function LocationLines({ children }: { children: ReactNode }) {
 /** A chosen Location, shown in the count's place. */
 export interface ChosenLocation {
   close: () => void
+  coordinates: Coordinates
   count: LocationCount
   /** The names file didn't load. */
   failed: boolean
@@ -282,6 +284,25 @@ export function Menu({
   const share = sharing && shown !== undefined && (!location || location.name) && (
     <Share kind={location ? 'location' : 'site'} make={sharing} phone={phone} />
   )
+  const actions = location && (
+    <Leaving className="location-actions" to={toCount}>
+      {share}
+      <Button
+        className="street-view"
+        render={
+          <a
+            href={`https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${encodeURIComponent(
+              `${location.coordinates.latitude},${location.coordinates.longitude}`,
+            )}`}
+            rel="noreferrer"
+            target="_blank"
+          >
+            {map.details.street_view}
+          </a>
+        }
+      />
+    </Leaving>
+  )
   const place = location && (
     <Leaving className="place" to={toCount}>
       {location.failed ? (
@@ -394,10 +415,12 @@ export function Menu({
             <div className="sheet-body" data-folded={height === 0 || undefined} ref={measure}>
               <DrawerHandle aria-label={map.resize} className="grip" />
               <DrawerTitle className="visually-hidden">{map.sheet}</DrawerTitle>
-              <div className={share ? 'sheet-first-row with-share' : 'sheet-first-row'}>
+              <div
+                className={share && !location ? 'sheet-first-row with-share' : 'sheet-first-row'}
+              >
                 {place}
                 {count}
-                {share}
+                {!location && share}
                 <Button
                   aria-controls={filterArea}
                   aria-description={
@@ -413,6 +436,7 @@ export function Menu({
                   {words.filters.button}
                   {filtered && <strong aria-hidden="true">{number.format(active)}</strong>}
                 </Button>
+                {actions}
               </div>
               <div className="sheet-scroll" hidden={height === 0} id={filterArea} ref={sheetScroll}>
                 {height !== 0 && (
@@ -448,8 +472,9 @@ export function Menu({
         {place}
         <div className="count-row">
           {count}
-          {!folded && share}
+          {!folded && !location && share}
         </div>
+        {!folded && actions}
         {live}
         {!folded && (
           <>

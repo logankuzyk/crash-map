@@ -158,6 +158,7 @@ const SHAPE = {
       separator: PLAIN,
       show: PLAIN,
       show_one: PLAIN,
+      street_view: PLAIN,
     },
     filtered: ['count'],
     filtered_one: ['count'],
