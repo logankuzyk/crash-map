@@ -99,20 +99,6 @@ html {
 }
 
 [data-theme='light'] {
-  .map-controls > * > *,
-  .graph-period {
-    border-color: var(--glacier-medium);
-  }
-
-  .graph-period [data-checked] {
-    background: var(--frost);
-    color: var(--obsidian);
-  }
-
-  .graph-period [data-checked]:focus-visible {
-    outline-color: var(--frost);
-  }
-
   .graph-years [data-off] {
     opacity: 0.92;
   }
@@ -121,17 +107,17 @@ html {
     opacity: 0.78;
   }
 
+  /* Light mode's key has always been 2px larger. */
   .colour-key {
-    background: var(--obsidian);
-    border: 1px solid var(--border-dim);
+    padding: 8px 10px;
   }
 }
 
 .map-controls > * > *,
 .graph-period {
   display: flex;
-  background: color-mix(in srgb, var(--carbon) 94%, transparent);
-  border: 1px solid var(--border-dim);
+  background: var(--control-fill);
+  border: 1px solid var(--control-border);
   color: var(--snow);
 }
 
@@ -148,7 +134,7 @@ html {
   [data-slot='segmented-control-item'] {
     padding: 0 10px;
     border: 0;
-    background: transparent;
+    background: var(--control-fill);
     color: inherit;
     font: inherit;
     min-width: 52px;
@@ -156,8 +142,8 @@ html {
     font-size: var(--text-sm);
   }
   [data-checked] {
-    background: var(--frost);
-    color: var(--obsidian);
+    background: var(--chosen-fill);
+    color: var(--chosen-text);
   }
   :focus-visible {
     outline: 2px solid var(--snow);
@@ -218,8 +204,8 @@ html {
 .location-message {
   display: flex;
   align-items: start;
-  background: var(--carbon);
-  border: 1px solid var(--glacier-medium);
+  background: var(--surface-fill);
+  border: 1px solid var(--control-border);
   color: var(--snow);
   font-size: var(--text-sm);
   line-height: 1.4;
@@ -252,8 +238,9 @@ html {
   box-sizing: content-box;
   width: 170px;
   margin: 0;
-  padding: 8px 10px;
-  background: color-mix(in srgb, var(--obsidian) 85%, transparent);
+  padding: 7px 9px;
+  background: var(--surface-fill);
+  border: 1px solid var(--border-dim);
   color: var(--snow);
   font-size: var(--text-sm);
   pointer-events: none;
@@ -305,7 +292,7 @@ html {
 }
 .panel,
 .sheet {
-  background: var(--obsidian);
+  background: var(--surface-fill);
   color: var(--snow);
   h1,
   p {
@@ -537,7 +524,8 @@ html {
     min-height: 36px;
     max-width: 100%;
     padding: 6px 11px;
-    border: 1px solid color-mix(in srgb, var(--glacier), var(--glacier-medium));
+    background: var(--control-fill);
+    border: 1px solid var(--control-border);
     text-align: start;
     font-size: 0.875rem;
   }
@@ -547,14 +535,9 @@ html {
     font-size: var(--text-xs);
   }
 
-  button:hover {
-    border-color: var(--frost);
-  }
-
   button[data-pressed] {
-    background: var(--frost);
-    border-color: var(--frost);
-    color: var(--obsidian);
+    background: var(--chosen-fill);
+    color: var(--chosen-text);
   }
 
   button[data-pressed] small {
@@ -562,7 +545,7 @@ html {
   }
 
   button[data-pressed]:focus-visible {
-    outline-color: var(--obsidian);
+    outline-color: var(--chosen-text);
   }
 }
 
@@ -599,15 +582,19 @@ html {
     min-height: 36px;
     padding: 0;
     position: relative;
+    isolation: isolate;
   }
 
   button::before {
     content: '';
     position: absolute;
+    /* Under the focus outline, which is drawn inside the button. */
+    z-index: -1;
     box-sizing: border-box;
     inset-inline: 0;
     height: 24px;
-    border: 1px solid var(--glacier-medium);
+    background: var(--control-fill);
+    border: 1px solid var(--control-border);
   }
 
   [data-slot='switch-thumb'] {
@@ -623,12 +610,11 @@ html {
   }
 
   [data-checked]::before {
-    background: var(--frost);
-    border-color: var(--frost);
+    background: var(--chosen-fill);
   }
 
   [data-checked] [data-slot='switch-thumb'] {
-    background: var(--obsidian);
+    background: var(--chosen-text);
   }
 }
 
@@ -678,12 +664,13 @@ html {
     gap: 6px;
     min-height: 44px;
     padding: 4px 10px;
-    border: 1px solid var(--glacier-medium);
+    background: var(--control-fill);
+    border: 1px solid var(--control-border);
   }
 
   .filter-button strong {
-    background: var(--frost);
-    color: var(--obsidian);
+    background: var(--chosen-fill);
+    color: var(--chosen-text);
     padding-inline: 4px;
   }
 
@@ -714,8 +701,6 @@ html {
 
 .graph-period {
   flex: none;
-  display: flex;
-  border: 1px solid var(--border-dim);
 
   [data-slot='segmented-control-item'] {
     display: grid;
@@ -725,9 +710,8 @@ html {
     font-size: 0.76rem;
   }
 
-  [data-checked] {
-    background: color-mix(in srgb, var(--frost) 20%, transparent);
-    color: var(--snow);
+  [data-checked]:focus-visible {
+    outline-color: var(--chosen-text);
   }
 
   .sheet & [data-slot='segmented-control-item'] {
@@ -889,8 +873,8 @@ html {
   .notice {
     max-width: 24rem;
     padding: 6px 12px;
-    background: color-mix(in srgb, var(--carbon) 94%, transparent);
-    border: 1px solid var(--border-dim);
+    background: var(--surface-fill);
+    border: 1px solid var(--control-border);
     color: var(--snow);
     font-size: var(--text-sm);
     pointer-events: auto;
@@ -911,5 +895,23 @@ html {
       font-size: var(--text-base);
       text-align: center;
     }
+  }
+}
+
+@media (hover: hover) {
+  :is(
+      .search-box .search,
+      .panel .share-button,
+      .sheet .share-button,
+      .street-view,
+      .sheet .filter-button,
+      .filter-chips button,
+      .map-controls > * > button,
+      .map-controls [data-slot='segmented-control-item'],
+      .graph-period [data-slot='segmented-control-item'],
+      .share-actions button
+    ):hover:not(:disabled, [data-disabled], [data-checked], [data-pressed], [data-main]),
+  .filter-switch button:hover:not(:disabled, [data-disabled], [data-checked])::before {
+    background: var(--control-hover);
   }
 }

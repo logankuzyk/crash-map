@@ -11,6 +11,13 @@
   --frost: #88c0d0;
   --border-dim: color-mix(in srgb, var(--snow) 10%, transparent);
 
+  --surface-fill: var(--obsidian);
+  --control-fill: var(--carbon);
+  --control-border: color-mix(in srgb, var(--glacier), var(--glacier-medium));
+  --chosen-fill: var(--frost);
+  --chosen-text: var(--obsidian);
+  --control-hover: color-mix(in srgb, var(--chosen-fill) 10%, var(--control-fill));
+
   --location-lines-background: color-mix(in srgb, var(--frost) 13%, var(--obsidian));
   --location-lines-border: color-mix(in srgb, var(--frost) 28%, transparent);
   --location-lines-icon: var(--frost);
